@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TikTok Live Coin Overlay</title>
+  <style>
+    :root {
+      --kuroe: #ff4c91;
+      --kuroe-light: #ffd7e6;
+      --ruru: #27d9ff;
+      --ruru-light: #d7faff;
+      --panel: rgba(5, 11, 28, .82);
+      --line: rgba(230, 248, 255, .28);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    body {
+      font-family: "Yu Gothic UI", "Meiryo", sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .coin-overlay {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      width: min(900px, calc(100vw - 36px));
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+
+    .coin-card {
+      position: relative;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: 68px minmax(0, 1fr) 60px;
+      align-items: center;
+      gap: 12px;
+      overflow: hidden;
+      padding: 10px 14px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: var(--panel);
+      box-shadow: 0 0 20px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .08);
+      backdrop-filter: blur(7px);
+    }
+
+    .coin-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .coin-card.ruru {
+      border-color: rgba(39, 217, 255, .72);
+      box-shadow: 0 0 20px rgba(39, 217, 255, .19), inset 0 1px 0 rgba(255, 255, 255, .09);
+    }
+
+    .coin-card.ruru::before {
+      background: linear-gradient(105deg, rgba(39, 217, 255, .19), transparent 52%);
+    }
+
+    .coin-card.kuroe {
+      grid-template-columns: 60px minmax(0, 1fr) 68px;
+      text-align: right;
+      border-color: rgba(255, 76, 145, .72);
+      box-shadow: 0 0 20px rgba(255, 76, 145, .18), inset 0 1px 0 rgba(255, 255, 255, .09);
+    }
+
+    .coin-card.kuroe::before {
+      background: linear-gradient(255deg, rgba(255, 76, 145, .20), transparent 52%);
+    }
+
+    .character-icon,
+    .coin-content,
+    .fixed-gift,
+    .character-name,
+    .coin-value,
+    .coin-unit { position: relative; z-index: 1; }
+
+    .character-icon {
+      width: 68px;
+      height: 68px;
+      display: block;
+      object-fit: cover;
+      object-position: center 36%;
+      border: 2px solid rgba(255, 255, 255, .78);
+      border-radius: 50%;
+      background: #171526;
+      box-shadow: 0 0 12px rgba(255, 255, 255, .22);
+    }
+
+    .coin-card.ruru .character-icon {
+      border-color: var(--ruru);
+      box-shadow: 0 0 13px rgba(39, 217, 255, .45);
+    }
+
+    .coin-card.kuroe .character-icon {
+      border-color: var(--kuroe);
+      box-shadow: 0 0 13px rgba(255, 76, 145, .45);
+    }
+
+    .coin-content { min-width: 0; }
+
+    .character-name {
+      display: block;
+      color: rgba(255, 255, 255, .93);
+      font-size: clamp(14px, 2.4vw, 21px);
+      font-weight: 900;
+      letter-spacing: .15em;
+    }
+
+    .coin-value {
+      display: inline-block;
+      margin-top: 3px;
+      color: #fff;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: clamp(31px, 6vw, 58px);
+      font-weight: 900;
+      letter-spacing: -.055em;
+      line-height: 1;
+      text-shadow: 0 0 11px currentColor;
+      transition: transform .2s ease;
+    }
+
+    .coin-card.ruru .coin-value { color: var(--ruru-light); }
+    .coin-card.kuroe .coin-value { color: var(--kuroe-light); }
+
+    .coin-unit {
+      margin-left: 7px;
+      color: rgba(255, 255, 255, .78);
+      font-size: clamp(10px, 1.6vw, 14px);
+      font-weight: 800;
+      letter-spacing: .1em;
+    }
+
+    .fixed-gift {
+      display: grid;
+      justify-items: center;
+      gap: 2px;
+      color: rgba(255, 255, 255, .78);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .gift-icon {
+      width: 42px;
+      height: 42px;
+      display: block;
+      object-fit: contain;
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .46));
+    }
+
+    @media (max-width: 520px) {
+      .coin-overlay { top: 10px; gap: 6px; width: calc(100vw - 18px); }
+      .coin-card {
+        grid-template-columns: 44px minmax(0, 1fr) 42px;
+        gap: 6px;
+        padding: 7px 8px;
+        border-radius: 8px;
+      }
+      .coin-card.kuroe { grid-template-columns: 42px minmax(0, 1fr) 44px; }
+      .character-icon { width: 44px; height: 44px; }
+      .gift-icon { width: 29px; height: 29px; }
+      .fixed-gift { font-size: 7px; }
+      .coin-unit { display: block; margin: 4px 0 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="coin-overlay" aria-label="キャラクター別の累計コイン">
+    <section class="coin-card ruru" aria-label="ルルの累計コイン">
+      <img class="character-icon" src="images/ruru.png" alt="ルル">
+      <div class="coin-content">
+        <span class="character-name">RURU</span>
+        <output class="coin-value" id="ruruCoins">0</output>
+        <span class="coin-unit">COINS</span>
+      </div>
+      <div class="fixed-gift" aria-label="ルル固定ギフト: バラ">
+        <img class="gift-icon" src="images/gift-rose.png" alt="バラ">
+        <span>DANCE</span>
+      </div>
+    </section>
+
+    <section class="coin-card kuroe" aria-label="クロエの累計コイン">
+      <div class="fixed-gift" aria-label="クロエ固定ギフト: TikTok">
+        <img class="gift-icon" src="images/gift-tiktok.png" alt="TikTok">
+        <span>DANCE</span>
+      </div>
+      <div class="coin-content">
+        <span class="character-name">KUROE</span>
+        <output class="coin-value" id="kuroeCoins">0</output>
+        <span class="coin-unit">COINS</span>
+      </div>
+      <img class="character-icon" src="images/kuroe.png" alt="クロエ">
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const ruruCoins = document.getElementById("ruruCoins");
+      const kuroeCoins = document.getElementById("kuroeCoins");
+      const UNITY_STATUS_URL = "http://localhost:8080/status/";
+      let isRequestInFlight = false;
+
+      const asCoinCount = (value) => {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
+      };
+
+      const updateCoins = (kuroe, ruru) => {
+        kuroeCoins.textContent = asCoinCount(kuroe).toLocaleString("ja-JP");
+        ruruCoins.textContent = asCoinCount(ruru).toLocaleString("ja-JP");
+      };
+
+      const pollUnityStatus = async () => {
+        if (isRequestInFlight) return;
+        isRequestInFlight = true;
+
+        try {
+          const response = await fetch(UNITY_STATUS_URL, { cache: "no-store" });
+          if (!response.ok) return;
+          const data = await response.json();
+          updateCoins(data.kuroeCoins, data.ruruCoins);
+        } catch (_) {
+          // Unityが停止中でも、最後に取得できたコイン数は表示し続ける。
+        } finally {
+          isRequestInFlight = false;
+        }
+      };
+
+      pollUnityStatus();
+      window.setInterval(pollUnityStatus, 500);
+    })();
+  </script>
+</body>
+</html>

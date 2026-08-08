@@ -1,0 +1,11 @@
+{
+  "geminiApiKey": "",
+  "geminiModel": "gemini-3.5-flash",
+  "geminiFallbackModel": "gemini-3.5-flash-lite",
+  "twittrendUrl": "https://twittrend.jp/",
+  "trendCount": 20,
+  "minimumTrendCount": 10,
+  "requestTimeoutSeconds": 90,
+  "openAiRequestTimeoutSeconds": 180,
+  "openAiScriptMaxTokens": 2400
+}

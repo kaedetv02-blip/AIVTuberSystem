@@ -1,0 +1,2 @@
+truststore==0.10.4
+TikTokLive==6.6.6

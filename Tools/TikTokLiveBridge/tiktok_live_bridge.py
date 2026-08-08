@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Forward TikTok LIVE comments and gifts to the local Unity receiver.
+
+This bridge intentionally keeps the TikTok dependency outside Unity. It receives
+TikTok LIVE events and POSTs normalized JSON to Unity's localhost endpoint.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit, urlunsplit
+from urllib.request import Request, urlopen
+
+# Windowsの証明書ストアを使い、Web保護ソフト／社内証明書がある環境でもTikTokへ接続できるようにする。
+try:
+    import truststore
+    truststore.inject_into_ssl()
+except ImportError:
+    pass
+
+from TikTokLive import TikTokLiveClient
+from TikTokLive.events import CommentEvent, ConnectEvent, DisconnectEvent, GiftEvent
+
+
+LOG = logging.getLogger("aivtuber.tiktok_bridge")
+VALID_ACTIONS = {
+    "Kuroe_Gift",
+    "Ruru_Gift",
+    "Both_Gift",
+}
+
+
+@dataclass(frozen=True)
+class BridgeConfig:
+    unique_id: str
+    unity_url: str
+    shared_secret: str
+    reconnect_delay_seconds: float
+    request_timeout_seconds: float
+    gift_actions: dict[str, str]
+
+
+def load_config(path: Path) -> BridgeConfig:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    unique_id = str(raw.get("unique_id", "")).strip()
+    unity_url = str(raw.get("unity_url", "http://localhost:8080/tiktok/")).strip()
+    if not unique_id:
+        raise ValueError("config.json の unique_id を設定してください。")
+    if not unity_url.startswith("http://localhost:"):
+        raise ValueError("unity_url は localhost の受信エンドポイントを指定してください。")
+
+    raw_mapping = raw.get("gift_actions", {})
+    if not isinstance(raw_mapping, dict):
+        raise ValueError("gift_actions は {\"TikTokのギフト名\": \"Action\"} のJSONオブジェクトです。")
+
+    gift_actions: dict[str, str] = {}
+    for gift_name, action in raw_mapping.items():
+        normalized_action = str(action).strip()
+        if normalized_action not in VALID_ACTIONS:
+            raise ValueError(f"未対応の action です: {normalized_action}")
+        gift_actions[str(gift_name).strip().casefold()] = normalized_action
+
+    return BridgeConfig(
+        unique_id=unique_id if unique_id.startswith("@") else f"@{unique_id}",
+        unity_url=unity_url,
+        shared_secret=str(raw.get("shared_secret", "")),
+        reconnect_delay_seconds=max(1.0, float(raw.get("reconnect_delay_seconds", 5))),
+        request_timeout_seconds=max(0.5, float(raw.get("request_timeout_seconds", 3))),
+        gift_actions=gift_actions,
+    )
+
+
+def attribute(value: Any, *names: str, default: Any = "") -> Any:
+    for name in names:
+        candidate = getattr(value, name, None)
+        if candidate not in (None, ""):
+            return candidate
+    return default
+
+
+def user_name(event: Any, default: str = "TikTokユーザー") -> str:
+    user = getattr(event, "user", None)
+    return str(attribute(user, "nickname", "unique_id", default=default)).strip()
+
+
+def user_unique_id(event: Any) -> str:
+    """Return TikTok's stable user identifier, not the changeable display name."""
+    user = getattr(event, "user", None)
+    # TikTokLive versions expose the numeric/opaque account id under different names.
+    # `unique_id` (the @handle) is only a compatibility fallback because it can change.
+    return str(attribute(user, "id", "user_id", "uid", "sec_uid", "unique_id", default="")).strip()
+
+
+def user_avatar_url(event: Any) -> str:
+    """Best-effort avatar extraction across TikTokLive schema revisions."""
+    user = getattr(event, "user", None)
+    avatar = attribute(user, "avatar_thumb", "avatar", "profile_picture", default=None)
+    if isinstance(avatar, str):
+        return avatar
+
+    urls = attribute(avatar, "url_list", "urlList", default=None)
+    if isinstance(urls, (list, tuple)) and urls:
+        return str(urls[0])
+
+    return str(attribute(avatar, "url", "uri", default=""))
+
+
+def event_id(event: Any, event_type: str) -> str:
+    # TikTokLive v3 のメッセージIDは event.common 内にある。
+    # 汎用の event.id はユーザーIDを指す実装もあり、同じ視聴者の2件目以降を
+    # Unity側の重複判定で捨ててしまうため、イベントIDとして使わない。
+    common = getattr(event, "common", None)
+    message_id = attribute(common, "msg_id", "log_id", default="")
+    if not message_id:
+        message_id = attribute(event, "msg_id", "message_id", default="")
+    if message_id:
+        return f"{event_type}:{message_id}"
+    return f"{event_type}:{user_unique_id(event)}:{time.time_ns()}"
+
+
+def post_json(config: BridgeConfig, payload: dict[str, Any]) -> None:
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {"Content-Type": "application/json; charset=utf-8"}
+    if config.shared_secret:
+        headers["X-AIVTuber-Token"] = config.shared_secret
+
+    request = Request(config.unity_url, data=body, headers=headers, method="POST")
+    with urlopen(request, timeout=config.request_timeout_seconds) as response:
+        if response.status < 200 or response.status >= 300:
+            raise RuntimeError(f"Unity returned HTTP {response.status}")
+
+
+async def forward(config: BridgeConfig, payload: dict[str, Any]) -> None:
+    try:
+        await asyncio.to_thread(post_json, config, payload)
+    except (HTTPError, URLError, TimeoutError, RuntimeError) as error:
+        LOG.warning("Unityへの転送に失敗しました: %s", error)
+
+
+def unity_status_url(config: BridgeConfig) -> str:
+    parts = urlsplit(config.unity_url)
+    path = parts.path.rstrip("/")
+    if path.lower().endswith("/tiktok"):
+        path = path[:-len("/tiktok")] + "/status/"
+    else:
+        path = "/status/"
+    return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+
+
+def verify_unity_server(config: BridgeConfig) -> None:
+    request = Request(unity_status_url(config), method="GET")
+    with urlopen(request, timeout=config.request_timeout_seconds) as response:
+        if response.status < 200 or response.status >= 300:
+            raise RuntimeError(f"Unity status returned HTTP {response.status}")
+
+
+def create_client(config: BridgeConfig) -> TikTokLiveClient:
+    client = TikTokLiveClient(unique_id=config.unique_id)
+
+    @client.on(ConnectEvent)
+    async def on_connect(event: ConnectEvent) -> None:
+        LOG.info("TikTok LIVEへ接続: @%s (room=%s)", event.unique_id, client.room_id)
+
+    @client.on(DisconnectEvent)
+    async def on_disconnect(_: DisconnectEvent) -> None:
+        LOG.warning("TikTok LIVEとの接続が切断されました。再接続を試みます。")
+
+    @client.on(CommentEvent)
+    async def on_comment(event: CommentEvent) -> None:
+        comment = str(attribute(event, "comment", default="")).strip()
+        if not comment:
+            return
+
+        await forward(config, {
+            "type": "comment",
+            "eventId": event_id(event, "comment"),
+            "userName": user_name(event),
+            "userId": user_unique_id(event),
+            "comment": comment,
+            "avatarUrl": user_avatar_url(event),
+        })
+        LOG.info("コメント転送: %s", user_name(event))
+
+    @client.on(GiftEvent)
+    async def on_gift(event: GiftEvent) -> None:
+        gift = getattr(event, "gift", None)
+        if gift is None:
+            return
+
+        # Streak gifts emit intermediate messages. Forward only the final total.
+        if bool(attribute(event, "streaking", default=False)):
+            LOG.info("連続ギフトの途中イベントを待機: %s", user_name(event))
+            return
+
+        gift_name = str(attribute(gift, "name", "gift_name", default="")).strip()
+        # 対戦ルール: 4種の指定ギフト以外は2人ダンスにする。
+        # config.json で指定したマッピングはこの既定動作を上書きする。
+        action = config.gift_actions.get(gift_name.casefold(), "Both_Gift")
+        repeat_count = int(attribute(event, "repeat_count", default=1) or 1)
+        # TikTok LIVEのGiftモデルはバージョンにより属性名が異なるため、代表的な
+        # コイン価格フィールドを順番に確認する。取得不可の場合は1コインとして扱う。
+        coin_count = int(attribute(
+            gift,
+            "diamond_count",
+            "diamondCount",
+            "coin_count",
+            "coinCount",
+            "price",
+            default=1,
+        ) or 1)
+        coin_count = max(1, coin_count)
+        LOG.info(
+            "ギフト受信: %s x%d / %d coins each (%s)",
+            gift_name or "(名前なし)",
+            repeat_count,
+            coin_count,
+            user_name(event),
+        )
+
+        await forward(config, {
+            "type": "gift",
+            "eventId": event_id(event, "gift"),
+            "userName": user_name(event),
+            "giftName": gift_name,
+            "action": action,
+            "repeatCount": max(1, repeat_count),
+            "coinCount": coin_count,
+            "avatarUrl": user_avatar_url(event),
+        })
+
+        if gift_name.casefold() in config.gift_actions:
+            LOG.info("ギフト転送: %s x%d -> %s", gift_name, repeat_count, action)
+        else:
+            LOG.info("未マッピングのギフトを2人ダンスとして転送: %s x%d", gift_name, repeat_count)
+
+    return client
+
+
+async def run_forever(config: BridgeConfig) -> None:
+    status_url = unity_status_url(config)
+    while True:
+        try:
+            await asyncio.to_thread(verify_unity_server, config)
+            LOG.info("Unity HTTP server is ready: %s", status_url)
+            break
+        except (HTTPError, URLError, TimeoutError, RuntimeError) as error:
+            LOG.warning("Waiting for Unity HTTP server (%s): %s", status_url, error)
+            await asyncio.sleep(1)
+
+    while True:
+        client = create_client(config)
+        try:
+            # fetch_gift_info=True makes the current room's gift metadata available.
+            connection_task = await client.start(fetch_gift_info=True)
+            await connection_task
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            LOG.exception("TikTok LIVE接続エラー: %s", error)
+
+        LOG.info("%.1f秒後に再接続します。", config.reconnect_delay_seconds)
+        await asyncio.sleep(config.reconnect_delay_seconds)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="TikTok LIVE -> AIVTuberSystem bridge")
+    parser.add_argument("--config", type=Path, default=Path("config.json"), help="設定JSONのパス")
+    return parser.parse_args()
+
+
+def main() -> None:
+    log_path = Path(__file__).with_name("tiktok_live_bridge.log")
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+        handlers=[logging.StreamHandler(), logging.FileHandler(log_path, encoding="utf-8")],
+        force=True,
+    )
+    args = parse_args()
+    config = load_config(args.config)
+    LOG.info("Bridge started. TikTok=%s Unity=%s", config.unique_id, config.unity_url)
+
+    try:
+        asyncio.run(run_forever(config))
+    except KeyboardInterrupt:
+        LOG.info("Bridge stopped.")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,56 @@
+# Unity generated folders
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# IDE / generated project files
+.vs/
+.vscode/
+*.csproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Unity crash reports and upgrade logs
+sysinfo.txt
+*.stacktrace
+UpgradeLog*.htm
+
+# Local credentials and generated runtime data
+.env
+.env.*
+!*.example
+*.pem
+*.key
+*.pfx
+*.mobileprovision
+Tools/TikTokLiveBridge/.venv/
+Tools/TikTokLiveBridge/__pycache__/
+Tools/TrendIdleScriptGenerator/__pycache__/
+Tools/TikTokLiveBridge/config.json
+Tools/TrendIdleScriptGenerator/config.json
+Tools/**/*.log
+**/__pycache__/
+*.pyc
+
+# Local output / backups
+Backups/
+GeneratedAssets/
+
+# Imported package archives are installation sources, not project sources.
+*.unitypackage
+Assets/_Recovery/

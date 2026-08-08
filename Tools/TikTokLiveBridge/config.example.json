@@ -1,0 +1,12 @@
+{
+  "unique_id": "@YOUR_TIKTOK_UNIQUE_ID",
+  "unity_url": "http://localhost:8080/tiktok/",
+  "shared_secret": "replace-with-the-same-token-configured-on-UnityHttpServer",
+  "reconnect_delay_seconds": 5,
+  "request_timeout_seconds": 3,
+  "gift_actions": {
+    "TikTok": "Kuroe_Gift",
+    "Rose": "Ruru_Gift",
+    "Gift": "Both_Gift"
+  }
+}
