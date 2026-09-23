@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from importlib.metadata import PackageNotFoundError, version as package_version
 import json
 import logging
+from logging.handlers import RotatingFileHandler
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,12 +32,35 @@ from TikTokLive import TikTokLiveClient
 from TikTokLive.events import CommentEvent, ConnectEvent, DisconnectEvent, GiftEvent
 
 
+class DailyBoundedLogHandler(RotatingFileHandler):
+    """Rotate at local midnight or 5 MiB; retain only three closed segments."""
+    def __init__(self, filename):
+        path = Path(filename)
+        self.day = time.strftime("%Y-%m-%d", time.localtime(path.stat().st_mtime)) if path.exists() else time.strftime("%Y-%m-%d")
+        super().__init__(filename, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
+
+    def shouldRollover(self, record):
+        return time.strftime("%Y-%m-%d") != self.day or super().shouldRollover(record)
+
+    def doRollover(self):
+        super().doRollover()
+        self.day = time.strftime("%Y-%m-%d")
+
+
 LOG = logging.getLogger("aivtuber.tiktok_bridge")
 VALID_ACTIONS = {
     "Kuroe_Gift",
     "Ruru_Gift",
     "Both_Gift",
 }
+
+
+def tiktoklive_version() -> str:
+    """Return the installed receiver version for actionable startup logs."""
+    try:
+        return package_version("TikTokLive")
+    except PackageNotFoundError:
+        return "not-installed"
 
 
 @dataclass(frozen=True)
@@ -54,8 +79,12 @@ def load_config(path: Path) -> BridgeConfig:
     unity_url = str(raw.get("unity_url", "http://localhost:8080/tiktok/")).strip()
     if not unique_id:
         raise ValueError("config.json の unique_id を設定してください。")
-    if not unity_url.startswith("http://localhost:"):
-        raise ValueError("unity_url は localhost の受信エンドポイントを指定してください。")
+    endpoint = urlsplit(unity_url)
+    if (endpoint.scheme != "http" or endpoint.hostname not in ("localhost", "127.0.0.1")
+            or endpoint.username or endpoint.password):
+        raise ValueError("unity_url は localhost または 127.0.0.1 の受信エンドポイントを指定してください。")
+    unity_url = urlunsplit(("http", f"127.0.0.1:{endpoint.port or 8080}",
+                           endpoint.path, endpoint.query, ""))
 
     raw_mapping = raw.get("gift_actions", {})
     if not isinstance(raw_mapping, dict):
@@ -264,7 +293,11 @@ async def run_forever(config: BridgeConfig) -> None:
         except asyncio.CancelledError:
             raise
         except Exception as error:
-            LOG.exception("TikTok LIVE接続エラー: %s", error)
+            error_str = str(error).lower()
+            if "offline" in error_str or "useroffline" in error.__class__.__name__.lower():
+                LOG.info("TikTokアカウント @%s は現在オフラインです（待機中...）", config.unique_id)
+            else:
+                LOG.exception("TikTok LIVE接続エラー: %s", error)
 
         LOG.info("%.1f秒後に再接続します。", config.reconnect_delay_seconds)
         await asyncio.sleep(config.reconnect_delay_seconds)
@@ -281,12 +314,17 @@ def main() -> None:
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
-        handlers=[logging.StreamHandler(), logging.FileHandler(log_path, encoding="utf-8")],
+        handlers=[logging.StreamHandler(), DailyBoundedLogHandler(log_path)],
         force=True,
     )
     args = parse_args()
     config = load_config(args.config)
-    LOG.info("Bridge started. TikTok=%s Unity=%s", config.unique_id, config.unity_url)
+    LOG.info(
+        "Bridge started. TikTok=%s Unity=%s TikTokLive=%s",
+        config.unique_id,
+        config.unity_url,
+        tiktoklive_version(),
+    )
 
     try:
         asyncio.run(run_forever(config))

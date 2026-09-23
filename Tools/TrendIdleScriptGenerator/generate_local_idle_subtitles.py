@@ -24,10 +24,18 @@ CONFIG_PATH = SCRIPT_DIR / "config.json"
 
 sys.path.insert(0, str(SCRIPT_DIR))
 from trend_idle_script_generator import (  # noqa: E402
+    configure_gemini_rate_limit,
     gemini_generate,
-    gemini_model_order,
     parse_json_response,
 )
+
+
+def gemini_model_order(primary_model: str, fallback_model: str) -> list[str]:
+    result: list[str] = []
+    for model in (primary_model.strip(), fallback_model.strip()):
+        if model and model not in result:
+            result.append(model)
+    return result
 
 
 SPEAKER_PATTERN = re.compile(r"(?:^|\s{2,})([KR]):\s*")
@@ -37,10 +45,9 @@ LEADING_FILLERS = ("えっと", "あの", "うーん", "まあ", "そう", "た�
 
 
 def add_natural_filler(speaker: str, dialogue: str, turn_index: int) -> str:
-    if len(dialogue) < 10 or turn_index % 5 != 2 or dialogue.startswith(LEADING_FILLERS):
-        return dialogue
-    fillers = KUROE_FILLERS if speaker == "K" else RURU_FILLERS
-    return fillers[(turn_index // 5) % len(fillers)] + dialogue
+    # Unityと同じく、位置だけでフィラーを後付けしない。相槌は台本本文に
+    # 文脈込みで書き、英語字幕のハッシュも実際の発話と一致させる。
+    return dialogue
 
 
 def add_dialogue_turns(line: str, destination: list[dict[str, str]]) -> None:
@@ -55,6 +62,11 @@ def add_dialogue_turns(line: str, destination: list[dict[str, str]]) -> None:
         dialogue = line[start:end].strip()
         if dialogue:
             speaker = marker.group(1)
+            # Unity strips the optional emotion protocol before hashing and
+            # displaying the spoken text. Mirror that behavior exactly.
+            emotion = re.match(r"^\[(?:Joy|Angry|Sorrow|Fun|Neutral)\]\s*(.*)$", dialogue)
+            if emotion:
+                dialogue = emotion.group(1).strip()
             destination.append(
                 {
                     "speaker": speaker,
@@ -106,8 +118,10 @@ def make_prompt(turns: list[dict[str, str]]) -> str:
     ]
     return (
         "Translate every Japanese dialogue line below into a natural, concise English subtitle.\n"
-        "These are casual conversations between close childhood friends. Kuroe (K) is calm and sensible; "
-        "Ruru (R) is playful and slightly eccentric. Preserve their tone, jokes, references, and the flow "
+        "These are casual conversations between two co-hosts. Kuroe (K) is calm, serious, sensible, and rational; "
+        "Ruru (R) is wildly eccentric, emotionally volatile, and intuitively brilliant: she earnestly defends absurd ideas, "
+        "then suddenly lets an honest feeling slip. Kuroe can get exasperated or play along instead of always correcting her. "
+        "Keep their strange logic, emotional shifts, and dry retorts; do not flatten them into polite explanatory prose. Preserve their tone, jokes, references, and the flow "
         "between adjacent lines. Translate fillers naturally rather than literally.\n"
         "Rules:\n"
         "- Return JSON only: {\"translations\":[{\"id\":0,\"english\":\"...\"}, ...]}.\n"
@@ -154,8 +168,7 @@ def translate_set(
                     model=model,
                     prompt=prompt,
                     timeout=timeout,
-                    use_google_search=False,
-                    retry_variants=False,
+                    max_tokens=8000,
                 )
                 return validate_translations(parse_json_response(response_text, "translations"), len(turns))
             except Exception as exc:  # Keep the previous complete asset on every partial failure.
@@ -215,14 +228,20 @@ def main() -> int:
         return 0
 
     config = json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
-    api_key = os.environ.get("GEMINI_IDLE_TREND_API_KEY", "").strip() or str(config.get("geminiApiKey", "")).strip()
+    api_key = (
+        os.environ.get("GEMINI_IDLE_TREND_API_KEY", "").strip()
+        or os.environ.get("GEMINI_API_KEY", "").strip()
+        or os.environ.get("GOOGLE_API_KEY", "").strip()
+        or str(config.get("geminiApiKey", "")).strip()
+    )
     if not api_key:
         raise RuntimeError("Gemini APIキーが設定されていません。")
 
-    primary_model = str(config.get("geminiModel", "gemini-3.5-flash")).strip()
-    fallback_model = str(config.get("geminiFallbackModel", "gemini-3.5-flash-lite")).strip()
+    primary_model = str(config.get("geminiModel", "gemini-3.8-flash")).strip()
+    fallback_model = str(config.get("geminiFallbackModel", "gemini-3.7-flash")).strip()
     models = gemini_model_order(primary_model, fallback_model)
     timeout = max(30, int(config.get("requestTimeoutSeconds", 90)))
+    configure_gemini_rate_limit(int(config.get("geminiMaxRequestsPerMinute", 5)))
     print(f"local scripts={len(local_sets)}, total turns={sum(len(item) for item in local_sets)}", flush=True)
     translated_by_index: list[list[str] | None] = [None] * len(local_sets)
     with ThreadPoolExecutor(max_workers=min(3, len(local_sets))) as executor:

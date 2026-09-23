@@ -14,7 +14,11 @@ public static class Room2LightingRuntime
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Apply()
     {
-        GameObject architecturalModel = GameObject.Find(ArchitecturalModelName);
+        GameObject architecturalModel = GameObject.Find("Room 2 Environment");
+        if (architecturalModel == null)
+        {
+            architecturalModel = GameObject.Find(ArchitecturalModelName);
+        }
         if (architecturalModel == null)
         {
             return;

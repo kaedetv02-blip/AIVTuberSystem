@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -23,7 +23,13 @@ public class UnityHttpServer : MonoBehaviour
 
     private HttpListener listener;
     private Thread listenerThread;
-    private bool isRunning = false;
+    private volatile bool isRunning = false;
+    private volatile bool managerReady;
+    private volatile int cachedKuroeCoins;
+    private volatile int cachedRuruCoins;
+    private static readonly Dictionary<int, UnityHttpServer> Owners = new Dictionary<int, UnityHttpServer>();
+    private int ownedPort;
+    private float nextStartAttempt;
 
     private readonly ConcurrentQueue<string> bridgeEventQueue = new ConcurrentQueue<string>();
     private readonly Queue<string> recentEventIds = new Queue<string>();
@@ -32,24 +38,34 @@ public class UnityHttpServer : MonoBehaviour
     private const int MaxRecentEventIds = 512;
     private const int MaxBridgeRequestChars = 8192;
 
-    void Start()
+    void OnEnable()
     {
+        nextStartAttempt = 0;
+    }
+
+    private void StartServer()
+    {
+        if (Owners.TryGetValue(port, out UnityHttpServer owner) && owner != null && owner != this)
+            return;
         if (aiManager == null)
         {
             aiManager = GetComponent<AIManager>();
         }
-
+        Owners[port] = this;
+        ownedPort = port;
         listener = new HttpListener();
-        listener.Prefixes.Add($"http://localhost:{port}/status/");
-        listener.Prefixes.Add($"http://localhost:{port}/tiktok/");
+        // One explicit loopback endpoint avoids localhost resolving differently
+        // during Mono HttpListener registration and removal. Routes are checked below.
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
 
         try
         {
             listener.Start();
             isRunning = true;
-            listenerThread = new Thread(Listen) { IsBackground = true };
+            HttpListener activeListener = listener;
+            listenerThread = new Thread(() => Listen(activeListener)) { IsBackground = true };
             listenerThread.Start();
-            Debug.Log($"🌐 UI連携サーバーが起動しました: http://localhost:{port}/status/ / POST http://localhost:{port}/tiktok/");
+            Debug.Log($"🌐 UI連携サーバーが起動しました: http://127.0.0.1:{port}/status/ / POST http://127.0.0.1:{port}/tiktok/");
             if (string.IsNullOrWhiteSpace(bridgeSharedSecret))
             {
                 Debug.LogWarning("⚠️ TikTokブリッジの共有トークンが未設定です。ローカル利用でも本番配信前に設定してください。");
@@ -57,28 +73,62 @@ public class UnityHttpServer : MonoBehaviour
         }
         catch (Exception e)
         {
-            Debug.LogError($"⚠️ UI連携サーバーの起動に失敗しました: {e.Message}");
+            StopServer();
+            if (e is System.Net.Sockets.SocketException || e.Message.Contains("ソケット アドレス") || e.Message.Contains("socket address"))
+            {
+                Debug.LogWarning($"⚠️ UI連携サーバーのポート待機中 ({port}): {e.Message}");
+            }
+            else
+            {
+                Debug.LogError($"⚠️ UI連携サーバーの起動に失敗しました: {e.Message}");
+            }
         }
     }
 
     void Update()
     {
+        // Recover when the accept thread exits unexpectedly, not just on bind failure.
+        if (isRunning && listenerThread != null && !listenerThread.IsAlive)
+        {
+            Debug.LogWarning("HTTP受信スレッドが終了したためサーバーを再起動します。");
+            StopServer();
+        }
+        managerReady = aiManager != null;
+        if (aiManager != null)
+        {
+            cachedKuroeCoins = aiManager.kuroeCoinCount;
+            cachedRuruCoins = aiManager.ruruCoinCount;
+        }
+        if (!isRunning && Time.realtimeSinceStartup >= nextStartAttempt)
+        {
+            nextStartAttempt = Time.realtimeSinceStartup + 5f;
+            StartServer();
+        }
         DrainBridgeEvents();
     }
 
-    private void Listen()
+    private void Listen(HttpListener activeListener)
     {
-        while (isRunning && listener.IsListening)
+        while (isRunning && ReferenceEquals(listener, activeListener))
         {
+            HttpListenerContext context;
             try
             {
-                HttpListenerContext context = listener.GetContext();
+                context = activeListener.GetContext();
+            }
+            catch (Exception)
+            {
+                break;
+            }
+            try
+            {
                 HandleRequest(context);
             }
             catch (Exception)
             {
-                // スレッド終了時の例外をスキップ
+                // Client disconnects must not leave a response open.
             }
+            finally { try { context.Response.Close(); } catch (Exception) { } }
         }
     }
 
@@ -283,28 +333,39 @@ public class UnityHttpServer : MonoBehaviour
 
     private string GetStatusJson()
     {
-        StatusData data = new StatusData();
-        if (aiManager != null)
+        StatusData data = new StatusData
         {
-            data.kuroeCoins = aiManager.kuroeCoinCount;
-            data.ruruCoins = aiManager.ruruCoinCount;
-        }
-
+            ready = managerReady,
+            kuroeCoins = cachedKuroeCoins,
+            ruruCoins = cachedRuruCoins
+        };
         return JsonUtility.ToJson(data);
     }
 
-    void OnDestroy()
+    void OnDisable() => StopServer();
+    void OnDestroy() => StopServer();
+    void OnApplicationQuit() => StopServer();
+
+    private void StopServer()
     {
         isRunning = false;
-        if (listener != null)
+        managerReady = false;
+        HttpListener closing = listener;
+        listener = null;
+        if (closing != null)
         {
-            listener.Stop();
-            listener.Close();
+            // Independently attempt every cleanup even when Stop fails in Mono.
+            try { closing.Stop(); } catch (Exception e) { Debug.LogWarning($"HTTP Stop: {e.Message}"); }
+            try { closing.Close(); } catch (Exception e) { Debug.LogWarning($"HTTP Close: {e.Message}"); }
+            try { closing.Abort(); } catch (Exception) { }
         }
         if (listenerThread != null && listenerThread.IsAlive)
         {
             listenerThread.Join(500);
         }
+        listenerThread = null;
+        if (Owners.TryGetValue(ownedPort, out UnityHttpServer owner) && ReferenceEquals(owner, this))
+            Owners.Remove(ownedPort);
     }
 
     [Serializable]
@@ -325,6 +386,7 @@ public class UnityHttpServer : MonoBehaviour
     [Serializable]
     public class StatusData
     {
+        public bool ready;
         public int kuroeCoins;
         public int ruruCoins;
     }

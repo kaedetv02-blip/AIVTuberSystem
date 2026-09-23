@@ -1,0 +1,101 @@
+=== FILE: aivtuber-trend-idle-scripts.backup.json (schemaVersion: 10, count: 20) ===
+[01] Trend: 空の日 | Topic: Daydreaming about life aboard a floating airship | Keyword: Airship | Lines: 30
+     Line1: R:[Fun]あのさ、たまに空に浮かんでる飛行船って、めちゃくちゃ浪漫ない？
+     Line2: K:[Neutral]飛行船か。最近は広告で稀に見かける程度だけど、確かに目を引くね。
+     Line3: R:[Joy]あのさ、あたしね、あれを完全に私物化して空の上で一生暮らしたいの！
+     Line4: K:[Neutral]ええと、一生は無理があるだろ。補給とかヘリウムの管理はどうするの？
+[02] Trend: 彼岸 | Topic: The ideal balance of red bean paste and rice in ohagi | Keyword: ohagi | Lines: 30
+     Line1: R:[Fun]あのさ、おはぎって中のお米に対してあんこが分厚すぎない？
+     Line2: K:[Neutral]え、そうか？ あれくらい厚みがないと、あんこの味が負けるだろ。
+     Line3: R:[Joy]違うの！ あんこはお米を守る防壁だから、もっと厚くすべきなの！
+     Line4: K:[Neutral]防壁って。米粒を守るために、あんこで装甲化してるわけじゃないよ。
+[03] Trend: バスの日 | Topic: Sitting in the back seat of a city bus | Keyword: public bus interior | Lines: 30
+     Line1: R:[Fun]路線バスの一番後ろの真ん中って、完全に世界の支配者の席だよね。
+     Line2: K:[Neutral]見晴らしはいいけど、急ブレーキの時に前に吹っ飛びそうで怖いよ。
+     Line3: R:[Angry]吹っ飛ぶわけないでしょ！ あの席は選ばれし王しか座れないの！
+     Line4: K:[Neutral]普通に空いてたら誰でも座るよ。通路側だから足が伸ばせるしね。
+[04] Trend: 国産ロケット初打ち上げの日 | Topic: Building and launching water rockets in the park | Keyword: water rocket | Lines: 30
+     Line1: R:[Fun]あのさ、ペットボトルロケットって炭酸ジュース入れたらもっと飛ぶかな？
+     Line2: K:[Neutral]飛ばないよ。あれは水と空気の圧力で飛ぶから、ジュースだとベタつくだけ。
+     Line3: R:[Angry]えー！ 炭酸のシュワシュワパワーで大気圏を突破できると思ったのに！
+     Line4: K:[Neutral]突破できるわけないだろ。公園の芝生に炭酸をぶちまけてアリを呼ぶだけだよ。
+[05] Trend: お手玉の日 | Topic: playing with beanbags | Keyword: beanbag juggling | Lines: 30
+     Line1: R:[Neutral]あのさ、お手玉を掌で握ったときのジャリって音、精神安定剤だよ。
+     Line2: K:[Neutral]小豆の擦れる音だね。感触はいいけど、精神安定剤は大げさだよ。
+     Line3: R:[Joy]あのさ、大げさじゃないもん！ あの中に宇宙の静寂が閉じ込められてるの！
+     Line4: K:[Neutral]ただの乾燥小豆と布袋だよ。宇宙をそんな安価に封入しないで。
+[06] Trend: 子どもの成長啓発デー | Topic: Measuring height and trying to get taller | Keyword: stadiometer | Lines: 30
+     Line1: R:[Fun]あのさ、昨日より絶対に３ミリ背が伸びた気がするんだよね！
+     Line2: K:[Neutral]気のせいだよ。朝と夜で椎間板の厚みが変わるだけの誤差。
+     Line3: R:[Angry]えー、誤差じゃないもん！ 柱にナイフで傷をつけて刻み込みたい！
+     Line4: K:[Angry]賃貸の柱に傷をつけたら退去費用で泣くことになるから絶対やめて。
+[07] Trend: コンタクトセンターの日 | Topic: Customer support chat widgets on websites | Keyword: customer service headset | Lines: 30
+     Line1: R:[Fun]あのさ、通販サイトの右下に出てくる問い合わせチャット、可愛いよね。
+     Line2: K:[Neutral]ああ、自動応答ボットね。質問の選択肢を選ぶやつでしょ。
+     Line3: R:[Joy]そう！あの子ね、絶対私のこと待ってると思うの。話しかけると即レスだし！
+     Line4: K:[Neutral]プログラムで条件分岐してるだけだよ。待機ルーチンが動いてるだけ。
+[08] Trend: プラじいの誕生日 | Topic: The slow coin-operated kiddie rides at game corners | Keyword: kiddie ride | Lines: 30
+     Line1: R:[Fun]あのさ、スーパーの横にあるパンダの乗り物、本気出したら速いと思う。
+     Line2: K:[Neutral]コイン入れて音楽鳴りながら前後に揺れるだけのやつでしょ。時速ゼロキロだよ
+     Line3: R:[Joy]違うの！私が乗ってない時は、夜中に街を爆走して警邏活動してるはず！
+     Line4: K:[Angry]プラスチックの電動遊具に深夜パトロールの重責を背負わせないで。
+[09] Trend: 明治エッセルスーパーカップの日 | Topic: The best way to eat cup ice cream | Keyword: vanilla ice cream cup | Lines: 30
+     Line1: R:[Fun]あのさ、カップのバニラアイスって食べる前に会話が必要じゃない？
+     Line2: K:[Neutral]会話？冷凍庫から出したらすぐスプーン刺して食べるよ。
+     Line3: R:[Joy]だめだよ！三分間じっと見つめて、緊張を解いてあげないと！
+     Line4: K:[Neutral]まあ、表面が少し溶けたほうが滑らかだけど、緊張関係ないでしょ。
+[10] Trend: 家族と終活を話し合う日 | Topic: sorting and passing on personal collections | Keyword: acrylic stand | Lines: 30
+     Line1: R:[Fun]あのさ、私の部屋の限定アクスタに遺言状を貼っておいたの。
+     Line2: K:[Neutral]なんで生きてるうちからアクリルスタンドに遺言貼るわけ？
+     Line3: R:[Joy]あのさ、万が一の時、次の持ち主に毎日の埃取りを義務付けたいから！
+     Line4: K:[Neutral]まあ、推しグッズの引き継ぎルールを考えるのは大事かもね。
+[11] Trend: ペタンクの日 | Topic: Playing an impromptu precision target-toss game with room items | Keyword: boules game | Lines: 30
+     Line1: R:[Fun]あのさ、床に置いたプリンに小銭を投げて一番近づけたほうが勝ち！
+     Line2: K:[Neutral]なんでよりによって、狙う目標が要冷蔵のプリンなわけ？
+     Line3: R:[Joy]命懸けのほうが、投げるコインに魂が宿って吸い寄せられるでしょ！
+     Line4: K:[Angry]魂の前に、容器に当たって穴が開いたら中身が全滅するよ。
+[12] Trend: 心・血管病予防デー | Topic: Monitoring heart rate while playing horror games | Keyword: Heart rate monitor | Lines: 30
+     Line1: R:[Fun]あのさ、ホラーゲーム中に脈拍測ると命を感じない？
+     Line2: K:[Neutral]普通は驚いて疲れるだけで、わざわざ脈拍まで測らないよ。
+     Line3: R:[Joy]数字で見るとさ、心臓が私を全力で応援してるって分かるの！
+     Line4: K:[Angry]それは応援じゃなくて、ただの恐怖に対する防衛反応だから。
+[13] Trend: 牡蠣むきの日 | Topic: Opening whole oysters | Keyword: Oyster knife | Lines: 30
+     Line1: R:[Fun]あのさ、殻付きの牡蠣って海の金庫みたいでワクワクしない？
+     Line2: K:[Neutral]金庫って、中に入ってるのは貝の身と海水だけでしょ。
+     Line3: R:[Angry]違うの！絶対に誰も知らない深海の暗証番号で閉まってるの！
+     Line4: K:[Neutral]暗証番号じゃなくて、強靭な貝柱で物理的に閉じてるだけ。
+[14] Trend: ワインの日 | Topic: Drinking grape juice from a wine glass | Keyword: wine glass | Lines: 30
+     Line1: R:[Fun]あのさ、ワイングラスでぶどうジュース飲むと黒幕気分になれない？
+     Line2: K:[Neutral]ならないよ。中身がただの果汁百パーセントなら尚更ね。
+     Line3: R:[Joy]違うよ！脚の細いところを指で挟んで揺らすだけでIQ三千だよ！
+     Line4: K:[Neutral]指が疲れるだけだし、知能指数は液体の揺れと無関係だから。
+[15] Trend: 発芽野菜の日 | Topic: eating and growing fresh sprout vegetables from packages | Keyword: Kaiware daikon | Lines: 30
+     Line1: R:[Fun]あのさ、パックに入ったかいわれ大根って、あれミニチュアの密林だよね？
+     Line2: K:[Neutral]密林じゃないよ。ただ種を並べて発芽させただけのスプラウトでしょ。
+     Line3: R:[Fun]えっとね、あんなに細いのにぎっしり生えてて、部屋に置くだけで森林浴だよ！
+     Line4: K:[Neutral]気分はわかるけど、放置すると湿気でカビが生えるから気をつけて。
+[16] Trend: シチューライスの日 | Topic: putting stew on top of rice | Keyword: cream stew | Lines: 30
+     Line1: R:[Joy]あのさ、白いシチューをご飯にかけると、雪景色みたいで最高だよ！
+     Line2: K:[Neutral]見た目はともかく、私はシチューをご飯にかけるの苦手だな。
+     Line3: R:[Angry]なんで！お米が寒がってるから、温かいシチューの布団が必要なの！
+     Line4: K:[Neutral]お米は寒がらないよ。汁気を吸ってベチャベチャになるのが嫌なんだ。
+[17] Trend: 信州ワインブレッドの日 | Topic: Baking bread with red wine | Keyword: red wine bread | Lines: 30
+     Line1: R:[Fun]あのさ、パンを焼く時の水を全部赤ワインにしたら高貴じゃない？
+     Line2: K:[Neutral]えーっと、アルコールは飛ぶけど、かなりドス黒い紫になりそう。
+     Line3: R:[Joy]あのさ、紫色こそ王族の色だよ！朝から気品あふれる貴族になりたいの！
+     Line4: K:[Neutral]気品はともかく、ぶどうの皮の渋みでパンが苦くなりそうだけど。
+[18] Trend: キャッシュレスの日 | Topic: Going completely cashless with mobile payments | Keyword: cashless payment terminal | Lines: 30
+     Line1: R:[Fun]あのさ、お財布の中の小銭たちを全員解雇したい気分なの！
+     Line2: K:[Neutral]解雇って、また極端だな。スマホ決済メインにしたいの？
+     Line3: R:[Angry]あのさ、金属の円盤たちがポッケでチャラチャラ威張るのが許せない！
+     Line4: K:[Neutral]重いのは分かるけど、小銭もたまには役に立つでしょ。
+[19] Trend: 動物愛護週間 | Topic: Brushing loose fur and making felt hairballs | Keyword: cat hair brush | Lines: 30
+     Line1: R:[Fun]あのさ、自分の抜け毛を集めて完璧な分身人形を作りたいの！
+     Line2: K:[Neutral]えーっと、いきなりホラー映画みたいな工作を始めないでよ。
+     Line3: R:[Joy]あのさ、毎日ブラッシングして出るふわふわの毛、捨てるの勿体ないじゃん！
+     Line4: K:[Neutral]まあ、確かに捨てる量は多いけど、分身人形は狂気を感じるな。
+[20] Trend: 空の日（日常の小さな失敗と工夫） | Topic: Trial and error when trying to comfortably look up at the sky | Keyword: cumulus cloud | Lines: 30
+     Line1: R:[Fun]あのさ、青空をずっと見上げてると首の後ろが痛くならない？
+     Line2: K:[Neutral]まあ、ずっと真上向いてたら首の筋肉が凝るのは当然だよ。
+     Line3: R:[Angry]だからルル、地面に手鏡を並べて下向きで空を見る工夫をしたの！
+     Line4: K:[Fun]下向いて空を見るって、それ足元しか映らなくて狭くない？

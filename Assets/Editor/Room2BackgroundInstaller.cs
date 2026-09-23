@@ -180,9 +180,12 @@ public static class Room2BackgroundInstaller
         completeRoom.transform.SetLocalPositionAndRotation(localPosition, localRotation);
         completeRoom.transform.localScale = localScale;
 
-        // The direct model contains the walls, floor and ceiling only.  Keep
-        // the existing untitled hierarchy active because it contains the room
-        // furniture and decorations placed by the user.
+        // untitled hierarchy already contains the room walls, floor, furniture and decorations.
+        // Keep CompleteRoomModel deactivated by default to avoid duplicate geometry and Z-fighting.
+        if (roomRoot.transform.Find(SourceVisualRootName) != null)
+        {
+            completeRoom.SetActive(false);
+        }
     }
 
     private static void ConfigureRoomTextures()
@@ -558,12 +561,13 @@ public static class Room2BackgroundInstaller
         bloom.tint.Override(new Color(0.9f, 0.82f, 1f));
         EditorUtility.SetDirty(profile);
 
-        GameObject volumeObject = FindRootObject(sampleScene, "Room 2 Neon Bloom");
+        Transform existingVolume = parent != null ? parent.Find("Room 2 Neon Bloom") : null;
+        GameObject volumeObject = existingVolume != null ? existingVolume.gameObject : FindRootObject(sampleScene, "Room 2 Neon Bloom");
         if (volumeObject == null)
         {
             volumeObject = new GameObject("Room 2 Neon Bloom");
             SceneManager.MoveGameObjectToScene(volumeObject, sampleScene);
-            volumeObject.transform.SetParent(parent, false);
+            if (parent != null) volumeObject.transform.SetParent(parent, false);
         }
 
         Volume volume = volumeObject.GetComponent<Volume>();

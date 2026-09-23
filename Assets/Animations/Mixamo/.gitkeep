@@ -1,0 +1,5 @@
+# Mixamo Animations Directory
+This folder stores FBX animations downloaded from Mixamo.
+Assets placed here are automatically processed by `Assets/Editor/MixamoAnimationImporter.cs`.
+- Rig: Humanoid
+- Root Transform: Bake Into Pose (Rotation, Y, XZ) = true

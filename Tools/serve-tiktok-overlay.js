@@ -112,9 +112,10 @@ server.on("error", (error) => {
   process.exitCode = 1;
 });
 
-server.listen(port, "127.0.0.1", () => {
+server.listen(port, "0.0.0.0", () => {
   console.log("TikTok overlay HTTP server is running.");
   console.log(`Browser source URL: http://127.0.0.1:${port}/`);
-  console.log(`Health check:        http://127.0.0.1:${port}/healthz`);
+  console.log(`Local network URL:  http://192.168.1.14:${port}/`);
+  console.log(`Health check:       http://127.0.0.1:${port}/healthz`);
   console.log("Press Ctrl+C to stop it.");
 });

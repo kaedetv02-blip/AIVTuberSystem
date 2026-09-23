@@ -6,7 +6,7 @@ using UnityEngine;
 using Debug = UnityEngine.Debug;
 
 /// <summary>
-/// Starts the current-X-trend idle script generator for a Windows player.
+/// Starts the anniversary-derived idle script generator for a Windows player.
 /// The generator writes only a validated JSON cache; AIManager keeps using
 /// built-in scripts until that cache becomes available.
 /// </summary>
@@ -37,7 +37,7 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
     private System.Collections.IEnumerator Start()
     {
         // This component is created before the scene. Wait one frame so the
-        // scene's AIManager has restored its serialized OpenAI settings.
+        // scene's AIManager has restored its serialized Gemini settings.
         yield return null;
         activeJstDate = TrendIdleScriptCacheUtility.CurrentJstDate;
         hasFinishedInitialSetup = true;
@@ -68,7 +68,7 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
         if (Time.unscaledTime < nextGeneratorRetryTime) return;
 
         string cachePath = Path.Combine(Application.persistentDataPath, CacheFileName);
-        bool hasCompleteCurrentCache = TrendIdleScriptCacheUtility.IsCacheForCurrentJstDate(cachePath);
+        bool hasCompleteCurrentCache = TrendIdleScriptCacheUtility.IsGenerationSettledForCurrentJstDate(cachePath);
         bool generatorRunning = generatorProcess != null && !generatorProcess.HasExited;
         if (!hasCompleteCurrentCache && !generatorRunning)
             StartGeneratorForDate(activeJstDate);
@@ -96,29 +96,29 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
         if (!File.Exists(pythonPath) || !File.Exists(scriptPath) || !File.Exists(configPath))
         {
             Debug.LogWarning(
-                "Xトレンド雑談ジェネレーターを起動しません。Tools/TrendIdleScriptGenerator/config.json と " +
+                "記念日雑談ジェネレーターを起動しません。Tools/TrendIdleScriptGenerator/config.json と " +
                 "Tools/TikTokLiveBridge/.venv/Scripts/python.exe を確認してください。既存台本を使用します。");
             return;
         }
 
         string cachePath = Path.Combine(Application.persistentDataPath, CacheFileName);
         string statusPath = Path.Combine(Application.persistentDataPath, StatusFileName);
-        if (TrendIdleScriptCacheUtility.IsCacheForCurrentJstDate(cachePath))
+        if (TrendIdleScriptCacheUtility.IsGenerationSettledForCurrentJstDate(cachePath))
         {
             generatorTargetJstDate = targetJstDate;
             nextGeneratorRetryTime = float.PositiveInfinity;
-            Debug.Log("当日のXトレンド台本キャッシュを再利用します。");
+            Debug.Log("当日の記念日台本キャッシュを再利用します。");
             return;
         }
 
-        if (!TryGetOpenAiSettings(out string openAiApiKey, out string openAiModel))
+        if (!TryGetGeminiSettings(configPath, out string geminiApiKey, out string geminiModel))
         {
-            Debug.LogWarning("Xトレンド雑談はOpenAI設定を取得できないため、既存台本を使用します。AIManager の Open AI Api Key を確認してください。");
+            Debug.LogWarning("記念日雑談はGemini無料枠のAPIキーを取得できないため、既存台本を使用します。AIManager または config.json の Gemini API Key を確認してください。");
             return;
         }
 
-        // キャッシュが当日分でない場合だけ、旧台本と進捗ファイルを消して再生成する。
-        ClearOldGeneratedFiles(cachePath, statusPath);
+        // 日付が変わっても前回の生成台本キャッシュは削除せず維持する。
+        // 新しい台本が生成完了した時点でPython側がアトミックに差し替える。
 
         try
         {
@@ -131,25 +131,25 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden,
             };
-            // GPTのキーはビルド横のconfig.jsonへ複製せず、通常チャットと同じ
-            // AIManager設定から、この生成プロセスだけに一時的に渡す。
-            startInfo.EnvironmentVariables["OPENAI_API_KEY"] = openAiApiKey;
-            startInfo.EnvironmentVariables["OPENAI_IDLE_TREND_MODEL"] = openAiModel;
+            // 日次台本専用のGeminiキーだけを子プロセスへ渡す。通常チャット、
+            // ギフト、視聴者履歴、RAG情報はこのプロセスへ渡さない。
+            startInfo.EnvironmentVariables["GEMINI_IDLE_TREND_API_KEY"] = geminiApiKey;
+            startInfo.EnvironmentVariables["GEMINI_IDLE_TREND_MODEL"] = geminiModel;
             generatorProcess = Process.Start(startInfo);
 
             if (generatorProcess == null)
             {
-                Debug.LogWarning("Xトレンド雑談ジェネレーターを開始できませんでした。既存台本を使用します。");
+                Debug.LogWarning("記念日雑談ジェネレーターを開始できませんでした。既存台本を使用します。");
                 return;
             }
 
             generatorTargetJstDate = targetJstDate;
 
-            Debug.Log("📰 Xトレンド雑談ジェネレーターを開始しました。生成完了までは既存台本を使用します。");
+            Debug.Log("📰 記念日雑談ジェネレーターを開始しました。生成完了までは既存台本を使用します。");
         }
         catch (Exception exception)
         {
-            Debug.LogWarning("Xトレンド雑談ジェネレーターを開始できませんでした。既存台本を使用します: " + exception.Message);
+            Debug.LogWarning("記念日雑談ジェネレーターを開始できませんでした。既存台本を使用します: " + exception.Message);
         }
     }
 
@@ -162,19 +162,41 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogWarning("前回のXトレンド台本キャッシュを消去できませんでした: " + exception.Message);
+Debug.LogWarning("前回の日常雑談台本キャッシュを消去できませんでした: " + exception.Message);
         }
     }
 
-    private static bool TryGetOpenAiSettings(out string apiKey, out string model)
+    [Serializable]
+    private sealed class GeneratorConfig
     {
-        apiKey = string.Empty;
-        model = AIManager.DefaultOpenAiChatModel;
-        AIManager manager = FindFirstObjectByType<AIManager>();
-        if (manager == null) return false;
+        public string geminiApiKey;
+        public string geminiModel;
+    }
 
-        apiKey = (manager.openAiApiKey ?? string.Empty).Trim();
-        model = manager.OpenAiChatModel;
+    private static bool TryGetGeminiSettings(string configPath, out string apiKey, out string model)
+    {
+        apiKey = (Environment.GetEnvironmentVariable("GEMINI_API_KEY") ??
+                  Environment.GetEnvironmentVariable("GOOGLE_API_KEY") ?? string.Empty).Trim();
+        model = "gemini-3.8-flash";
+        AIManager manager = FindFirstObjectByType<AIManager>();
+        if (manager != null)
+        {
+            string managerKey = (manager.geminiApiKey ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(managerKey)) apiKey = managerKey;
+            model = manager.GeminiOfflineModel;
+        }
+
+        try
+        {
+            GeneratorConfig config = JsonUtility.FromJson<GeneratorConfig>(File.ReadAllText(configPath));
+            if (config != null)
+            {
+                if (string.IsNullOrEmpty(apiKey)) apiKey = (config.geminiApiKey ?? string.Empty).Trim();
+                if (manager == null && !string.IsNullOrWhiteSpace(config.geminiModel)) model = config.geminiModel.Trim();
+            }
+        }
+        catch (Exception) { /* The Python process reports malformed config details. */ }
+
         return !string.IsNullOrEmpty(apiKey) && !string.IsNullOrEmpty(model);
     }
 

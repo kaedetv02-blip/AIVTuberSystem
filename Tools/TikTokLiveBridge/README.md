@@ -15,13 +15,13 @@ py -3.10 -m venv .venv
 .\.venv\Scripts\python .\tiktok_live_bridge.py --config .\config.json
 ```
 
-Python 3.10以上が必要です。`TikTokLive` 6.6.6を固定しています。ライブラリの更新時は、配信前にコメント・単発ギフト・連続ギフトを必ず検証してください。
+Python 3.10以上が必要です。`TikTokLive` 7.0.1を固定しています。ライブラリの更新時は、配信前にコメント・単発ギフト・連続ギフトを必ず検証してください。
 
 ## Unity側の受信API
 
 `UnityHttpServer` は以下を提供します。
 
-- `GET http://localhost:8080/status/` — 既存のOBSオーバーレイ用ステータス。
+- `GET http://localhost:8080/status/` — Unity起動確認用ステータス。
 - `POST http://localhost:8080/tiktok/` — ブリッジからのコメント／ギフト受信用。
 
 POSTは `Content-Type: application/json` と、Unity側で設定した場合は `X-AIVTuber-Token` ヘッダーを必要とします。リスナーのバックグラウンドスレッドではJSON本文を受け取るだけにして、Unityのメインスレッドでキューを処理します。

@@ -146,8 +146,7 @@ public static class TikTokLiveBridgeAutoLauncher
             // /k と可視ウィンドウにより、Python未導入・TikTok接続エラーも確認できる。
             Arguments = $"/d /k call \"{launcherPath}\"",
             WorkingDirectory = bridgeDirectory,
-            UseShellExecute = false,
-            CreateNoWindow = false
+            UseShellExecute = true
         };
 
         bridgeProcess = Process.Start(startInfo);

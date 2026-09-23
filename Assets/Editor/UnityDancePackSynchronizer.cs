@@ -185,6 +185,19 @@ public static class UnityDancePackSynchronizer
         ResizeWithNull(kuroeBgms, danceNames.Count);
         ResizeWithNull(ruruBgms, danceNames.Count);
 
+        // A complete Love It clip and its helper clips share one MP3. Helpers
+        // must not become independent random dances. Remove prior registrations
+        // together with their BGM slots so all remaining indices stay aligned.
+        for (int i = danceNames.Count - 1; i >= 0; i--)
+        {
+            if (!IsLoveItHelper(danceNames[i])) continue;
+            RemoveHelperState(kuroeController, danceNames[i]);
+            RemoveHelperState(ruruController, danceNames[i]);
+            danceNames.RemoveAt(i);
+            kuroeBgms.RemoveAt(i);
+            ruruBgms.RemoveAt(i);
+        }
+
         // 既に手動で作成されているStateは、同じモーションクリップを手掛かりに名前を引き継ぐ。
         // DancePack_接頭辞の重複StateやDanceTypeのずれを作らないため。
         ResolveExistingDanceStateNames(entries, kuroeController, ruruController, danceNames);
@@ -431,7 +444,7 @@ public static class UnityDancePackSynchronizer
         {
             // ポケダンス等の _Loop は同じ曲の補助クリップなので、通常版だけを登録する。
             string clipName = Path.GetFileNameWithoutExtension(absoluteAnimationPath);
-            if (clipName.EndsWith("_Loop", StringComparison.OrdinalIgnoreCase)) continue;
+            if (clipName.EndsWith("_Loop", StringComparison.OrdinalIgnoreCase) || IsLoveItHelper(clipName)) continue;
             if (!registeredClipNames.Add(clipName))
             {
                 Debug.LogWarning($"Dance Packの重複モーションをスキップ: {ToAssetPath(absoluteAnimationPath)}");
@@ -464,6 +477,25 @@ public static class UnityDancePackSynchronizer
         }
 
         return entries;
+    }
+
+    private static bool IsLoveItHelper(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        if (name.StartsWith(StatePrefix, StringComparison.Ordinal)) name = name.Substring(StatePrefix.Length);
+        return name == "IntroOnly_LoveIt Dance" || name == "Loop_LoveIt Dance" || name == "pHM_Proxy_Standing";
+    }
+
+    private static void RemoveHelperState(AnimatorController controller, string name)
+    {
+        AnimatorStateMachine machine = controller.layers[0].stateMachine;
+        AnimatorState helper = FindState(machine, name);
+        if (helper == null) return;
+        RemoveLegacyAnyStateTransitions(machine, helper);
+        foreach (ChildAnimatorState child in machine.states)
+            foreach (AnimatorStateTransition transition in child.state.transitions)
+                if (transition.destinationState == helper) child.state.RemoveTransition(transition);
+        machine.RemoveState(helper);
     }
 
     private static void ResolveExistingDanceStateNames(
@@ -538,6 +570,16 @@ public static class UnityDancePackSynchronizer
         }
 
         // 既存ダンスと同じく、座席からWalkingに入った後にDanceTypeで分岐する。
+        // Reindex an existing transition after removing helper entries.
+        foreach (AnimatorStateTransition transition in walking.transitions)
+        {
+            if (transition.destinationState != danceState) continue;
+            AnimatorCondition[] conditions = transition.conditions;
+            for (int i = 0; i < conditions.Length; i++)
+                if (conditions[i].parameter == "DanceType" && conditions[i].mode == AnimatorConditionMode.Equals)
+                    conditions[i].threshold = danceType;
+            transition.conditions = conditions;
+        }
         // Any State は使わず、開始遷移の Has Exit Time は有効にする。
         if (!HasDanceStartTransition(walking, danceState, danceType))
         {

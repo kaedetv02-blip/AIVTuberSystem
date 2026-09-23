@@ -6,7 +6,7 @@ using UnityEngine.Networking;
 
 /// <summary>
 /// Chat Completions の Server-Sent Events をフレームごとに取り出すための DownloadHandler。
-/// HTTPの受信中でも delta を公開するため、VOICEVOXへの文単位の先行合成に使えます。
+/// HTTPの受信中でも delta を公開するため、Irodori-TTSへの文単位の先行合成に使えます。
 /// </summary>
 public sealed class OpenAIChatCompletionsSseHandler : DownloadHandlerScript
 {
@@ -14,6 +14,7 @@ public sealed class OpenAIChatCompletionsSseHandler : DownloadHandlerScript
     private sealed class StreamEnvelope
     {
         public List<StreamChoice> choices;
+        public OpenAIUsage usage;
     }
 
     [Serializable]
@@ -35,6 +36,7 @@ public sealed class OpenAIChatCompletionsSseHandler : DownloadHandlerScript
     private readonly Queue<string> deltas = new Queue<string>();
 
     public bool ReceivedDone { get; private set; }
+    public OpenAIUsage Usage { get; private set; }
     public string NonEventResponse => nonEventResponse.ToString();
 
     public OpenAIChatCompletionsSseHandler() : base(new byte[8192])
@@ -109,6 +111,7 @@ public sealed class OpenAIChatCompletionsSseHandler : DownloadHandlerScript
         try
         {
             StreamEnvelope envelope = JsonUtility.FromJson<StreamEnvelope>(payload);
+            if (envelope?.usage != null) Usage = envelope.usage;
             if (envelope == null || envelope.choices == null) return;
             for (int index = 0; index < envelope.choices.Count; index++)
             {

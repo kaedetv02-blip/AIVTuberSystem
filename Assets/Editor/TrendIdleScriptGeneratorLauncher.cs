@@ -9,7 +9,7 @@ using UnityEngine;
 using Debug = UnityEngine.Debug;
 
 /// <summary>
-/// Editor Play時に、Xトレンド由来の待機雑談生成をバックグラウンド開始します。
+/// Editor Play時に、雑学ネタ帳（記念日）由来の待機雑談生成をバックグラウンド開始します。
 /// コマンド画面やメモ帳を自動では開きません。
 /// </summary>
 [InitializeOnLoad]
@@ -26,11 +26,35 @@ public static class TrendIdleScriptGeneratorLauncher
     private static string generatorTargetJstDate = string.Empty;
     private static double nextDateCheckAt;
     private static double nextGeneratorRetryAt;
+    private static double nextConsoleCleanupAt = EditorApplication.timeSinceStartup + 1800d;
+
+    private static void CleanupNormalConsoleEntries()
+    {
+        if (EditorApplication.timeSinceStartup < nextConsoleCleanupAt) return;
+        nextConsoleCleanupAt = EditorApplication.timeSinceStartup + 1800d;
+        if (!EditorApplication.isPlaying || EditorApplication.isCompiling) return;
+        // Unity exposes no public Console clear API. Fail closed if internals change.
+        // Never clear a Console containing warnings or errors.
+        try
+        {
+            var type = typeof(EditorApplication).Assembly.GetType("UnityEditor.LogEntries");
+            var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            var counts = type?.GetMethod("GetCountsByType", flags);
+            var clear = type?.GetMethod("Clear", flags);
+            if (counts == null || clear == null) return;
+            object[] values = { 0, 0, 0 };
+            counts.Invoke(null, values);
+            if ((int)values[0] == 0 && (int)values[1] == 0 && (int)values[2] >= 200)
+                clear.Invoke(null, null);
+        }
+        catch (Exception) { /* Keep all logs if the Console API is unavailable. */ }
+    }
 
     static TrendIdleScriptGeneratorLauncher()
     {
         EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
         EditorApplication.update += CheckForDateChange;
+        EditorApplication.update += CleanupNormalConsoleEntries;
         EditorApplication.quitting += StopGenerator;
         AssemblyReloadEvents.beforeAssemblyReload += StopGenerator;
         // Play中のスクリプト再コンパイルでは beforeAssemblyReload が生成中の
@@ -50,7 +74,7 @@ public static class TrendIdleScriptGeneratorLauncher
         StartGeneratorForDate(activeJstDate);
     }
 
-    [MenuItem("AIVTuber/Xトレンド雑談/設定ファイルを作成")]
+    [MenuItem("AIVTuber/記念日雑談/設定ファイルを作成")]
     private static void CreateConfig()
     {
         string directory = GetGeneratorDirectory();
@@ -58,23 +82,23 @@ public static class TrendIdleScriptGeneratorLauncher
         string examplePath = Path.Combine(directory, "config.example.json");
         if (File.Exists(configPath))
         {
-            Debug.Log("Xトレンド雑談の config.json はすでにあります: " + configPath);
+            Debug.Log("記念日雑談の config.json はすでにあります: " + configPath);
             EditorUtility.RevealInFinder(configPath);
             return;
         }
 
         if (!File.Exists(examplePath))
         {
-            Debug.LogError("Xトレンド雑談の設定テンプレートがありません: " + examplePath);
+            Debug.LogError("記念日雑談の設定テンプレートがありません: " + examplePath);
             return;
         }
 
         File.Copy(examplePath, configPath);
-        Debug.Log("Xトレンド雑談の config.json を作成しました。Gemini のAPIキーを入力してください。GPTのキーとモデルはAIManagerの設定を使用します: " + configPath);
+        Debug.Log("記念日雑談の config.json を作成しました。雑学ネタ帳から取得し、Gemini無料枠で台本化します: " + configPath);
         EditorUtility.RevealInFinder(configPath);
     }
 
-    [MenuItem("AIVTuber/Xトレンド雑談/今すぐ生成")]
+    [MenuItem("AIVTuber/記念日雑談/今すぐ生成")]
     private static void GenerateNow()
     {
         StartGeneratorForDate(TrendIdleScriptCacheUtility.CurrentJstDate);
@@ -114,7 +138,7 @@ public static class TrendIdleScriptGeneratorLauncher
         if (EditorApplication.timeSinceStartup < nextGeneratorRetryAt) return;
 
         string cachePath = Path.Combine(Application.persistentDataPath, CacheFileName);
-        bool hasCompleteCurrentCache = TrendIdleScriptCacheUtility.IsCacheForCurrentJstDate(cachePath);
+        bool hasCompleteCurrentCache = TrendIdleScriptCacheUtility.IsGenerationSettledForCurrentJstDate(cachePath);
         bool generatorRunning = generatorProcess != null && !generatorProcess.HasExited;
         if (!hasCompleteCurrentCache && !generatorRunning)
             StartGeneratorForDate(activeJstDate);
@@ -128,7 +152,7 @@ public static class TrendIdleScriptGeneratorLauncher
             StopGenerator();
         }
 
-        // Gemini/OpenAIの一時的な混雑や設定不足では、一定間隔で再試行する。
+        // Gemini無料枠の一時的な混雑や設定不足では、一定間隔で再試行する。
         nextGeneratorRetryAt = EditorApplication.timeSinceStartup + GeneratorRetryIntervalSeconds;
 
         string generatorDirectory = GetGeneratorDirectory();
@@ -139,31 +163,30 @@ public static class TrendIdleScriptGeneratorLauncher
             "Tools", "TikTokLiveBridge", ".venv", "Scripts", "python.exe");
         if (!File.Exists(pythonPath) || !File.Exists(scriptPath) || !File.Exists(configPath))
         {
-            Debug.LogWarning("Xトレンド雑談は未設定のため、既存台本を使用します。AIVTuber > Xトレンド雑談 > 設定ファイルを作成 を実行してください。");
+Debug.LogWarning("日常雑談雑談は未設定のため、既存台本を使用します。AIVTuber > 日常雑談雑談 > 設定ファイルを作成 を実行してください。");
             return;
         }
 
         string cachePath = Path.Combine(Application.persistentDataPath, CacheFileName);
         string statusPath = Path.Combine(Application.persistentDataPath, StatusFileName);
-        if (TrendIdleScriptCacheUtility.IsCacheForCurrentJstDate(cachePath))
+        if (TrendIdleScriptCacheUtility.IsGenerationSettledForCurrentJstDate(cachePath))
         {
             generatorTargetJstDate = targetJstDate;
             nextGeneratorRetryAt = double.PositiveInfinity;
-            Debug.Log("当日のXトレンド台本キャッシュを再利用します。");
+            Debug.Log("当日の日常雑談台本キャッシュを再利用します。");
             return;
         }
 
-        if (!TryGetOpenAiSettings(out string openAiApiKey, out string openAiModel))
+        if (!TryGetGeminiSettings(configPath, out string geminiApiKey, out string geminiModel))
         {
-            Debug.LogWarning("Xトレンド雑談はOpenAI設定を取得できないため、既存台本を使用します。AIManager の Open AI Api Key を確認してください。");
+            Debug.LogWarning("日常雑談はGemini無料枠のAPIキーを取得できないため、既存台本を使用します。AIManager または config.json の Gemini API Key を確認してください。");
             return;
         }
 
         try
         {
-            // 古い日付・壊れたキャッシュだけを消す。正常な当日キャッシュは上で再利用する。
-            if (File.Exists(cachePath)) File.Delete(cachePath);
-            if (File.Exists(statusPath)) File.Delete(statusPath);
+            // 日付が変わっても前回の生成台本キャッシュは削除せず維持する。
+            // 新しい台本が生成完了した時点でPython側がアトミックに差し替える。
             generatorTargetJstDate = targetJstDate;
             ProcessStartInfo startInfo = new ProcessStartInfo
             {
@@ -174,16 +197,16 @@ public static class TrendIdleScriptGeneratorLauncher
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden,
             };
-            // config.json にOpenAIキーを保存せず、通常チャットと同じ設定を
-            // この一度だけ起動するPythonプロセスへ渡す。
-            startInfo.EnvironmentVariables["OPENAI_API_KEY"] = openAiApiKey;
-            startInfo.EnvironmentVariables["OPENAI_IDLE_TREND_MODEL"] = openAiModel;
+            // 日次台本専用のGeminiキーだけをPythonへ渡す。通常チャット、
+            // ギフト、視聴者履歴、RAG情報はこのプロセスへ渡さない。
+            startInfo.EnvironmentVariables["GEMINI_IDLE_TREND_API_KEY"] = geminiApiKey;
+            startInfo.EnvironmentVariables["GEMINI_IDLE_TREND_MODEL"] = geminiModel;
             generatorProcess = Process.Start(startInfo);
-            Debug.Log("📰 Xトレンド雑談の生成を開始しました。生成完了までは既存台本を使用します。");
+            Debug.Log("📰 日常雑談雑談の生成を開始しました。生成完了までは既存台本を使用します。");
         }
         catch (Exception exception)
         {
-            Debug.LogWarning("Xトレンド雑談を開始できませんでした。既存台本を使用します: " + exception.Message);
+            Debug.LogWarning("日常雑談雑談を開始できませんでした。既存台本を使用します: " + exception.Message);
         }
     }
 
@@ -192,15 +215,37 @@ public static class TrendIdleScriptGeneratorLauncher
         return Path.GetFullPath(Path.Combine(Application.dataPath, "..", GeneratorRelativePath));
     }
 
-    private static bool TryGetOpenAiSettings(out string apiKey, out string model)
+    [Serializable]
+    private sealed class GeneratorConfig
     {
-        apiKey = string.Empty;
-        model = AIManager.DefaultOpenAiChatModel;
-        AIManager manager = UnityEngine.Object.FindFirstObjectByType<AIManager>();
-        if (manager == null) return false;
+        public string geminiApiKey;
+        public string geminiModel;
+    }
 
-        apiKey = (manager.openAiApiKey ?? string.Empty).Trim();
-        model = manager.OpenAiChatModel;
+    private static bool TryGetGeminiSettings(string configPath, out string apiKey, out string model)
+    {
+        apiKey = (Environment.GetEnvironmentVariable("GEMINI_API_KEY") ??
+                  Environment.GetEnvironmentVariable("GOOGLE_API_KEY") ?? string.Empty).Trim();
+        model = "gemini-3.8-flash";
+        AIManager manager = UnityEngine.Object.FindFirstObjectByType<AIManager>();
+        if (manager != null)
+        {
+            string managerKey = (manager.geminiApiKey ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(managerKey)) apiKey = managerKey;
+            model = manager.GeminiOfflineModel;
+        }
+
+        try
+        {
+            GeneratorConfig config = JsonUtility.FromJson<GeneratorConfig>(File.ReadAllText(configPath));
+            if (config != null)
+            {
+                if (string.IsNullOrEmpty(apiKey)) apiKey = (config.geminiApiKey ?? string.Empty).Trim();
+                if (manager == null && !string.IsNullOrWhiteSpace(config.geminiModel)) model = config.geminiModel.Trim();
+            }
+        }
+        catch (Exception) { /* The Python process reports malformed config details. */ }
+
         return !string.IsNullOrEmpty(apiKey) && !string.IsNullOrEmpty(model);
     }
 
@@ -247,18 +292,18 @@ public sealed class TrendIdleScriptGeneratorBuildPackager : IPostprocessBuildWit
         string playerDirectory = Path.GetDirectoryName(report.summary.outputPath);
         if (string.IsNullOrEmpty(playerDirectory) || !Directory.Exists(sourceDirectory))
         {
-            Debug.LogError("Xトレンド雑談ジェネレーターをパッケージできませんでした。");
+            Debug.LogError("日常雑談雑談ジェネレーターをパッケージできませんでした。");
             return;
         }
 
         try
         {
             CopyDirectory(sourceDirectory, Path.Combine(playerDirectory, GeneratorRelativePath));
-            Debug.Log("Xトレンド雑談ジェネレーターをプレイヤー横へ配置しました。");
+            Debug.Log("日常雑談雑談ジェネレーターをプレイヤー横へ配置しました。");
         }
         catch (Exception exception)
         {
-            Debug.LogError("Xトレンド雑談ジェネレーターのパッケージに失敗しました: " + exception.Message);
+            Debug.LogError("日常雑談雑談ジェネレーターのパッケージに失敗しました: " + exception.Message);
         }
     }
 
@@ -269,6 +314,7 @@ public sealed class TrendIdleScriptGeneratorBuildPackager : IPostprocessBuildWit
         {
             string fileName = Path.GetFileName(sourceFile);
             if (fileName.EndsWith(".log", StringComparison.OrdinalIgnoreCase) ||
+                fileName.IndexOf(".log.", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 fileName.EndsWith(".pyc", StringComparison.OrdinalIgnoreCase))
             {
                 continue;

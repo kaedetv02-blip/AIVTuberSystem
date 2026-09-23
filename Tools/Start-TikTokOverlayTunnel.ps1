@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateRange(1, 65535)]
     [int]$Port = 8081
 )
@@ -13,10 +13,7 @@ if (-not (Test-Path -LiteralPath $serverScript)) {
 }
 
 if (-not (Test-Path -LiteralPath $cloudflaredPath)) {
-    throw @"
-cloudflared.exe was not found: $cloudflaredPath
-Run the setup supplied with this project, then run this script again.
-"@
+    throw "cloudflared.exe was not found: $cloudflaredPath"
 }
 
 $startedOverlayServer = $false
@@ -38,11 +35,20 @@ if (-not $existingListener) {
 }
 
 try {
-    Write-Host ''
-    Write-Host 'Creating a temporary public HTTPS URL for TikTok LIVE Studio...'
-    Write-Host 'Keep this window open while streaming.'
-    Write-Host 'Copy the https://*.trycloudflare.com URL shown below into LIVE Studio.'
-    Write-Host ''
+    Write-Host ""
+    Write-Host "========================================================================"
+    Write-Host "TikTok LIVE Studio Overlay URL Guide"
+    Write-Host "========================================================================"
+    Write-Host "Option 1 (Recommended - Local URL for TikTok LIVE Studio):"
+    Write-Host "  -> http://127.0.0.1:$Port/"
+    Write-Host "  -> http://192.168.1.14:$Port/"
+    Write-Host ""
+    Write-Host "Option 2 (Public Cloudflare Tunnel URL):"
+    Write-Host "  -> Copy the https://*.trycloudflare.com URL shown below"
+    Write-Host "  (Wait 15-30 seconds for DNS propagation after the URL appears)"
+    Write-Host "========================================================================"
+    Write-Host "Keep this window open while streaming."
+    Write-Host ""
     & $cloudflaredPath --no-autoupdate tunnel --url "http://127.0.0.1:$Port"
 }
 finally {

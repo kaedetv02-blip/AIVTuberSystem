@@ -9,11 +9,20 @@ public class SimpleLipSync : MonoBehaviour
 
     [Header("口の開きの感度")]
     public float sensitivity = 50f; // 声が小さい場合はこの数値を上げます
+    [Tooltip("会話中の口パクを有効にします。オフでは発話中も口の形を固定します。")]
+    public bool enableLipSync = true;
 
     private float[] samples = new float[256];
 
     void Update()
     {
+        bool isGamePhase = PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase == StreamPhase.GamePhase;
+        if (!enableLipSync && !isGamePhase)
+        {
+            if (faceProxy != null)
+                faceProxy.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.A), 0f);
+            return;
+        }
         // 音声が再生されている時だけ処理する
         if (audioSource != null && audioSource.isPlaying && faceProxy != null)
         {

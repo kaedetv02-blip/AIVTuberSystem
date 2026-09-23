@@ -1,11 +1,10 @@
 {
-  "geminiApiKey": "",
-  "geminiModel": "gemini-3.5-flash",
-  "geminiFallbackModel": "gemini-3.5-flash-lite",
-  "twittrendUrl": "https://twittrend.jp/",
+  "anniversaryCategoryUrl": "https://zatsuneta.com/category/anniversary.html",
   "trendCount": 20,
-  "minimumTrendCount": 10,
   "requestTimeoutSeconds": 90,
-  "openAiRequestTimeoutSeconds": 180,
-  "openAiScriptMaxTokens": 2400
+  "geminiApiKey": "",
+  "geminiModel": "gemini-3.8-flash",
+  "geminiMaxRequestsPerMinute": 5,
+  "geminiRequestTimeoutSeconds": 180,
+  "geminiScriptMaxOutputTokens": 8000
 }

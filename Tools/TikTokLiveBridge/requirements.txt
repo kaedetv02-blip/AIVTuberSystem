@@ -1,2 +1,4 @@
 truststore==0.10.4
-TikTokLive==6.6.6
+SudachiPy==0.6.10
+SudachiDict-core==20250129
+TikTokLive==7.0.1

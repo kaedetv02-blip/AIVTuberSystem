@@ -44,12 +44,14 @@ Tools/TrendIdleScriptGenerator/__pycache__/
 Tools/TikTokLiveBridge/config.json
 Tools/TrendIdleScriptGenerator/config.json
 Tools/**/*.log
+Tools/**/*.log.*
 **/__pycache__/
 *.pyc
 
 # Local output / backups
 Backups/
 GeneratedAssets/
+temp_procs.csv
 
 # Imported package archives are installation sources, not project sources.
 *.unitypackage
