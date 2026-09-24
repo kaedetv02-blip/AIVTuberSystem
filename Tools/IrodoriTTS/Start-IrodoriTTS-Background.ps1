@@ -9,11 +9,11 @@ $startScript = Join-Path $PSScriptRoot "Start-IrodoriTTS.ps1"
 
 try {
     Invoke-RestMethod -Uri $healthUrl -TimeoutSec 2 | Out-Null
-    Write-Host "Irodori-TTS はすでに起動しています。"
+    Write-Host "Irodori-TTS is already running."
     exit 0
 }
 catch {
-    # 起動していない場合だけ新しい常駐プロセスを作る。
+    # Create a resident process only when the server is not already running.
 }
 
 New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
@@ -27,17 +27,17 @@ $process = Start-Process -FilePath $powershellPath `
     -PassThru
 
 Set-Content -LiteralPath $pidFile -Value $process.Id -Encoding ascii
-Write-Host "Irodori-TTS をバックグラウンド起動しました (PID: $($process.Id))。"
+Write-Host "Started Irodori-TTS in the background (PID: $($process.Id))."
 
 $deadline = [DateTime]::UtcNow.AddMinutes(2)
 do {
     if ($process.HasExited) {
         $errorTail = if (Test-Path -LiteralPath $stderrLog) { Get-Content -LiteralPath $stderrLog -Tail 30 } else { @() }
-        throw "Irodori-TTS の起動に失敗しました。`n$($errorTail -join [Environment]::NewLine)"
+        throw "Irodori-TTS failed to start.`n$($errorTail -join [Environment]::NewLine)"
     }
     try {
         Invoke-RestMethod -Uri $healthUrl -TimeoutSec 2 | Out-Null
-        Write-Host "Irodori-TTS の準備が完了しました: $healthUrl"
+        Write-Host "Irodori-TTS is ready: $healthUrl"
         exit 0
     }
     catch {
@@ -45,4 +45,4 @@ do {
     }
 } while ([DateTime]::UtcNow -lt $deadline)
 
-throw "Irodori-TTS の起動が2分以内に完了しませんでした。ログ: $stderrLog"
+throw "Irodori-TTS did not become ready within two minutes. Log: $stderrLog"

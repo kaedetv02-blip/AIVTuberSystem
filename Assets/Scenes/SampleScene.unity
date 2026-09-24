@@ -10187,6 +10187,7 @@ MonoBehaviour:
   irodoriModel: irodori-tts
   kuroeVoiceId: kuroe
   ruruVoiceId: ruru
+  useDirectIrodoriVoiceDesign: 0
   enableAzureViewerChatTts: 1
   azureSpeechKey: A2mA4ISOynyY9psYtCU91DRyQUhB6QwiTgVnuAXU5dXO0bzgAgmsJQQJ99CIACi0881XJ3w3AAAYACOGvUGz
   azureSpeechRegion: japaneast
@@ -10195,11 +10196,11 @@ MonoBehaviour:
   azureViewerSpeechRate: 1
   azureViewerSpeechVolume: 0.8
   azureViewerChatAudio: {fileID: 0}
-  conversationSpeechSpeed: 0.9
-  speechSpeedVariation: 0.015
+  conversationSpeechSpeed: 1
+  speechSpeedVariation: 0
   speechPronunciations: []
-  voiceVolumeGain: 2
-  voicePlaybackVolume: 0.5
+  voiceVolumeGain: 1
+  voicePlaybackVolume: 0.75
   gameVoicePlaybackVolume: 0.95
   enableIrodoriEmotionExpression: 1
   irodoriEmotionIntensity: 1.15
@@ -10477,6 +10478,7 @@ MonoBehaviour:
   maxPendingActionCount: 12
   maxActionQueueAgeSeconds: 45
   giftActionCooldownSeconds: 4
+  enableEditorDebugShortcuts: 1
   danceTimingTestMode: 0
   danceTimingTestShortcut: 290
   timingTestKuroe: 1
@@ -12308,7 +12310,9 @@ MonoBehaviour:
   chatBgmAudioSource: {fileID: 160537280}
   gameBgmAudioSource: {fileID: 951066869}
   bgmCrossfadeDuration: 0.8
-  chatBgmTargetVolume: 0.45
+  chatBgmTargetVolume: 0.28
+  chatBgmVoiceDuckVolume: 0.12
+  chatBgmVoiceDuckSpeed: 4.5
   gameBgmTargetVolume: 0.55
   gameBgmVoiceDuckVolume: 0.22
   gameBgmVoiceDuckSpeed: 3.5
@@ -12690,7 +12694,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1870662476
 RectTransform:
   m_ObjectHideFlags: 0
@@ -39147,7 +39151,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4888017033694756405, guid: 886d4d3eda11f744481df3dc87c99269, type: 3}
       propertyPath: m_SizeDelta.y
-      value: -90
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4888017033694756406, guid: 886d4d3eda11f744481df3dc87c99269, type: 3}
       propertyPath: 'm_ActiveFontFeatures.Array.data[0]'

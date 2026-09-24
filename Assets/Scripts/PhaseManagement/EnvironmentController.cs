@@ -38,7 +38,13 @@ public sealed class EnvironmentController : MonoBehaviour
     [SerializeField, Range(0.2f, 3.0f)] private float bgmCrossfadeDuration = 0.8f;
 
     [Tooltip("雑談BGMの通常再生音量 (0.0〜1.0)")]
-    [SerializeField, Range(0.0f, 1.0f)] private float chatBgmTargetVolume = 0.45f;
+    [SerializeField, Range(0.0f, 1.0f)] private float chatBgmTargetVolume = 0.28f;
+
+    [Tooltip("クロエまたはルルの発話中に雑談BGMを下げる音量です。")]
+    [SerializeField, Range(0.0f, 1.0f)] private float chatBgmVoiceDuckVolume = 0.12f;
+
+    [Tooltip("発話開始・終了時に雑談BGM音量を滑らかに切り替える速さです。")]
+    [SerializeField, Min(0.1f)] private float chatBgmVoiceDuckSpeed = 4.5f;
 
     [Tooltip("ゲームBGMの通常再生音量 (0.0〜1.0)")]
     [SerializeField, Range(0.0f, 1.0f)] private float gameBgmTargetVolume = 0.55f;
@@ -120,6 +126,20 @@ public sealed class EnvironmentController : MonoBehaviour
                     Mathf.Max(0.1f, gameBgmVoiceDuckSpeed) * Time.unscaledDeltaTime);
             }
             return;
+        }
+
+        // 雑談中は声がBGMに埋もれないよう、クロエかルルが話している間だけ
+        // BGMを滑らかに下げる。発話終了後は通常音量へ自動で戻す。
+        if (chatBgmAudioSource != null && chatBgmAudioSource.isPlaying && bgmFadeCoroutine == null)
+        {
+            bool voicePlaying = AIManager.Instance != null && AIManager.Instance.IsCharacterVoicePlaying;
+            float targetVolume = voicePlaying
+                ? Mathf.Min(chatBgmTargetVolume, chatBgmVoiceDuckVolume)
+                : chatBgmTargetVolume;
+            chatBgmAudioSource.volume = Mathf.MoveTowards(
+                chatBgmAudioSource.volume,
+                targetVolume,
+                Mathf.Max(0.1f, chatBgmVoiceDuckSpeed) * Time.unscaledDeltaTime);
         }
 
         // Keep the lobby track through the walk to the dance position. Switch

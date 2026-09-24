@@ -24,18 +24,19 @@ class ReliabilityTests(unittest.TestCase):
         self.assertNotIn('記念日の由来', result['summary'])
         self.assertIn('キーワード', g.validate_script_quality(['R:[Fun]今日はケーキの日なんだって。'], 'ケーキの日', []))
 
-    def test_gemini_free_tier_payload(self):
+    def test_openai_payload(self):
         prompt = g.build_script_prompt([{'trend': 'ケーキの日'}])
-        response = {'candidates': [{'content': {'parts': [{'text': '{}'}]}}]}
+        response = {'choices': [{'message': {'content': '{}'}}]}
         with patch.object(g, 'request_json', return_value=response) as request:
-            g.gemini_generate('test', 'gemini-3.8-flash', prompt, 10, 8000)
+            g.openai_generate('test', 'gpt-6-luna', prompt, 10, 8000)
         payload = request.call_args.args[1]
-        self.assertEqual(payload['generationConfig']['responseMimeType'], 'application/json')
-        self.assertIn('ケーキの日', payload['contents'][0]['parts'][0]['text'])
-        self.assertEqual(request.call_args.args[2]['x-goog-api-key'], 'test')
+        self.assertEqual(payload['response_format']['type'], 'json_object')
+        self.assertEqual(payload['model'], 'gpt-6-luna')
+        self.assertIn('ケーキの日', payload['messages'][1]['content'])
+        self.assertEqual(request.call_args.args[2]['Authorization'], 'Bearer test')
 
-    def test_gemini_rate_limiter_spaces_request_starts(self):
-        limiter = g.GeminiRequestRateLimiter(5)
+    def test_openai_rate_limiter_spaces_request_starts(self):
+        limiter = g.OpenAIRequestRateLimiter(5)
         with patch.object(g.time, 'monotonic', side_effect=[100.0, 100.0, 101.0, 113.0]), \
              patch.object(g.time, 'sleep') as sleep:
             limiter.wait()
@@ -43,10 +44,10 @@ class ReliabilityTests(unittest.TestCase):
         sleep.assert_called_once_with(11.0)
         self.assertEqual(limiter.minimum_interval_seconds, 12.0)
 
-    def test_gemini_429_is_a_non_billable_fallback_signal(self):
+    def test_openai_429_is_a_fallback_signal(self):
         with patch.object(g, 'request_json', side_effect=RuntimeError('API HTTP 429: RESOURCE_EXHAUSTED quota')):
-            with self.assertRaises(g.GeminiFreeTierUnavailable):
-                g.gemini_generate('test', 'gemini-3.8-flash', '{}', 10, 8000)
+            with self.assertRaises(g.OpenAIUnavailable):
+                g.openai_generate('test', 'gpt-6-luna', '{}', 10, 8000)
 
     def test_log_rotation_size_and_day(self):
         import tempfile
@@ -74,7 +75,7 @@ class ReliabilityTests(unittest.TestCase):
         self.assertIn('Irodori-TTSへ直接渡す全角カタカナ', prompt)
         self.assertNotIn('voiceLines', prompt)
         self.assertIn('回答要求を入れない', prompt)
-        self.assertEqual(g.SCRIPT_VALIDATION_ATTEMPTS, 1)
+        self.assertEqual(g.SCRIPT_VALIDATION_ATTEMPTS, 3)
 
     def test_category_anniversary_parsing(self):
         html = """
@@ -152,7 +153,7 @@ class ReliabilityTests(unittest.TestCase):
             self.assertEqual(len(scripts[0]['lines']), 30)
             self.assertNotIn('turns', scripts[0])
             return scripts
-        with patch.object(g, 'gemini_generate', side_effect=respond), patch.object(g, 'validate_scripts', side_effect=validate):
+        with patch.object(g, 'openai_generate', side_effect=respond), patch.object(g, 'validate_scripts', side_effect=validate):
             self.assertIsNotNone(g.repair_near_complete_script(raw, 'topic', {'summary': 'facts'}, [], 'fake', 'fake', 1))
 
     def test_one_failure_does_not_block_later_checkpoint(self):
@@ -162,10 +163,10 @@ class ReliabilityTests(unittest.TestCase):
                 raise RuntimeError('failed topic')
             return '{"scripts":[{"trend":"good","lines":["ok"]}]}'
         with patch.object(g, 'build_script_prompt', side_effect=lambda summaries, _: summaries[0]['trend']), \
-             patch.object(g, 'gemini_generate', side_effect=respond), \
+             patch.object(g, 'openai_generate', side_effect=respond), \
              patch.object(g, 'validate_scripts', side_effect=lambda value, *args: value):
             with self.assertRaises(RuntimeError):
-                g.generate_scripts_with_gemini('fake', 'fake', [{'trend': 'bad'}, {'trend': 'good'}], 1, 1000,
+                g.generate_scripts_with_openai('fake', 'fake', [{'trend': 'bad'}, {'trend': 'good'}], 1, 1000,
                                               checkpoint=lambda items: completed.extend(items))
         self.assertEqual([s['trend'] for s in completed], ['good'])
 
@@ -173,12 +174,12 @@ class ReliabilityTests(unittest.TestCase):
         calls = []
         def limited(*args):
             calls.append(args[2])
-            raise g.GeminiFreeTierUnavailable('quota')
+            raise g.OpenAIUnavailable('quota')
         with patch.object(g, 'build_script_prompt', side_effect=lambda summaries, _: summaries[0]['trend']), \
-             patch.object(g, 'gemini_generate', side_effect=limited):
-            with self.assertRaises(g.GeminiFreeTierUnavailable):
-                g.generate_scripts_with_gemini(
-                    'fake', 'gemini-3.8-flash',
+             patch.object(g, 'openai_generate', side_effect=limited):
+            with self.assertRaises(g.OpenAIUnavailable):
+                g.generate_scripts_with_openai(
+                    'fake', 'gpt-6-luna',
                     [{'trend': 'first'}, {'trend': 'must-not-run'}], 1, 1000,
                 )
         self.assertEqual(len(calls), 1)

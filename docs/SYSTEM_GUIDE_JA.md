@@ -30,8 +30,8 @@ Unityは配信演出とイベント処理を担当します。TikTokへの接続
 
 ### 必須の起動順
 
-1. `Tools/IrodoriTTS/Start-IrodoriTTS.ps1` を実行し、`http://127.0.0.1:8088/health` が応答する状態にします。初回のみ先に `Setup-IrodoriTTS.ps1` を実行します。
-2. Unityで `Assets/Scenes/SampleScene.unity` を開き、Playを開始します。`UnityHttpServer` は既定で `127.0.0.1:8080` を待ち受けます。
+1. 初回のみ `Tools/IrodoriTTS/Setup-IrodoriTTS.ps1` を実行してセットアップします。
+2. Unityで `Assets/Scenes/SampleScene.unity` を開きます。Editor起動後からIrodori-TTSをバックグラウンドで先読みします。準備前にPlayした場合は、準備完了後に自動的にPlayへ入ります。Play終了後もサーバーを維持するため、次回Playではすぐ利用できます。Unity Consoleの `[Irodori-TTS]` ログで起動状態を確認できます。`UnityHttpServer` は既定で `127.0.0.1:8080` を待ち受けます。
 3. `Tools/TikTokLiveBridge/config.example.json` をコピーして `config.json` を作成し、TikTokアカウント・共有トークン・ギフト割当を設定します。`config.json` はGit管理しません。
 4. `Tools/TikTokLiveBridge` の仮想環境で `tiktok_live_bridge.py` を起動します。Unityの `/status/` が応答してからTikTok LIVEへ接続します。
 5. UnityのGameビューを配信映像として取り込みます。ギフト案内とミニゲーム進行はUnity内HUDで表示されるため、ブラウザソースは不要です。
@@ -42,11 +42,10 @@ Unityは配信演出とイベント処理を担当します。TikTokへの接続
 
 | 設定 | 用途 |
 | --- | --- |
-| `openAiApiKey` / `openAiChatModel` | 視聴者コメントへのAI応答。既定モデルは `gpt-5.6-luna`。 |
+| `openAiApiKey` / `openAiChatModel` | 視聴者コメント、日次雑談台本、英語字幕のAI生成。既定モデルは `gpt-6-luna`。 |
 | `irodoriTtsUrl`、`kuroeVoiceId`、`ruruVoiceId` | Irodori-TTSの接続先と参照音声ID。既定は `kuroe` / `ruru`。 |
 | `kuroeAnim` / `ruruAnim` | 2人のAnimator。 |
 | `kuroeAudio` / `ruruAudio` | 各キャラクターの発話用AudioSource。 |
-| `geminiApiKey` | 日次雑談台本と英語字幕の事前生成を使う場合のみ必要。 |
 | `enableIdleConversation` | 無イベント時の2人雑談を有効にするか。 |
 
 `UnityHttpServer` の `bridgeSharedSecret` と、Pythonブリッジの `shared_secret` は同じ値にします。空欄ならローカル接続を許可しますが、配信時は設定してください。
@@ -66,7 +65,7 @@ Unityは配信演出とイベント処理を担当します。TikTokへの接続
 - ダンスのアニメーション名とBGM配列は同じ順序で設定します。単独ダンス時は必要に応じてメインカメラを対象キャラクターへ向けます。
 - 字幕は `StreamCanvas` 上に生成されます。話題表示、英語字幕、話者別グラデーション、位置プレビューをInspectorで調整できます。
 
-OpenAI APIキーやGemini APIキーをシーン・共有リポジトリへ保存したくない場合は、ローカル専用の設定手順を定め、公開前にシーン差分を必ず確認してください。
+OpenAI APIキーはシーン・共有リポジトリへ保存せず、`OPENAI_API_KEY` またはローカル専用の `config.json` で設定してください。
 
 ### 3.2 会話記憶 — `IdleConversationLibrary` / `LongTermMemoryRag`
 
@@ -152,10 +151,10 @@ BGMはメモリ使用量を抑えるStreaming、爆発音は遅延を抑えるDe
 フォルダ: `Tools/TrendIdleScriptGenerator/`  
 ランチャー: `Assets/TrendIdleScriptGeneratorRuntimeLauncher.cs`
 
-配信開始時に、記念日・トレンド情報を元にGeminiで2人の雑談台本を生成します。生成処理はUnity外のPythonで走り、成功した完全なJSONだけを原子的に書き込みます。失敗時は既存のUnity同梱台本を維持します。
+配信開始時に、記念日・トレンド情報を元にGPT-6 Lunaで2人の雑談台本を生成します。生成処理はUnity外のPythonで走り、成功した完全なJSONだけを原子的に書き込みます。失敗時は既存のUnity同梱台本を維持します。
 
 - 設定の雛形は `config.example.json`。実運用用の `config.json` はローカル専用です。
-- Geminiは日次台本と英語字幕生成だけに使います。視聴者ID、会話履歴、ギフト、長期記憶はこの処理へ送りません。
+- 日次台本と英語字幕もOpenAI APIの `gpt-6-luna` で生成します。視聴者ID、会話履歴、ギフト、長期記憶はこの処理へ送りません。
 - 元の日本語台本は `Assets/Resources/IdleConversations/`、英語字幕は `Assets/Resources/IdleConversationEnglishSubtitles.json` にあります。
 - `generate_local_idle_subtitles.py` は既存日本語台本から英語字幕アセットを生成します。
 
@@ -214,7 +213,7 @@ Play Modeテストでは、積層ステージ生成・停止時の解放・爆�
 | --- | --- | --- |
 | Unityシーン | `Assets/Scenes/SampleScene.unity` | 変更前に保存・レビューする。 |
 | TikTokブリッジ設定 | `Tools/TikTokLiveBridge/config.json` | ローカル専用。共有トークンを含む。 |
-| 日次台本設定 | `Tools/TrendIdleScriptGenerator/config.json` | ローカル専用。Geminiキーを含み得る。 |
+| 日次台本設定 | `Tools/TrendIdleScriptGenerator/config.json` | ローカル専用。OpenAI APIキーを含み得る。 |
 | TikTokブリッジログ | `Tools/TikTokLiveBridge/tiktok_live_bridge.log` | ローテーションされる。公開しない。 |
 | 日次台本ログ | `Tools/TrendIdleScriptGenerator/*.log` | ローテーションされる。公開しない。 |
 | テスト結果 | `C:/Users/kaede/AppData/LocalLow/DefaultCompany/AIVTuberSystem/TestResults.xml` | ローカル結果。 |
@@ -233,7 +232,7 @@ Play Modeテストでは、積層ステージ生成・停止時の解放・爆�
 
 ## 10. 変更時の原則
 
-- TikTok API、OpenAI、Gemini、Irodori-TTSのキーや共有トークンは公開リポジトリ・配信画面・ログへ出さない。
+- TikTok API、OpenAI、Irodori-TTSのキーや共有トークンは公開リポジトリ・配信画面・ログへ出さない。
 - UnityのHTTP受信はlocalhostに限定したままにする。外部からの受信が必要なら、認証と公開範囲を別途設計する。
 - `AIManager` は会話・音声・ギフト演出をまとめて扱うため、変更後は通常コメント、各ギフト、待機雑談、ダンスを順に確認する。
 - フェーズやミニゲームを追加するときは、`PhaseManager` のイベントを使って疎結合に接続し、既存のクラスへ直接依存を増やさない。

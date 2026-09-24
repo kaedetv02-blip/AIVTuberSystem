@@ -188,11 +188,13 @@ public sealed class PhaseManager : MonoBehaviour
         // 時間切れによる次フェーズへの自動切り替え
         if (RemainingSeconds <= 0f)
         {
-            // 休憩フェーズ中：AIがまだ発話・雑談・ギフト返信処理中なら、タイマーを少し延長して待機（会話の途切れ防止）
+            // 休憩フェーズ中：一つ目の台本と二つ目の台本の間には、AIManagerが
+            // 完了処理を終えて次を開始するまで一時的にIsBusy=falseになるフレームがある。
+            // 単なるBusy状態ではなく、予定した雑談プログラム全体の完了を待つ。
             if (CurrentPhase == StreamPhase.RestPhase)
             {
                 AIManager ai = UnityEngine.Object.FindFirstObjectByType<AIManager>();
-                if (ai != null && ai.IsBusy)
+                if (ai != null && !ai.IsRestConversationProgramComplete)
                 {
                     RemainingSeconds = 5.0f;
                     return;

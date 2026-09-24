@@ -302,82 +302,9 @@ public static class PhaseSystemSceneSetup
             canvasGo.AddComponent<GraphicRaycaster>();
         }
 
-        PhaseTimerUI existingUi = UnityEngine.Object.FindFirstObjectByType<PhaseTimerUI>(FindObjectsInactive.Include);
-        if (existingUi != null) existingUi.transform.SetParent(targetCanvas.transform, false);
         Transform existingTimer = targetCanvas.transform.Find("PhaseTimerHUD");
-        GameObject timerHudGo = existingTimer != null ? existingTimer.gameObject : null;
-        if (timerHudGo == null)
-        {
-            timerHudGo = new GameObject("PhaseTimerHUD");
-            timerHudGo.transform.SetParent(targetCanvas.transform, false);
-
-            RectTransform rt = timerHudGo.AddComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 1f);
-            rt.anchorMax = new Vector2(0.5f, 1f);
-            rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, -105f);
-            rt.sizeDelta = new Vector2(240f, 110f);
-
-            // 背景パネル（半透明ブラック）
-            Image bg = timerHudGo.AddComponent<Image>();
-            bg.color = new Color(0.02f, 0.03f, 0.06f, 0.85f);
-
-            // 円形ゲージ画像
-            GameObject gaugeGo = new GameObject("FillGauge");
-            gaugeGo.transform.SetParent(timerHudGo.transform, false);
-            RectTransform gaugeRt = gaugeGo.AddComponent<RectTransform>();
-            gaugeRt.anchorMin = new Vector2(0.5f, 0.5f);
-            gaugeRt.anchorMax = new Vector2(0.5f, 0.5f);
-            gaugeRt.anchoredPosition = new Vector2(0f, -10f);
-            gaugeRt.sizeDelta = new Vector2(56f, 56f);
-            Image gaugeImg = gaugeGo.AddComponent<Image>();
-            gaugeImg.type = Image.Type.Filled;
-            gaugeImg.fillMethod = Image.FillMethod.Radial360;
-            gaugeImg.fillOrigin = (int)Image.Origin360.Top;
-            gaugeImg.fillClockwise = true;
-            gaugeImg.fillAmount = 1f;
-            gaugeImg.color = new Color(1f, 0.45f, 0.75f, 1f);
-
-            // タイマーテキスト
-            GameObject textGo = new GameObject("TimerText");
-            textGo.transform.SetParent(timerHudGo.transform, false);
-            RectTransform textRt = textGo.AddComponent<RectTransform>();
-            textRt.anchorMin = new Vector2(0.5f, 0.5f);
-            textRt.anchorMax = new Vector2(0.5f, 0.5f);
-            textRt.anchoredPosition = new Vector2(0f, -10f);
-            textRt.sizeDelta = new Vector2(120f, 40f);
-            TextMeshProUGUI tmp = textGo.AddComponent<TextMeshProUGUI>();
-            tmp.text = "01:30";
-            tmp.fontSize = 22;
-            tmp.fontStyle = FontStyles.Bold;
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.color = Color.white;
-
-            // フェーズタイトルラベル
-            GameObject titleGo = new GameObject("PhaseTitle");
-            titleGo.transform.SetParent(timerHudGo.transform, false);
-            RectTransform titleRt = titleGo.AddComponent<RectTransform>();
-            titleRt.anchorMin = new Vector2(0.5f, 1f);
-            titleRt.anchorMax = new Vector2(0.5f, 1f);
-            titleRt.pivot = new Vector2(0.5f, 1f);
-            titleRt.anchoredPosition = new Vector2(0f, -8f);
-            titleRt.sizeDelta = new Vector2(200f, 26f);
-            TextMeshProUGUI titleTmp = titleGo.AddComponent<TextMeshProUGUI>();
-            titleTmp.text = "REST & DANCE";
-            titleTmp.fontSize = 15;
-            titleTmp.fontStyle = FontStyles.Bold;
-            titleTmp.alignment = TextAlignmentOptions.Center;
-            titleTmp.color = new Color(1f, 0.45f, 0.75f, 1f);
-
-            // PhaseTimerUI コンポーネントの設定
-            PhaseTimerUI timerUi = timerHudGo.AddComponent<PhaseTimerUI>();
-            SerializedObject timerSo = new SerializedObject(timerUi);
-            timerSo.FindProperty("phaseManager").objectReferenceValue = phaseManager;
-            timerSo.FindProperty("fillGaugeImage").objectReferenceValue = gaugeImg;
-            timerSo.FindProperty("timerText").objectReferenceValue = tmp;
-            timerSo.FindProperty("phaseLabelText").objectReferenceValue = titleTmp;
-            timerSo.ApplyModifiedProperties();
-        }
+        if (existingTimer != null)
+            UnityEngine.Object.DestroyImmediate(existingTimer.gameObject);
 
         // 5. GiftRouter のセットアップ
         GiftRouter giftRouter = phaseSystemGo.GetComponent<GiftRouter>();
@@ -575,7 +502,7 @@ public static class PhaseSystemSceneSetup
             EditorSceneManager.CloseScene(scene, true);
         }
 
-        Debug.Log("<color=#00FFAA>[PhaseSystemSceneSetup]</color> PhaseManager, PhaseTimerUI, GiftRouter, EnvironmentController, IceSurvivalManager をSampleSceneに正常配置・配線しました！");
+        Debug.Log("<color=#00FFAA>[PhaseSystemSceneSetup]</color> PhaseManager, GiftRouter, EnvironmentController, IceSurvivalManager をSampleSceneに正常配置・配線しました！");
         return true;
     }
 }

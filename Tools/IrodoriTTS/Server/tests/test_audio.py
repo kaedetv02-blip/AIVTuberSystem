@@ -109,6 +109,17 @@ def test_encode_pcm_clamps_and_returns_int16_bytes():
     assert len(payload) == 6
 
 
+def test_encode_pcm_scales_over_range_audio_without_hard_clipping():
+    audio = torch.tensor([-2.0, -1.0, 0.0, 1.0, 2.0])
+
+    payload = encode_audio(audio, sample_rate=1000, response_format="pcm")
+    decoded = torch.frombuffer(bytearray(payload), dtype=torch.int16).clone()
+
+    assert decoded[0].item() == pytest.approx(-0.95 * 32767, abs=1)
+    assert decoded[-1].item() == pytest.approx(0.95 * 32767, abs=1)
+    assert abs(decoded[1].item()) < abs(decoded[0].item())
+
+
 def test_encode_audio_rejects_invalid_shape():
     audio = torch.zeros(1, 1, 10)
 

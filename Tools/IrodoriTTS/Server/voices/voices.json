@@ -1,19 +1,14 @@
 {
-  "kuroe": "kuroe.mp3",
+  "kuroe": {
+    "ref_wavs": [
+      "kuroe_highschool_ikemen_ref_01.wav",
+      "kuroe_highschool_ikemen_ref_02.wav",
+      "kuroe_highschool_ikemen_ref_03.wav"
+    ]
+  },
   "ruru": {
     "ref_wavs": [
-      "ruru_ref_01.mp3",
-      "ruru_ref_02.mp3",
-      "ruru_ref_03.mp3",
-      "ruru_ref_04.mp3",
-      "ruru_ref_05.mp3",
-      "ruru_ref_06.mp3",
-      "ruru_ref_07.mp3",
-      "ruru_ref_08.mp3",
-      "ruru_ref_09.mp3",
-      "ruru_ref_10.mp3",
-      "ruru_ref_11.mp3",
-      "ruru_ref_12.mp3"
+      "ruru_studio_ref_02.wav"
     ]
   }
 }

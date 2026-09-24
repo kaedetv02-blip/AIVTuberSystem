@@ -201,9 +201,9 @@ internal sealed class SubtitlePerGlyphGradientEffect : BaseMeshEffect
 
 public class AIManager : MonoBehaviour
 {
-    public const string DefaultOpenAiChatModel = "gpt-5.6-luna";
+    public const string DefaultOpenAiChatModel = "gpt-6-luna";
 
-    [Header("OpenAI API設定 (GPT-5.6 Luna)")]
+    [Header("OpenAI API設定 (GPT-6 Luna)")]
     public string openAiApiKey = "";
 [Tooltip("通常チャットと日常雑談台本の両方で使うGPTモデルです。")]
     public string openAiChatModel = DefaultOpenAiChatModel;
@@ -214,21 +214,6 @@ public class AIManager : MonoBehaviour
         {
             string configuredModel = (openAiChatModel ?? string.Empty).Trim();
             return string.IsNullOrEmpty(configuredModel) ? DefaultOpenAiChatModel : configuredModel;
-        }
-    }
-
-    [Header("Gemini無料枠（配信前の日次台本のみ）")]
-    [Tooltip("Google AI StudioのAPIキーです。記念日由来の日次台本と英語字幕だけに使用し、視聴者ID・チャット履歴・長期記憶は送信しません。")]
-    public string geminiApiKey = "";
-    [Tooltip("日次台本生成に使用するGeminiモデルです。通常チャットとギフト返信には使用しません。")]
-    public string geminiOfflineModel = "gemini-3.8-flash";
-
-    public string GeminiOfflineModel
-    {
-        get
-        {
-            string configuredModel = (geminiOfflineModel ?? string.Empty).Trim();
-            return string.IsNullOrEmpty(configuredModel) ? "gemini-3.8-flash" : configuredModel;
         }
     }
 
@@ -260,6 +245,8 @@ public class AIManager : MonoBehaviour
     public string irodoriModel = "irodori-tts";
     public string kuroeVoiceId = "kuroe";
     public string ruruVoiceId = "ruru";
+    [Tooltip("採用したVoice Designのcaptionとseedを直接使用します。AI生成サンプルの再クローンによる発音劣化を避けるため、通常はONを推奨します。")]
+    public bool useDirectIrodoriVoiceDesign = false;
 
     [Header("Azure Speech: 視聴者チャット読み上げ")]
     [Tooltip("視聴者コメントをAzure Speechで読み上げてから、クロエまたはルルが返信します。キー未設定時は読み上げだけを安全に省略します。")]
@@ -280,13 +267,13 @@ public class AIManager : MonoBehaviour
     [Tooltip("未設定なら起動時に専用の2D AudioSourceを自動作成します。")]
     public AudioSource azureViewerChatAudio;
     [Header("聞き取りやすい発話")]
-    [Range(0.75f, 1.1f)] public float conversationSpeechSpeed = 0.9f;
-    [Range(0f, 0.04f)] public float speechSpeedVariation = 0.015f;
+    [Range(0.75f, 1.1f)] public float conversationSpeechSpeed = 1f;
+    [Range(0f, 0.04f)] public float speechSpeedVariation = 0f;
     [Tooltip("音声だけに適用する読み辞書。字幕の表記は変えません。長い語句を優先します。")]
     public List<SpeechPronunciationRule> speechPronunciations = new List<SpeechPronunciationRule>();
     [Range(1f, 4f)]
     [Tooltip("Irodori-TTS音声の聞こえやすさを上げるコンプレッサー量です。音割れを避けながら小さい声を持ち上げます。")]
-    public float voiceVolumeGain = 2f;
+    public float voiceVolumeGain = 1f;
     [Range(0.1f, 1f)]
     [Tooltip("Irodori-TTSセリフの最終再生音量です。BGMとのバランスを調整します。")]
     public float voicePlaybackVolume = 0.7f;
@@ -501,6 +488,8 @@ public class AIManager : MonoBehaviour
     private float lastGiftAcceptedTime = -999f;
 
     [Header("ダンス同期テスト")]
+    [Tooltip("Editor Play中の数字キー1/2/5/6/7/8によるテスト入力を有効にします。通常は誤操作防止のためOFFにしてください。")]
+    public bool enableEditorDebugShortcuts = false;
     [Tooltip("Inspectorのプレビューまたはショートカットで、選択曲だけを何度でも確認できます。")]
     public bool danceTimingTestMode = false;
     public KeyCode danceTimingTestShortcut = KeyCode.F9;
@@ -745,6 +734,7 @@ public class AIManager : MonoBehaviour
     private bool featureIntroductionPendingThisRest;
     private float nextTrendGeneratedScriptPollTime = 0f;
     private string trendGeneratedScriptDateJst = string.Empty;
+    private string lastTrendGeneratedScriptStatusLog = string.Empty;
     // トレンド台本の冒頭が直近6台詞から外れても、「今何の話？」に答えられるよう
     // 再生中・直前の話題名と安全な要約を短時間だけ保持する。
     private string latestIdleConversationTopic = string.Empty;
@@ -762,6 +752,7 @@ public class AIManager : MonoBehaviour
     private LongTermMemoryRag longTermMemoryRag;
     private AudioClip kuroeImmediateVoiceFillerClip;
     private AudioClip ruruImmediateVoiceFillerClip;
+    private bool immediateVoiceFillerWarmupStarted;
     // SSEヘッダーを受信した時点から、最初のIrodori-TTSチャンクを待つ間だけ表情を先行させる。
     private bool kuroeStreamingExpressionPrimed;
     private bool ruruStreamingExpressionPrimed;
@@ -832,7 +823,7 @@ public class AIManager : MonoBehaviour
 クロエ: 猫獣人の女性、年齢不詳、身長148.8cm。冷静、真面目、常識的、合理的。プログラミング、ゲーム、漫画・アニメ、機械工学が趣味の研究員。
 ルル: 猫獣人の女性、年齢不詳、身長155cm。天然、メンヘラ、天才肌。スイーツ巡り、ゲーム、漫画・アニメ、推し活が趣味。職業は不詳。
 クロエの話し方: 冷静でも無感情な解説係にはならない。細かいこだわり、呆れ、つい乗ってしまう反応、照れ隠しを自然に出す。毎回正論や教訓で締めない。
-ルルの話し方: かなりクレイジー。小さな欲望を大げさな理屈で押し通す、物に勝手な役職を与える、妙なルールを即決するなど、話題に沿った突飛な発想を本気で言う。自信満々から急にしょげたり、鋭いことを言った直後に褒めてほしがったりする。素直な本音も混ぜ、毎回叫ぶ・擬人化する・同じ口癖を使うだけにはしない。質問には先に答え、意味不明な脱線や視聴者への脅し、課金の強要にしない。
+ルルの話し方: かなりクレイジー。小さな欲望を大げさな理屈で押し通す、妙なルールを即決する、具体的な一点に執着するなど、話題に沿った突飛な発想を本気で言う。物や場所を人、役職、組織、生き物に見立てず、実物名と実際の機能を使って明瞭に話す。自信満々から急にしょげたり、鋭いことを言った直後に褒めてほしがったりする。素直な本音も混ぜ、質問には先に答え、意味不明な脱線や視聴者への脅し、課金の強要にしない。
 二人の話し言葉: 相手の一語を拾って返す、途中で言い直す、短い即答に本音が漏れるなど、内容に合う不揃いなリズムにする。フィラーや三点リーダーを足すだけで人間らしさを演出しない。
 二人は互いを認知している共同配信者。各自の設定を保って話し、設定されていない過去、好物、出身、同居、家族関係、二人の関係性を推測で追加しない。必要なら自然に相手へ触れてよいが、現在のチャットに関係ない話へ無理に結び付けない。
 
@@ -1136,8 +1127,6 @@ public class AIManager : MonoBehaviour
         SetupOverheadChatGptBadges();
         SetupJapaneseSubtitleUi();
         InitializeTrendGeneratedIdleConversations();
-        if (enableImmediateVoiceFiller)
-            StartCoroutine(WarmUpImmediateVoiceFillers());
     }
 
     private void SetupOverheadChatGptBadges()
@@ -1666,6 +1655,7 @@ public class AIManager : MonoBehaviour
 
         audio.clip = clip;
         audio.Play();
+        Debug.Log($"<color=cyan>[AIManager]</color> 音声再生開始: {(isKuroeSpeaker ? "Kuroe" : "Ruru")} / {clip.length:F1}秒");
         // 音声本文と表示用字幕を分ける。通常チャットなど従来の呼び出しは
         // subtitleLine を渡さないため、既存どおり spokenLine を表示する。
         ShowJapaneseSubtitle(
@@ -1898,21 +1888,24 @@ public class AIManager : MonoBehaviour
             return;
         }
 #if UNITY_EDITOR
-        if (danceTimingTestMode && Input.GetKeyDown(danceTimingTestShortcut))
-            PreviewDanceSynchronization(timingTestDanceIndex, timingTestKuroe);
+        if (enableEditorDebugShortcuts)
+        {
+            if (danceTimingTestMode && Input.GetKeyDown(danceTimingTestShortcut))
+                PreviewDanceSynchronization(timingTestDanceIndex, timingTestKuroe);
 
-        // 表情システム単体の確認用。会話・音声を待たずに両キャラへ2秒間表示する。
-        if (Input.GetKeyDown(KeyCode.F6)) PreviewFaceExpression("Joy");
-        if (Input.GetKeyDown(KeyCode.F7)) PreviewFaceExpression("Fun");
-        if (Input.GetKeyDown(KeyCode.F8)) PreviewFaceExpression("Sorrow");
+            // 表情システム単体の確認用。会話・音声を待たずに両キャラへ2秒間表示する。
+            if (Input.GetKeyDown(KeyCode.F6)) PreviewFaceExpression("Joy");
+            if (Input.GetKeyDown(KeyCode.F7)) PreviewFaceExpression("Fun");
+            if (Input.GetKeyDown(KeyCode.F8)) PreviewFaceExpression("Sorrow");
 
-        if (Input.GetKeyDown(KeyCode.Alpha1)) EnqueueAction("Kuroe_Gift", "ギフト太郎");
-        if (Input.GetKeyDown(KeyCode.Alpha2)) EnqueueAction("Ruru_Gift", "ギフト次郎");
-        if (Input.GetKeyDown(KeyCode.Alpha8)) EnqueueAction("Both_Gift", "箱推し太郎");
+            if (Input.GetKeyDown(KeyCode.Alpha1)) EnqueueAction("Kuroe_Gift", "ギフト太郎");
+            if (Input.GetKeyDown(KeyCode.Alpha2)) EnqueueAction("Ruru_Gift", "ギフト次郎");
+            if (Input.GetKeyDown(KeyCode.Alpha8)) EnqueueAction("Both_Gift", "箱推し太郎");
 
-        if (Input.GetKeyDown(KeyCode.Alpha5)) EnqueueChat("アンチコメ太郎", "クロエの実験、毎回失敗ばっかりで全然面白くないよ！");
-        if (Input.GetKeyDown(KeyCode.Alpha6)) EnqueueChat("ルル推し", "ルルちゃん可愛い！一緒に戦いたいな！");
-        if (Input.GetKeyDown(KeyCode.Alpha7)) EnqueueChat("常連リスナー", "ルルちゃん、最近無理しすぎてて見てて辛い…悲しいよ…");
+            if (Input.GetKeyDown(KeyCode.Alpha5)) EnqueueChat("アンチコメ太郎", "クロエの実験、毎回失敗ばっかりで全然面白くないよ！");
+            if (Input.GetKeyDown(KeyCode.Alpha6)) EnqueueChat("ルル推し", "ルルちゃん可愛い！一緒に戦いたいな！");
+            if (Input.GetKeyDown(KeyCode.Alpha7)) EnqueueChat("常連リスナー", "ルルちゃん、最近無理しすぎてて見てて辛い…悲しいよ…");
+        }
 #endif
 
         ManageLobbyBGM();
@@ -2012,6 +2005,34 @@ public class AIManager : MonoBehaviour
         }
 
         TryStartIdleConversation();
+        TryWarmUpImmediateVoiceFillers();
+    }
+
+#if UNITY_EDITOR
+    public void PreviewFeatureIntroduction()
+    {
+        if (!Application.isPlaying) return;
+
+        featureIntroductionPendingThisRest = true;
+        idleConversationsPlayedInCurrentRest = 0;
+        nextIdleConversationTime = 0f;
+        danceTimingTestMode = false;
+        Debug.Log("[AIManager] 機能紹介テストを予約しました。");
+    }
+#endif
+
+    private void TryWarmUpImmediateVoiceFillers()
+    {
+        if (!enableImmediateVoiceFiller || immediateVoiceFillerWarmupStarted ||
+            isProcessingChat || isIdleConversationActive || actionQueue.Count > 0 || chatQueue.Count > 0)
+            return;
+
+        if (enableIdleConversation &&
+            idleConversationsPlayedInCurrentRest < Mathf.Max(2, maxIdleConversationsPerRest))
+            return;
+
+        immediateVoiceFillerWarmupStarted = true;
+        StartCoroutine(WarmUpImmediateVoiceFillers());
     }
 
     private void LateUpdate()
@@ -2453,8 +2474,19 @@ public class AIManager : MonoBehaviour
     {
         string displayContext = IdleConversationLibrary.GetConversationDisplayContext(dialogue);
 
-        if (IdleConversationLibrary.TryGetRuntimeGeneratedConversationInfo(
+        if (IdleConversationLibrary.TryGetFeatureIntroductionConversationInfo(
             dialogue, out string topic, out string summary, out string imageSearchKeyword))
+        {
+            latestIdleConversationTopic = topic;
+            latestIdleConversationTopicSummary = summary;
+            latestIdleConversationImageSearchKeyword = imageSearchKeyword;
+            latestIdleConversationTopicTime = Time.unscaledTime;
+            TopicFrameImageController.SetTopic(topic, summary, displayContext, imageSearchKeyword);
+            return;
+        }
+
+        if (IdleConversationLibrary.TryGetRuntimeGeneratedConversationInfo(
+            dialogue, out topic, out summary, out imageSearchKeyword))
         {
             latestIdleConversationTopic = SanitizeConversationContextText(topic, 100);
             latestIdleConversationTopicSummary = SanitizeConversationContextText(summary, 240);
@@ -2861,25 +2893,16 @@ public class AIManager : MonoBehaviour
             else
             {
                 // 先読みがまだ終わっていない場合だけ待つ。通常は数台詞先まで準備済み。
-                float prefetchDeadline = Time.realtimeSinceStartup + 75f;
-                while (!completedPrefetchIndices.Contains(index) && !ShouldAbortIdleConversation() &&
-                       Time.realtimeSinceStartup < prefetchDeadline)
+                // 先読み側のUnityWebRequestには300秒のタイムアウトがある。ここで別の
+                // 短い期限を設けて再送すると、サーバー側では最初の推論が継続したまま
+                // 同じ行がキューへ重複し、低VRAM環境で無音時間がさらに伸びてしまう。
+                while (!completedPrefetchIndices.Contains(index) && !ShouldAbortIdleConversation())
                     yield return null;
                 if (ShouldAbortIdleConversation())
                 {
                     PauseActiveIdleConversation("先読み待機中");
                     FinishIdleConversation();
                     yield break;
-                }
-
-                if (!completedPrefetchIndices.Contains(index))
-                {
-                    StopIdleConversationPrefetch();
-                    // A cancelled/failed producer must not leave later lines waiting
-                    // for completion markers it will never publish. Continue serially.
-                    for (int pending = index; pending < dialogue.Length; pending++)
-                        completedPrefetchIndices.Add(pending);
-                    Debug.LogWarning("雑談音声の先読み待機がタイムアウトしました。順次合成で再開します。");
                 }
 
                 prefetchedClips.TryGetValue(index, out clip);
@@ -3038,6 +3061,7 @@ public class AIManager : MonoBehaviour
         // 生成器が未設定・通信失敗の場合は runtime が空のままとなり、既存台本へ戻る。
         IdleConversationLibrary.ClearRuntimeGeneratedSets();
         trendGeneratedScriptDateJst = string.Empty;
+        lastTrendGeneratedScriptStatusLog = string.Empty;
         nextTrendGeneratedScriptPollTime = Time.unscaledTime + 0.5f;
     }
 
@@ -3057,8 +3081,13 @@ public class AIManager : MonoBehaviour
         string cachePath = Path.Combine(Application.persistentDataPath, "aivtuber-trend-idle-scripts.json");
         if (!IdleConversationLibrary.TryLoadRuntimeGeneratedSets(cachePath, out int scriptCount, out string error))
         {
-            if (!string.IsNullOrEmpty(error))
+            string statusLog = "rejected:" + (error ?? string.Empty);
+            if (!string.IsNullOrEmpty(error) &&
+                !string.Equals(lastTrendGeneratedScriptStatusLog, statusLog, System.StringComparison.Ordinal))
+            {
                 Debug.LogWarning($"⚠️ トレンド台本を採用せず、既存台本を使用します: {error}");
+                lastTrendGeneratedScriptStatusLog = statusLog;
+            }
             return;
         }
 
@@ -3068,12 +3097,22 @@ public class AIManager : MonoBehaviour
         trendGeneratedScriptDateJst = currentDateJst;
         if (scriptCount > 0)
         {
-            Debug.Log($"📰 雑学ネタ帳から生成した記念日待機雑談 {scriptCount} 本を読み込みました。次の雑談から使用します。");
+            string statusLog = $"loaded:{currentDateJst}:{scriptCount}";
+            if (!string.Equals(lastTrendGeneratedScriptStatusLog, statusLog, System.StringComparison.Ordinal))
+            {
+                Debug.Log($"📰 雑学ネタ帳から生成した記念日待機雑談 {scriptCount} 本を読み込みました。次の雑談から使用します。");
+                lastTrendGeneratedScriptStatusLog = statusLog;
+            }
         }
         else
         {
             string reason = !string.IsNullOrWhiteSpace(error) ? $" ({error})" : string.Empty;
-            Debug.Log($"📰 記念日台本の準備完了まで既存の待機雑談を使用します。{reason}");
+            string statusLog = "pending:" + (error ?? string.Empty);
+            if (!string.Equals(lastTrendGeneratedScriptStatusLog, statusLog, System.StringComparison.Ordinal))
+            {
+                Debug.Log($"📰 記念日台本の準備完了まで既存の待機雑談を使用します。{reason}");
+                lastTrendGeneratedScriptStatusLog = statusLog;
+            }
         }
     }
 
@@ -3963,10 +4002,8 @@ public class AIManager : MonoBehaviour
                     demoKuroe = kuroeReady;
                 }
 
-                Animator target = demoKuroe ? kuroeAnim : ruruAnim;
-                StartRestRoutine(StartGiftDanceRoutine(
-                    false, demoKuroe, false, -1, "Demo", string.Empty, 1, target));
-                Debug.Log($"💃 視聴者向け無料ダンスデモ: {(demoKuroe ? "KUROE" : "RURU")}");
+                if (StartImmediateIdleDanceDemo(demoKuroe))
+                    Debug.Log($"💃 視聴者向け無料ダンスデモ: {(demoKuroe ? "KUROE" : "RURU")}");
                 yield break;
             }
 
@@ -3982,12 +4019,23 @@ public class AIManager : MonoBehaviour
             if (!kuroeDancing || !ruruDancing)
             {
                 bool demoKuroe = !kuroeDancing;
-                Animator target = demoKuroe ? kuroeAnim : ruruAnim;
-                StartRestRoutine(StartGiftDanceRoutine(
-                    false, demoKuroe, false, -1, "Demo", string.Empty, 1, target));
-                Debug.Log($"💃 視聴者向け無料ダンスデモ (フォールバック開始): {(demoKuroe ? "KUROE" : "RURU")}");
+                if (StartImmediateIdleDanceDemo(demoKuroe))
+                    Debug.Log($"💃 視聴者向け無料ダンスデモ (フォールバック開始): {(demoKuroe ? "KUROE" : "RURU")}");
             }
         }
+    }
+
+    private bool StartImmediateIdleDanceDemo(bool demoKuroe)
+    {
+        string[] danceNames = demoKuroe ? kuroeDanceStateNames : ruruDanceStateNames;
+        int currentIndex = demoKuroe ? currentKuroeDanceIndex : currentRuruDanceIndex;
+        int nextIndex = ChooseDifferentDanceIndex(danceNames?.Length ?? 0, currentIndex);
+        if (nextIndex < 0) return false;
+
+        PreviewDanceSynchronization(nextIndex, demoKuroe);
+        Animator target = demoKuroe ? kuroeAnim : ruruAnim;
+        StartGiftDanceCompletionWatchdog(target, danceNames[nextIndex], nextIndex, demoKuroe);
+        return true;
     }
 
     // 英字主体でCJK文字を含まないコメントだけを英語扱いにする。
@@ -4709,7 +4757,7 @@ public class AIManager : MonoBehaviour
         ApplyDynamicExpression(ruruFace, currentRuruSpeaking, ruruEmotion, ruruFaceExpressionState);
     }
 
-    private void PreviewFaceExpression(string emotion)
+    public void PreviewFaceExpression(string emotion)
     {
         faceExpressionPreviewEmotion = emotion;
         faceExpressionPreviewUntil = Time.unscaledTime + 2f;
@@ -4853,7 +4901,7 @@ public class AIManager : MonoBehaviour
     {
         OpenAIRequest requestData = new OpenAIRequest
         {
-            // GPT-5.6 Luna は短い配信コメントを低コスト・低遅延で返す用途に使用する。
+            // GPT-6 Luna は短い配信コメントと日次台本を低コスト・低遅延で生成する。
             model = OpenAiChatModel,
             messages = new List<OpenAIMessage> {
                 // 固定のdeveloperメッセージを先頭へ置き、動的情報はuser側に寄せることで
@@ -4869,7 +4917,7 @@ public class AIManager : MonoBehaviour
             stream = stream
         };
         var payload = Newtonsoft.Json.Linq.JObject.Parse(JsonUtility.ToJson(requestData));
-        if (OpenAiChatModel.StartsWith("gpt-5.6", System.StringComparison.Ordinal))
+        if (OpenAiChatModel.StartsWith("gpt-6", System.StringComparison.Ordinal))
         {
             using (var sha = System.Security.Cryptography.SHA256.Create())
                 payload["prompt_cache_key"] = "aivtuber-" + System.BitConverter.ToString(
@@ -5005,7 +5053,11 @@ public class AIManager : MonoBehaviour
     }
 
     [System.Serializable]
-    private sealed class IrodoriSpeechOptions { public string caption; }
+    private sealed class IrodoriSpeechOptions
+    {
+        public string caption;
+        public int seed;
+    }
 
     [System.Serializable]
     private sealed class IrodoriSpeechRequest
@@ -5021,18 +5073,35 @@ public class AIManager : MonoBehaviour
     private IEnumerator GenerateIrodoriClip(string text, string voiceId, System.Action<AudioClip> callback, string emotionOverride = null)
     {
         text = SpeechPronunciationRule.Apply(text, speechPronunciations);
+        // Irodoriの尺予測は、句点なしや末尾の三点リーダーで余分なフレームを
+        // 生成し、最後の音節が伸びたり崩れたりすることがある。
+        text = Regex.Replace(text.Trim(), @"(?:…+|\.{2,})(?=[。！？!?]?$)", string.Empty);
+        if (!Regex.IsMatch(text, @"[。！？!?]$")) text += "。";
         string endpoint = irodoriTtsUrl.TrimEnd('/') + "/v1/audio/speech";
         string emotion = !string.IsNullOrWhiteSpace(emotionOverride)
             ? emotionOverride
             : (voiceId == kuroeVoiceId ? currentKuroeEmotion : currentRuruEmotion);
+        bool applyEmotionStyle = enableIrodoriEmotionExpression && irodoriEmotionIntensity > 0.001f;
+        float requestedSpeed = conversationSpeechSpeed + Random.Range(-speechSpeedVariation, speechSpeedVariation);
         var requestBody = new IrodoriSpeechRequest
         {
             model = string.IsNullOrWhiteSpace(irodoriModel) ? "irodori-tts" : irodoriModel.Trim(),
             input = text,
-            voice = voiceId,
-            speed = Mathf.Clamp(conversationSpeechSpeed + Random.Range(-speechSpeedVariation, speechSpeedVariation), 0.25f, 4f),
-            irodori = enableIrodoriEmotionExpression && irodoriEmotionIntensity > 0.001f
-                ? new IrodoriSpeechOptions { caption = BuildIrodoriEmotionCaption(emotion, voiceId) }
+            // The adopted samples were created with pure Voice Design. Feeding those
+            // synthetic WAVs back through voice cloning adds a second generation of
+            // acoustic errors, which is especially audible in Japanese pitch accents.
+            voice = useDirectIrodoriVoiceDesign ? "none" : voiceId,
+            speed = Mathf.Clamp(requestedSpeed, 0.25f, 4f),
+            irodori = useDirectIrodoriVoiceDesign || applyEmotionStyle
+                ? new IrodoriSpeechOptions
+                {
+                    // Both characters use the same reference-voice + character/emotion
+                    // caption pipeline. The voice ID only selects the reference samples.
+                    caption = BuildIrodoriEmotionCaption(applyEmotionStyle ? emotion : "Neutral", voiceId),
+                    // The adopted Voice Design seeds keep delivery stable instead of
+                    // selecting a different random interpretation for every line.
+                    seed = voiceId == kuroeVoiceId ? 10418 : 7202
+                }
                 : null
         };
 
@@ -5046,7 +5115,11 @@ public class AIManager : MonoBehaviour
             yield return request.SendWebRequest();
             if (request.result != UnityWebRequest.Result.Success)
             {
-                Debug.LogError($"Irodori-TTS音声合成に失敗しました ({request.responseCode}): {request.error}");
+                string responseBody = request.downloadHandler?.data != null
+                    ? System.Text.Encoding.UTF8.GetString(request.downloadHandler.data)
+                    : string.Empty;
+                Debug.LogError($"Irodori-TTS音声合成に失敗しました ({request.responseCode}): {request.error}" +
+                    (string.IsNullOrWhiteSpace(responseBody) ? string.Empty : $" / {responseBody}"));
                 callback(null);
                 yield break;
             }
@@ -5057,8 +5130,8 @@ public class AIManager : MonoBehaviour
     private string BuildIrodoriEmotionCaption(string emotion, string voiceId)
     {
         string identity = voiceId == kuroeVoiceId
-            ? "冷静で知的な若い女性。明瞭で落ち着いた声。"
-            : "明るく小悪魔的で、幼く可愛らしい高めの女性の声。";
+            ? "十六歳から十八歳くらいの高校生の女の子。若い女性らしさを保った、低めで格好いい王子様系の声。胸に自然に響く低い中音域で、芯が強く、凛々しく、クールで自信がある。低い声でも発音は明瞭で、滑らかで透明感がある。成人男性や大人の女性には聞こえず、若さとわずかな可愛らしさを残す。"
+            : "若い女性の、少し高めで柔らかく可愛らしい声。明瞭な子音で自然に話し、過剰な息声や舌足らずな発音は使わない。";
         switch ((emotion ?? "Neutral").Trim().ToLowerInvariant())
         {
             case "joy": return identity + "嬉しそうに、明るく微笑みながら話す。";

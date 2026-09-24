@@ -37,7 +37,7 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
     private System.Collections.IEnumerator Start()
     {
         // This component is created before the scene. Wait one frame so the
-        // scene's AIManager has restored its serialized Gemini settings.
+        // scene's AIManager has restored its serialized OpenAI settings.
         yield return null;
         activeJstDate = TrendIdleScriptCacheUtility.CurrentJstDate;
         hasFinishedInitialSetup = true;
@@ -111,9 +111,9 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
             return;
         }
 
-        if (!TryGetGeminiSettings(configPath, out string geminiApiKey, out string geminiModel))
+        if (!TryGetOpenAiSettings(configPath, out string openAiApiKey, out string openAiModel))
         {
-            Debug.LogWarning("記念日雑談はGemini無料枠のAPIキーを取得できないため、既存台本を使用します。AIManager または config.json の Gemini API Key を確認してください。");
+            Debug.LogWarning("記念日雑談はOpenAI APIキーを取得できないため、既存台本を使用します。AIManager または config.json の OpenAI API Key を確認してください。");
             return;
         }
 
@@ -131,10 +131,10 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden,
             };
-            // 日次台本専用のGeminiキーだけを子プロセスへ渡す。通常チャット、
+            // 日次台本専用のOpenAIキーだけを子プロセスへ渡す。通常チャット、
             // ギフト、視聴者履歴、RAG情報はこのプロセスへ渡さない。
-            startInfo.EnvironmentVariables["GEMINI_IDLE_TREND_API_KEY"] = geminiApiKey;
-            startInfo.EnvironmentVariables["GEMINI_IDLE_TREND_MODEL"] = geminiModel;
+            startInfo.EnvironmentVariables["OPENAI_IDLE_TREND_API_KEY"] = openAiApiKey;
+            startInfo.EnvironmentVariables["OPENAI_IDLE_TREND_MODEL"] = openAiModel;
             generatorProcess = Process.Start(startInfo);
 
             if (generatorProcess == null)
@@ -169,21 +169,20 @@ Debug.LogWarning("前回の日常雑談台本キャッシュを消去できま�
     [Serializable]
     private sealed class GeneratorConfig
     {
-        public string geminiApiKey;
-        public string geminiModel;
+        public string openAiApiKey;
+        public string openAiModel;
     }
 
-    private static bool TryGetGeminiSettings(string configPath, out string apiKey, out string model)
+    private static bool TryGetOpenAiSettings(string configPath, out string apiKey, out string model)
     {
-        apiKey = (Environment.GetEnvironmentVariable("GEMINI_API_KEY") ??
-                  Environment.GetEnvironmentVariable("GOOGLE_API_KEY") ?? string.Empty).Trim();
-        model = "gemini-3.8-flash";
+        apiKey = (Environment.GetEnvironmentVariable("OPENAI_API_KEY") ?? string.Empty).Trim();
+        model = AIManager.DefaultOpenAiChatModel;
         AIManager manager = FindFirstObjectByType<AIManager>();
         if (manager != null)
         {
-            string managerKey = (manager.geminiApiKey ?? string.Empty).Trim();
+            string managerKey = (manager.openAiApiKey ?? string.Empty).Trim();
             if (!string.IsNullOrEmpty(managerKey)) apiKey = managerKey;
-            model = manager.GeminiOfflineModel;
+            model = manager.OpenAiChatModel;
         }
 
         try
@@ -191,8 +190,8 @@ Debug.LogWarning("前回の日常雑談台本キャッシュを消去できま�
             GeneratorConfig config = JsonUtility.FromJson<GeneratorConfig>(File.ReadAllText(configPath));
             if (config != null)
             {
-                if (string.IsNullOrEmpty(apiKey)) apiKey = (config.geminiApiKey ?? string.Empty).Trim();
-                if (manager == null && !string.IsNullOrWhiteSpace(config.geminiModel)) model = config.geminiModel.Trim();
+                if (string.IsNullOrEmpty(apiKey)) apiKey = (config.openAiApiKey ?? string.Empty).Trim();
+                if (manager == null && !string.IsNullOrWhiteSpace(config.openAiModel)) model = config.openAiModel.Trim();
             }
         }
         catch (Exception) { /* The Python process reports malformed config details. */ }

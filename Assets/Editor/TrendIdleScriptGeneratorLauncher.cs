@@ -94,7 +94,7 @@ public static class TrendIdleScriptGeneratorLauncher
         }
 
         File.Copy(examplePath, configPath);
-        Debug.Log("記念日雑談の config.json を作成しました。雑学ネタ帳から取得し、Gemini無料枠で台本化します: " + configPath);
+        Debug.Log("記念日雑談の config.json を作成しました。雑学ネタ帳から取得し、GPT-6 Lunaで台本化します: " + configPath);
         EditorUtility.RevealInFinder(configPath);
     }
 
@@ -152,7 +152,7 @@ public static class TrendIdleScriptGeneratorLauncher
             StopGenerator();
         }
 
-        // Gemini無料枠の一時的な混雑や設定不足では、一定間隔で再試行する。
+        // OpenAI APIの一時的な混雑や設定不足では、一定間隔で再試行する。
         nextGeneratorRetryAt = EditorApplication.timeSinceStartup + GeneratorRetryIntervalSeconds;
 
         string generatorDirectory = GetGeneratorDirectory();
@@ -177,9 +177,9 @@ Debug.LogWarning("日常雑談雑談は未設定のため、既存台本を使�
             return;
         }
 
-        if (!TryGetGeminiSettings(configPath, out string geminiApiKey, out string geminiModel))
+        if (!TryGetOpenAiSettings(configPath, out string openAiApiKey, out string openAiModel))
         {
-            Debug.LogWarning("日常雑談はGemini無料枠のAPIキーを取得できないため、既存台本を使用します。AIManager または config.json の Gemini API Key を確認してください。");
+            Debug.LogWarning("日常雑談はOpenAI APIキーを取得できないため、既存台本を使用します。AIManager または config.json の OpenAI API Key を確認してください。");
             return;
         }
 
@@ -197,10 +197,10 @@ Debug.LogWarning("日常雑談雑談は未設定のため、既存台本を使�
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden,
             };
-            // 日次台本専用のGeminiキーだけをPythonへ渡す。通常チャット、
+            // 日次台本専用のOpenAIキーだけをPythonへ渡す。通常チャット、
             // ギフト、視聴者履歴、RAG情報はこのプロセスへ渡さない。
-            startInfo.EnvironmentVariables["GEMINI_IDLE_TREND_API_KEY"] = geminiApiKey;
-            startInfo.EnvironmentVariables["GEMINI_IDLE_TREND_MODEL"] = geminiModel;
+            startInfo.EnvironmentVariables["OPENAI_IDLE_TREND_API_KEY"] = openAiApiKey;
+            startInfo.EnvironmentVariables["OPENAI_IDLE_TREND_MODEL"] = openAiModel;
             generatorProcess = Process.Start(startInfo);
             Debug.Log("📰 日常雑談雑談の生成を開始しました。生成完了までは既存台本を使用します。");
         }
@@ -218,21 +218,20 @@ Debug.LogWarning("日常雑談雑談は未設定のため、既存台本を使�
     [Serializable]
     private sealed class GeneratorConfig
     {
-        public string geminiApiKey;
-        public string geminiModel;
+        public string openAiApiKey;
+        public string openAiModel;
     }
 
-    private static bool TryGetGeminiSettings(string configPath, out string apiKey, out string model)
+    private static bool TryGetOpenAiSettings(string configPath, out string apiKey, out string model)
     {
-        apiKey = (Environment.GetEnvironmentVariable("GEMINI_API_KEY") ??
-                  Environment.GetEnvironmentVariable("GOOGLE_API_KEY") ?? string.Empty).Trim();
-        model = "gemini-3.8-flash";
+        apiKey = (Environment.GetEnvironmentVariable("OPENAI_API_KEY") ?? string.Empty).Trim();
+        model = AIManager.DefaultOpenAiChatModel;
         AIManager manager = UnityEngine.Object.FindFirstObjectByType<AIManager>();
         if (manager != null)
         {
-            string managerKey = (manager.geminiApiKey ?? string.Empty).Trim();
+            string managerKey = (manager.openAiApiKey ?? string.Empty).Trim();
             if (!string.IsNullOrEmpty(managerKey)) apiKey = managerKey;
-            model = manager.GeminiOfflineModel;
+            model = manager.OpenAiChatModel;
         }
 
         try
@@ -240,8 +239,8 @@ Debug.LogWarning("日常雑談雑談は未設定のため、既存台本を使�
             GeneratorConfig config = JsonUtility.FromJson<GeneratorConfig>(File.ReadAllText(configPath));
             if (config != null)
             {
-                if (string.IsNullOrEmpty(apiKey)) apiKey = (config.geminiApiKey ?? string.Empty).Trim();
-                if (manager == null && !string.IsNullOrWhiteSpace(config.geminiModel)) model = config.geminiModel.Trim();
+                if (string.IsNullOrEmpty(apiKey)) apiKey = (config.openAiApiKey ?? string.Empty).Trim();
+                if (manager == null && !string.IsNullOrWhiteSpace(config.openAiModel)) model = config.openAiModel.Trim();
             }
         }
         catch (Exception) { /* The Python process reports malformed config details. */ }

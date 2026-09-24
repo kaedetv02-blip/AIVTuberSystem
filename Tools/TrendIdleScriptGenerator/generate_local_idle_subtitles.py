@@ -24,13 +24,13 @@ CONFIG_PATH = SCRIPT_DIR / "config.json"
 
 sys.path.insert(0, str(SCRIPT_DIR))
 from trend_idle_script_generator import (  # noqa: E402
-    configure_gemini_rate_limit,
-    gemini_generate,
+    configure_openai_rate_limit,
+    openai_generate,
     parse_json_response,
 )
 
 
-def gemini_model_order(primary_model: str, fallback_model: str) -> list[str]:
+def openai_model_order(primary_model: str, fallback_model: str) -> list[str]:
     result: list[str] = []
     for model in (primary_model.strip(), fallback_model.strip()):
         if model and model not in result:
@@ -163,7 +163,7 @@ def translate_set(
     for attempt in range(3):
         for model in models:
             try:
-                response_text = gemini_generate(
+                response_text = openai_generate(
                     api_key=api_key,
                     model=model,
                     prompt=prompt,
@@ -229,19 +229,18 @@ def main() -> int:
 
     config = json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
     api_key = (
-        os.environ.get("GEMINI_IDLE_TREND_API_KEY", "").strip()
-        or os.environ.get("GEMINI_API_KEY", "").strip()
-        or os.environ.get("GOOGLE_API_KEY", "").strip()
-        or str(config.get("geminiApiKey", "")).strip()
+        os.environ.get("OPENAI_IDLE_TREND_API_KEY", "").strip()
+        or os.environ.get("OPENAI_API_KEY", "").strip()
+        or str(config.get("openAiApiKey", "")).strip()
     )
     if not api_key:
-        raise RuntimeError("Gemini APIキーが設定されていません。")
+        raise RuntimeError("OpenAI APIキーが設定されていません。")
 
-    primary_model = str(config.get("geminiModel", "gemini-3.8-flash")).strip()
-    fallback_model = str(config.get("geminiFallbackModel", "gemini-3.7-flash")).strip()
-    models = gemini_model_order(primary_model, fallback_model)
+    primary_model = str(config.get("openAiModel", "gpt-6-luna")).strip()
+    fallback_model = str(config.get("openAiFallbackModel", "gpt-6-luna")).strip()
+    models = openai_model_order(primary_model, fallback_model)
     timeout = max(30, int(config.get("requestTimeoutSeconds", 90)))
-    configure_gemini_rate_limit(int(config.get("geminiMaxRequestsPerMinute", 5)))
+    configure_openai_rate_limit(int(config.get("openAiMaxRequestsPerMinute", 5)))
     print(f"local scripts={len(local_sets)}, total turns={sum(len(item) for item in local_sets)}", flush=True)
     translated_by_index: list[list[str] | None] = [None] * len(local_sets)
     with ThreadPoolExecutor(max_workers=min(3, len(local_sets))) as executor:

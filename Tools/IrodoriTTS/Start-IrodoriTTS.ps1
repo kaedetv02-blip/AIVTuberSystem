@@ -10,7 +10,7 @@ if (-not $uv) {
     $uv = Get-ChildItem (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages") -Recurse -Filter uv.exe -ErrorAction SilentlyContinue |
         Where-Object FullName -Like "*astral-sh.uv*" | Select-Object -First 1
 }
-if (-not $uv) { throw "uv が見つかりません。winget install --source winget --id astral-sh.uv -e を実行してください。" }
+if (-not $uv) { throw "uv was not found. Run: winget install --source winget --id astral-sh.uv -e" }
 $uvPath = if ($uv.Source) { $uv.Source } else { $uv.FullName }
 
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {

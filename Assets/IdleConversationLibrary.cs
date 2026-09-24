@@ -15,8 +15,8 @@ public static class IdleConversationLibrary
     // 検証済みの要約がないトレンド台本を誤って再生しないためのキャッシュ形式です。
     // v4 は日本語の読み上げ台詞と英語字幕を一対一で保持する。
     // 旧キャッシュには英語字幕がないため、当日分でも再利用しない。
-    // v14 は読み上げ本文そのものをカタカナ化し、重複する voiceLines を廃止。
-    public const int GeneratedCacheSchemaVersion = 14;
+    // v15 はIrodori-TTSの自然なアクセントを保つため、読み上げ本文を通常の日本語に戻す。
+    public const int GeneratedCacheSchemaVersion = 16;
     // トレンド台本は部分成功や旧本数のキャッシュを採用しない。毎日20本そろって初めて有効化する。
     public const int MinimumRuntimeGeneratedScriptCount = 20;
     // 既存ローカル台本と同程度に、具体的な受け答えを収められる上限です。
@@ -69,16 +69,16 @@ public static class IdleConversationLibrary
     // 視聴者投票などの参加型ミニ台本とは分離して管理する。
     private static readonly string[] featureIntroductionSet =
     {
-        E("R", "Joy", "ミンナ、ギフトデワタシタチガオドルノシッテタ？"),
-        E("K", "Neutral", "バラナラルル、ティックトックギフトナラクロエガオドルヨ。"),
-        E("R", "Fun", "シカモマイカイオナジジャナイノ。ランダムダンスナンダヨ。"),
-        E("K", "Joy", "セツメイダケデハツタワリニクイシ、イッカイデモヲミセヨウカ。"),
-        E("R", "Joy", "コレワムリョウノオタメシダンス！ヨクミテテネ。"),
-        E("K", "Neutral", "ホンバンワギフトオオクッタヒトノナマエモヨブヨ。"),
-        E("R", "Fun", "ツギニオドルキョクオキメルノワ、ガメンノムコウノアナタカモ。"),
-        E("K", "Joy", "キニナッタラミギノギフトアンナイオタメシテミテネ。"),
-        E("R", "Joy", "ミルダケデモカンゲイ。マズワデモオタノシンデ。"),
-        E("K", "Neutral", "ソレジャ、イツモノザツダンニモドロウカ。")
+        E("R", "Joy", "みんな、ギフトで私たちが踊るの知ってた？"),
+        E("K", "Neutral", "バラならルル、TikTokギフトならクロエが踊るよ。"),
+        E("R", "Fun", "しかも毎回同じじゃないの。ランダムダンスなんだよ。"),
+        E("K", "Joy", "説明だけでは伝わりにくいし、一回デモを見せようか。"),
+        E("R", "Joy", "これは無料のお試しダンス！よく見ててね。"),
+        E("K", "Neutral", "本番はギフトを送った人の名前も呼ぶよ。"),
+        E("R", "Fun", "次に踊る曲を決めるのは、画面の向こうのあなたかも。"),
+        E("K", "Joy", "気になったら右のギフト案内を試してみてね。"),
+        E("R", "Joy", "見るだけでも歓迎。まずはデモを楽しんで。"),
+        E("K", "Neutral", "それじゃ、いつもの雑談に戻ろうか。")
     };
 
     private static readonly string[] featureIntroductionSubtitles =
@@ -561,9 +561,9 @@ public static class IdleConversationLibrary
                     string spokenLine = Regex.Replace(rawLine ?? string.Empty,
                         @"^\s*[KR]:\s*\[(?:Joy|Angry|Sorrow|Fun|Neutral)\]\s*", string.Empty).Trim();
                     if (spokenLine.Length < 2 || spokenLine.Length > 80 ||
-                        Regex.IsMatch(spokenLine, @"[一-鿿々ぁ-ゖA-Za-z]"))
+                        !Regex.IsMatch(spokenLine, @"[一-鿿々ぁ-ゖァ-ヺ]"))
                     {
-                        error = "生成台本の本文がIrodori-TTS用カタカナではありません。";
+                        error = "生成台本の本文が自然な日本語ではありません。";
                         return false;
                     }
                     parsedLines.Add(encodedLine);
@@ -781,12 +781,15 @@ public static class IdleConversationLibrary
             {
                 string[] dialogue = localSets[setIndex];
                 LocalEnglishSubtitleSet subtitleSet = cache.sets[setIndex];
+                if (subtitleSet != null && !string.IsNullOrWhiteSpace(subtitleSet.imageSearchKeyword))
+                    validatedKeywords[dialogue] = subtitleSet.imageSearchKeyword.Trim();
+
                 if (subtitleSet == null || subtitleSet.subtitleLines == null ||
                     subtitleSet.subtitleLines.Count != dialogue.Length ||
                     !string.Equals(subtitleSet.sourceHash, ComputeDialogueHash(dialogue), StringComparison.OrdinalIgnoreCase))
                 {
-                    Debug.LogWarning($"ローカル雑談 {setIndex + 1} の英語字幕が現在の台本と一致しません。全ローカル台本を日本語字幕へフォールバックします。");
-                    return;
+                    Debug.LogWarning($"ローカル雑談 {setIndex + 1} の英語字幕が現在の台本と一致しません。この台本だけ日本語字幕へフォールバックし、画像検索語は維持します。");
+                    continue;
                 }
 
                 string[] normalizedSubtitles = new string[dialogue.Length];
@@ -794,21 +797,19 @@ public static class IdleConversationLibrary
                 {
                     if (!TryNormalizeEnglishSubtitle(subtitleSet.subtitleLines[turnIndex], out normalizedSubtitles[turnIndex]))
                     {
-                        Debug.LogWarning($"ローカル雑談 {setIndex + 1} の英語字幕に無効な文字列があります。全ローカル台本を日本語字幕へフォールバックします。");
-                        return;
+                        Debug.LogWarning($"ローカル雑談 {setIndex + 1} の英語字幕に無効な文字列があります。この台本だけ日本語字幕へフォールバックします。");
+                        normalizedSubtitles = null;
+                        break;
                     }
                 }
 
-                validatedSubtitles.Add(dialogue, normalizedSubtitles);
-                if (!string.IsNullOrWhiteSpace(subtitleSet.imageSearchKeyword))
-                {
-                    validatedKeywords[dialogue] = subtitleSet.imageSearchKeyword.Trim();
-                }
+                if (normalizedSubtitles != null)
+                    validatedSubtitles.Add(dialogue, normalizedSubtitles);
             }
 
-            localEnglishSubtitlesBySet = validatedSubtitles;
+            localEnglishSubtitlesBySet = validatedSubtitles.Count > 0 ? validatedSubtitles : null;
             localImageSearchKeywordsBySet = validatedKeywords;
-            Debug.Log($"ローカル雑談の英語字幕・画像検索語を {validatedSubtitles.Count} 台本分読み込みました。");
+            Debug.Log($"ローカル雑談の英語字幕を {validatedSubtitles.Count} 本、画像検索語を {validatedKeywords.Count} 本分読み込みました。");
         }
         catch (Exception exception)
         {

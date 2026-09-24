@@ -2,9 +2,9 @@
   "anniversaryCategoryUrl": "https://zatsuneta.com/category/anniversary.html",
   "trendCount": 20,
   "requestTimeoutSeconds": 90,
-  "geminiApiKey": "",
-  "geminiModel": "gemini-3.8-flash",
-  "geminiMaxRequestsPerMinute": 5,
-  "geminiRequestTimeoutSeconds": 180,
-  "geminiScriptMaxOutputTokens": 8000
+  "openAiApiKey": "",
+  "openAiModel": "gpt-6-luna",
+  "openAiMaxRequestsPerMinute": 5,
+  "openAiRequestTimeoutSeconds": 180,
+  "openAiScriptMaxOutputTokens": 8000
 }

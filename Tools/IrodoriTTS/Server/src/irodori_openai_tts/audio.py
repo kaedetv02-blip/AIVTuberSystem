@@ -35,7 +35,13 @@ def encode_audio(audio: torch.Tensor, sample_rate: int, response_format: str) ->
         wav = wav.unsqueeze(0)
     if wav.ndim != 2:
         raise ValueError(f"Expected audio shape (channels, samples), got {tuple(wav.shape)}")
-    wav = wav.clamp(-1.0, 1.0).contiguous()
+    # Model output can exceed the PCM range. Hard-clipping it creates broadband
+    # crackle that is especially obvious on cloned voices, so preserve the waveform
+    # by scaling the complete clip to a small amount of headroom before encoding.
+    peak = wav.abs().max()
+    if torch.isfinite(peak) and peak > 0.95:
+        wav = wav * (0.95 / peak)
+    wav = wav.clamp(-0.95, 0.95).contiguous()
 
     if fmt == "pcm":
         pcm = (wav.squeeze(0).numpy() * 32767.0).astype("<i2", copy=False)

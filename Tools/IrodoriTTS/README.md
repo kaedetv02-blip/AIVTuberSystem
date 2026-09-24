@@ -10,9 +10,13 @@ PowerShell で次を実行します。
 .\Tools\IrodoriTTS\Setup-IrodoriTTS.ps1
 ```
 
-初回のモデル取得・量子化には時間とディスク容量が必要です。クロエは `Server/voices/kuroe.mp3`、ルルは `Server/voices/voices.json` にまとめた複数の参照クリップを使用します。サーバー起動時にモデルを先読みするため、`Application startup complete` が表示されてからUnityをPlayしてください。
+初回のモデル取得・量子化には時間とディスク容量が必要です。クロエは、ユーザー採用の「かっこいい高校生の低音イケボ」候補を発話区間ごとに分割した3参照を使用します。ルルは会話中の長い無音を防ぐため、約10秒のスタジオ参照1本を使用します。別話者の再生成音声は混ぜません。固定seedは `10418`、ルルは `7202` です。`Server/voices/voices.json` がUnityで使用する `kuroe` / `ruru` のvoice IDへ割り当てます。サーバー起動時にモデルを先読みするため、`Application startup complete` が表示されてからUnityをPlayしてください。
 
-## 毎回の起動
+## Unityからの自動起動
+
+初回セットアップ後は、Unity Editorを開くとIrodori-TTSのモデルをバックグラウンドで先読みします。準備前にPlayした場合は、`/health` が応答するまでPlay開始を保留します。Play終了後もサーバーを維持し、次回Playではモデルを再読込しません。Unityが起動したサーバーはEditor終了時に停止します。Unity Consoleで `[Irodori-TTS]` の起動ログを確認できます。
+
+## 手動起動
 
 ```powershell
 .\Tools\IrodoriTTS\Start-IrodoriTTS-Background.ps1
