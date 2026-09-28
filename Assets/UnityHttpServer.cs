@@ -268,7 +268,8 @@ public class UnityHttpServer : MonoBehaviour
             if (!string.IsNullOrWhiteSpace(comment))
             {
                 Debug.Log($"💬 TikTokチャット受信: {userName}");
-                aiManager.EnqueueChat(userName, comment, userId);
+                string avatarUrl = LimitText(inbound.avatarUrl, 1024, "");
+                aiManager.EnqueueChat(userName, comment, userId, avatarUrl);
             }
             return;
         }

@@ -1,4 +1,0 @@
-{
-  "name": "IceSurvival.Presentation",
-  "references": ["IceSurvival.Runtime", "UnityEngine.UI", "Unity.TextMeshPro", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"]
-}

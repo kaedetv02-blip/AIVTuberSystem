@@ -16,8 +16,7 @@ public class SimpleLipSync : MonoBehaviour
 
     void Update()
     {
-        bool isGamePhase = PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase == StreamPhase.GamePhase;
-        if (!enableLipSync && !isGamePhase)
+        if (!enableLipSync)
         {
             if (faceProxy != null)
                 faceProxy.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.A), 0f);

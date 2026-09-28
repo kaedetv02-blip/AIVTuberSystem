@@ -4042,11 +4042,6 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: aaa3d8efbbe0e7544ac018b42f062ca3, type: 3}
---- !u!1 &572308381 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 3406978984305288782, guid: aaa3d8efbbe0e7544ac018b42f062ca3, type: 3}
-  m_PrefabInstance: {fileID: 572308380}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &580232443
 GameObject:
   m_ObjectHideFlags: 0
@@ -10201,6 +10196,7 @@ MonoBehaviour:
   speechPronunciations: []
   voiceVolumeGain: 1
   voicePlaybackVolume: 0.75
+  kuroeVoiceVolumeMultiplier: 1.08
   gameVoicePlaybackVolume: 0.95
   enableIrodoriEmotionExpression: 1
   irodoriEmotionIntensity: 1.15
@@ -10458,6 +10454,7 @@ MonoBehaviour:
   moveDuration: 0.3
   enableIdleConversation: 1
   maxIdleConversationsPerRest: 2
+  featureIntroductionInterval: 6
   idleConversationDelaySeconds: 3
   gameToRestConversationDelaySeconds: 7
   chatResponseToIdleDelaySeconds: 15
@@ -10488,6 +10485,10 @@ MonoBehaviour:
   danceCameraFocusHeight: 0.9
   danceCameraFocusSpeed: 5
   danceCameraTargetFollowSpeed: 2.5
+  danceCameraLeftCompositionOffset: 0.65
+  autoFrameChatCamera: 1
+  chatCameraFieldOfView: 42
+  chatCameraFrameMargin: 0.18
   enableCameraSway: 1
   cameraSwayStrength: 0.35
   cameraSwaySpeed: 0.5
@@ -11205,17 +11206,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 87341ca1605653240af3cfbc1ed14d6e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: IceSurvival.Runtime::IceSurvivalParticipant
-  animator: {fileID: 1580139009}
-  spawnPoint: {fileID: 1911238852}
-  standingClip: {fileID: -203655887218126122, guid: 6a34d41197bd28c4a9146475a016f7ab, type: 3}
-  restBehaviours:
-  - {fileID: 1580139004}
-  - {fileID: 1580139026}
-  bodyHeight: 1.55
-  bodyRadius: 0.22
-  jumpSound: {fileID: 8300000, guid: b302bc2019654b56a286e140543d4301, type: 3}
-  jumpSoundVolume: 0.8
-  board: {fileID: 2078415853}
 --- !u!114 &1580139028
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -11228,13 +11218,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 805f0fb7b9cf6f047a30be92827e7690, type: 3}
   m_Name: 
   m_EditorClassIdentifier: IceSurvival.Runtime::AICharacterController
-  board: {fileID: 2078415853}
-  moveSpeed: 2.7
-  reactionTime: 0.16
-  jumpHeight: 1.1
-  jumpForwardBoost: 2
-  lateralPreference: 0.8
-  decisionOffset: 0.16
 --- !u!54 &1580139029
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -12283,15 +12266,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9ec76b6f68882404fa6436b306aa6b61, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PhaseManager
-  gamePhaseDuration: 600
-  restPhaseDuration: 180
-  iceSurvivalManager: {fileID: 2078415853}
-  autoControlIceSurvival: 1
-  gameParticipants:
-  - {fileID: 2147253732}
-  - {fileID: 1580139027}
-  autoStartOnPlay: 1
-  initialPhase: 1
 --- !u!114 &1828433266
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12304,35 +12278,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5d68807011151e942b0ff071c356f784, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnvironmentController
-  phaseManager: {fileID: 1828433265}
-  chatEnvironment: {fileID: 735929602}
-  gameEnvironment: {fileID: 2078415851}
-  chatBgmAudioSource: {fileID: 160537280}
-  gameBgmAudioSource: {fileID: 951066869}
-  bgmCrossfadeDuration: 0.8
-  chatBgmTargetVolume: 0.28
-  chatBgmVoiceDuckVolume: 0.12
-  chatBgmVoiceDuckSpeed: 4.5
-  gameBgmTargetVolume: 0.55
-  gameBgmVoiceDuckVolume: 0.22
-  gameBgmVoiceDuckSpeed: 3.5
-  mainDirectionalLight: {fileID: 900000000000046}
-  chatLightColor: {r: 1, g: 0.95, b: 0.88, a: 1}
-  gameLightColor: {r: 1.2, g: 1.25, b: 1.4, a: 1}
-  lightTransitionDuration: 0.8
-  chatVirtualCamera: {fileID: 276133649}
-  gameVirtualCamera: {fileID: 55454199}
-  activePriority: 20
-  inactivePriority: 10
-  mainCamera: {fileID: 330585545}
-  cameraTransitionDuration: 1
-  autoFrameGameBoard: 1
-  additionalChatObjects:
-  - {fileID: 2097267691}
-  - {fileID: 572308381}
-  - {fileID: 315297168}
-  kuroeAnim: {fileID: 2147253715}
-  ruruAnim: {fileID: 1580139009}
 --- !u!114 &1828433267
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12345,24 +12290,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4c4e711c171a2a5468e7621405da2c6e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GiftRouter
-  phaseManager: {fileID: 1828433265}
-  characters:
-  - characterId: Kuroe
-    animator: {fileID: 2147253715}
-    giftImpactAnchor: {fileID: 2147253731}
-  - characterId: Ruru
-    animator: {fileID: 1580139009}
-    giftImpactAnchor: {fileID: 1580139025}
-  hitReactionTrigger: HitReaction
-  cheerUpTrigger: CheerUp
-  fallbackReactionTrigger: GiftHit
-  upperBodyLayerName: UpperBody
-  useUpperBodyMaskLayer: 1
-  restDanceTrigger: DanceTrigger
-  danceIdParam: DanceId
-  rosePrefab: {fileID: 0}
-  tiktokPrefab: {fileID: 0}
-  prefabLifeTime: 3
 --- !u!4 &1828433268
 Transform:
   m_ObjectHideFlags: 0
@@ -12729,18 +12656,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 416890379cadfb449ad1934c64a4d7f7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PhaseTimerUI
-  phaseManager: {fileID: 1828433265}
-  fillGaugeImage: {fileID: 1442385538}
-  timerText: {fileID: 1546446079}
-  phaseLabelText: {fileID: 1389291014}
-  smoothFill: 1
-  depleteClockwise: 1
-  gamePhaseColor: {r: 0.15, g: 0.75, b: 1, a: 1}
-  restPhaseColor: {r: 1, g: 0.45, b: 0.75, a: 1}
-  warningColor: {r: 1, g: 0.25, b: 0.25, a: 1}
-  warningThresholdSeconds: 15
-  gamePhaseTitle: SURVIVAL GAME
-  restPhaseTitle: REST & DANCE
 --- !u!114 &1870662478
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -14336,27 +14251,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9d1346d59c1d4f1f92ee35c4956cdef2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: IceSurvival.Runtime::IceSurvivalManager
-  layerCount: 20
-  layerHeight: 3.2
-  hexRadius: 0.85
-  arenaRadius: 7
-  destroyBelowY: -15
-  magmaY: -4
-  magmaMaterial: {fileID: 2100000, guid: 5b0a2715c2cb46f40a95005c4bde5b4a, type: 2}
-  roundTimeLimit: 600
-  countdownSeconds: 3
-  resultSeconds: 6
-  tileMaterial: {fileID: 0}
-  playRounds: 1
-  collapseInterval: 0.65
-  warningDuration: 1.85
-  warningEmission: {r: 3.5, g: 0.12, b: 0.03, a: 1}
-  explosionSound: {fileID: 8300000, guid: 14c6e46545cc4a1b9d84d96fb0ed40db, type: 3}
-  explosionVolume: 0.85
-  tileStepSound: {fileID: 8300000, guid: 8fbc37a46e874c1ab58639c0a2af0b1f, type: 3}
-  tileStepVolume: 0.55
-  character1: {fileID: 2147253731}
-  character2: {fileID: 1580139025}
 --- !u!114 &2078415854
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -14369,10 +14263,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f3318ce73c021ba46a60c092bbc6d702, type: 3}
   m_Name: 
   m_EditorClassIdentifier: IceSurvival.Presentation::IceSurvivalArenaView
-  board: {fileID: 2078415853}
-  accentMaterial: {fileID: 2100000, guid: 6b36648336cd5ba4a87bdb4763fd0fa3, type: 2}
-  hudFont: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  useColorfulSpace: 1
 --- !u!1 &2097267691
 GameObject:
   m_ObjectHideFlags: 0
@@ -14886,16 +14776,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 87341ca1605653240af3cfbc1ed14d6e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: IceSurvival.Runtime::IceSurvivalParticipant
-  animator: {fileID: 2147253715}
-  spawnPoint: {fileID: 1247493754}
-  standingClip: {fileID: -203655887218126122, guid: 6a34d41197bd28c4a9146475a016f7ab, type: 3}
-  restBehaviours:
-  - {fileID: 2147253710}
-  bodyHeight: 1.55
-  bodyRadius: 0.22
-  jumpSound: {fileID: 8300000, guid: b302bc2019654b56a286e140543d4301, type: 3}
-  jumpSoundVolume: 0.8
-  board: {fileID: 2078415853}
 --- !u!114 &2147253733
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -14908,13 +14788,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 805f0fb7b9cf6f047a30be92827e7690, type: 3}
   m_Name: 
   m_EditorClassIdentifier: IceSurvival.Runtime::AICharacterController
-  board: {fileID: 2078415853}
-  moveSpeed: 2.7
-  reactionTime: 0.11
-  jumpHeight: 1.1
-  jumpForwardBoost: 2
-  lateralPreference: -0.8
-  decisionOffset: 0.02
 --- !u!54 &2147253734
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -39151,7 +39024,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4888017033694756405, guid: 886d4d3eda11f744481df3dc87c99269, type: 3}
       propertyPath: m_SizeDelta.y
-      value: 0
+      value: -90
       objectReference: {fileID: 0}
     - target: {fileID: 4888017033694756406, guid: 886d4d3eda11f744481df3dc87c99269, type: 3}
       propertyPath: 'm_ActiveFontFeatures.Array.data[0]'

@@ -204,6 +204,7 @@ public static class FacialExInstaller
             float targetWidth = target.size.x * 1.1f;
             float sourceWidth = Mathf.Max(0.0001f, shapes[0].bounds.size.x);
             float scale = targetWidth / sourceWidth;
+            if (name == "Ruru") scale *= 1.03f;
             var fitScale = Vector3.one * scale;
 
             // FBXメッシュには奥行きがある。中心を白目の前に置くだけでは
@@ -212,7 +213,10 @@ public static class FacialExInstaller
             Vector3 worldPos = target.center;
             worldPos.x -= shapeBounds.center.x * scale;
             worldPos.y -= shapeBounds.center.y * scale;
-            worldPos.z = target.max.z + 0.008f - shapeBounds.min.z * scale;
+            if (name == "Ruru") worldPos.y += 0.003f;
+            // ルルは顔の曲面に対して表情板が浮いて見えやすいため、5mmだけ肌へ寄せる。
+            float surfaceClearance = name == "Ruru" ? 0.003f : 0.008f;
+            worldPos.z = target.max.z + surfaceClearance - shapeBounds.min.z * scale;
 
             // head ボーンのローカル座標系に変換
             eyesObject.transform.position = worldPos;

@@ -10,7 +10,6 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
 {
     private static UnityGiftGuideHud instance;
     private GameObject guideRoot;
-    private IceSurvivalManager iceSurvival;
     private Font font;
     private static Sprite cardSprite;
     private static Sprite circleSprite;
@@ -22,7 +21,6 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
     private Text kuroeActionLabel;
     private Text clockLabel;
     private Image liveClockDot;
-    private bool wasGameActive;
     private string lastClockText;
 
     private static readonly Color KuroeAccent = new Color(0.25f, 0.85f, 1.0f); // 鮮やかなシアン
@@ -140,25 +138,13 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
 
     private void Update()
     {
-        if (iceSurvival == null)
-            iceSurvival = FindFirstObjectByType<IceSurvivalManager>();
-
         UpdateClock();
         UpdateLiveClockDot();
 
-        // ギフト案内は常に表示する。ミニゲーム中だけ効果を BOMB と明示し、
-        // 雑談・休憩へ戻ったら従来どおり DANCE に戻す。
-        bool isGameActive = (iceSurvival != null && iceSurvival.IsRunning) ||
-                             (PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase == StreamPhase.GamePhase);
-
         if (guideRoot != null && !guideRoot.activeSelf)
             guideRoot.SetActive(true);
-
-        if (wasGameActive == isGameActive) return;
-        wasGameActive = isGameActive;
-        string actionText = isGameActive ? "BOMB" : "DANCE";
-        if (ruruActionLabel != null) ruruActionLabel.text = actionText;
-        if (kuroeActionLabel != null) kuroeActionLabel.text = actionText;
+        if (ruruActionLabel != null) ruruActionLabel.text = "ダンス";
+        if (kuroeActionLabel != null) kuroeActionLabel.text = "ダンス";
     }
 
     private void UpdateClock()
@@ -190,8 +176,8 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
 
         CanvasScaler scaler = canvasRoot.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1080f, 1920f);
-        scaler.matchWidthOrHeight = 0f;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
 
         guideRoot = new GameObject("GiftGuide", typeof(RectTransform));
         guideRoot.transform.SetParent(canvasRoot.transform, false);
@@ -204,13 +190,13 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
 
         // 画面右端にくっつけた位置（X = 0f で右端にピッタリ吸着）。
         // ギフト案内を大きくし、その直上へ放置対策用のリアルタイム時計を置く。
-        clockLabel = CreateClockCard(guideRoot.transform, new Vector2(0f, -420f));
+        clockLabel = CreateClockCard(guideRoot.transform, new Vector2(-28f, -270f));
 
         // 上カード: RURU (バラ)
-        ruruActionLabel = CreateGiftCard(guideRoot.transform, "RuruCard", new Vector2(0f, -505f), RuruAccent, ruruIcon, roseGiftIcon, "RURU");
+        ruruActionLabel = CreateGiftCard(guideRoot.transform, "RuruCard", new Vector2(-28f, -348f), RuruAccent, ruruIcon, roseGiftIcon, "RURU");
 
         // 下カード: KUROE (TikTok)
-        kuroeActionLabel = CreateGiftCard(guideRoot.transform, "KuroeCard", new Vector2(0f, -612f), KuroeAccent, kuroeIcon, tiktokGiftIcon, "KUROE");
+        kuroeActionLabel = CreateGiftCard(guideRoot.transform, "KuroeCard", new Vector2(-28f, -454f), KuroeAccent, kuroeIcon, tiktokGiftIcon, "KUROE");
         UpdateClock();
     }
 
@@ -235,7 +221,7 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
 
         Text heading = Label(clockCard, "ClockHeading", new Vector2(-70f, 0f), new Vector2(112f, 32f),
             15, Color.white, TextAnchor.MiddleCenter);
-        heading.text = "LIVE NOW";
+        heading.text = "配信中";
         heading.fontStyle = FontStyle.Bold;
 
         Text time = Label(clockCard, "ClockTime", new Vector2(52f, 0f), new Vector2(154f, 42f),
@@ -329,7 +315,7 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
         nameLabel.fontStyle = FontStyle.Bold;
 
         Text actionLabel = Label(bgObj.transform, "ActionText", new Vector2(0f, -16f), new Vector2(118f, 24f), 17, Color.white, TextAnchor.MiddleLeft);
-        actionLabel.text = "DANCE";
+        actionLabel.text = "ダンス";
         actionLabel.fontStyle = FontStyle.Bold;
 
         // 5. 右側：ギフトアイコン画像

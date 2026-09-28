@@ -16,9 +16,11 @@ public static class IdleConversationLibrary
     // v4 は日本語の読み上げ台詞と英語字幕を一対一で保持する。
     // 旧キャッシュには英語字幕がないため、当日分でも再利用しない。
     // v15 はIrodori-TTSの自然なアクセントを保つため、読み上げ本文を通常の日本語に戻す。
-    public const int GeneratedCacheSchemaVersion = 16;
-    // トレンド台本は部分成功や旧本数のキャッシュを採用しない。毎日20本そろって初めて有効化する。
-    public const int MinimumRuntimeGeneratedScriptCount = 20;
+    public const int GeneratedCacheSchemaVersion = 17;
+    // API混雑などで一部だけ生成できた日も、正常な台本が1本あれば採用する。
+    public const int MinimumRuntimeGeneratedScriptCount = 1;
+    public static bool IsSupportedGeneratedCacheSchema(int version) =>
+        version == GeneratedCacheSchemaVersion || version == 16;
     // 既存ローカル台本と同程度に、具体的な受け答えを収められる上限です。
     private const int MaxGeneratedDialogueCharacters = 36;
     // 読み上げ前に取り除く内部マーカー。台本がR:から始まる場合にも
@@ -65,29 +67,25 @@ public static class IdleConversationLibrary
     private static Dictionary<string[], string[]> localEnglishSubtitlesBySet;
     // ローカル台本に対応する個別画像検索キーワード。各台本のテーマに合わせた画像をモニターに表示する。
     private static Dictionary<string[], string> localImageSearchKeywordsBySet;
-    // APIを使わず必ず再生できるギフト／ダンス機能紹介。
-    // 視聴者投票などの参加型ミニ台本とは分離して管理する。
+    // APIを使わず必ず再生できる、現在の配信機能の紹介台本。
     private static readonly string[] featureIntroductionSet =
     {
-        E("R", "Joy", "みんな、ギフトで私たちが踊るの知ってた？"),
-        E("K", "Neutral", "バラならルル、TikTokギフトならクロエが踊るよ。"),
-        E("R", "Fun", "しかも毎回同じじゃないの。ランダムダンスなんだよ。"),
-        E("K", "Joy", "説明だけでは伝わりにくいし、一回デモを見せようか。"),
-        E("R", "Joy", "これは無料のお試しダンス！よく見ててね。"),
-        E("K", "Neutral", "本番はギフトを送った人の名前も呼ぶよ。"),
-        E("R", "Fun", "次に踊る曲を決めるのは、画面の向こうのあなたかも。"),
-        E("K", "Joy", "気になったら右のギフト案内を試してみてね。"),
-        E("R", "Joy", "見るだけでも歓迎。まずはデモを楽しんで。"),
-        E("K", "Neutral", "それじゃ、いつもの雑談に戻ろうか。")
+        E("R", "Joy", "右の配信チャットには、みんなの名前とアイコンも表示されるよ。"),
+        E("K", "Neutral", "コメントが届くと通知音が鳴って、私たちのどちらかが声で返事をする。"),
+        E("R", "Fun", "コメントが増えても自動でスクロールするから、会話を追いやすいよ。"),
+        E("K", "Joy", "今の話題は左上、私たちのセリフは画面下の字幕で確認できるよ。"),
+        E("R", "Joy", "それからギフトが届くと、種類に合わせて私たちが踊るの。"),
+        E("K", "Neutral", "その時は送ってくれた人の名前も呼んで、お礼を伝えるよ。"),
+        E("R", "Fun", "これは無料のお試しダンス！どんな動きか見ててね。"),
+        E("K", "Joy", "見るだけでも、コメント参加でも歓迎。気軽に話しかけてね。")
     };
 
     private static readonly string[] featureIntroductionSubtitles =
     {
-        "Did you know gifts can make us dance?", "A Rose makes Ruru dance; a TikTok gift makes Kuroe dance.",
-        "And it isn't the same every time. The dance is random!", "A description isn't enough. Let's show one demo.",
-        "This is a free sample dance—watch closely!", "During the real thing, we call the sender's name too.",
-        "The next song might be chosen by you on the other side of the screen.", "If you're curious, try the gift guide on the right.",
-        "Watching is welcome too. Enjoy the demo first.", "Now, let's get back to our usual chat."
+        "The chat shows each viewer's name and icon.", "A notification plays, then one of us answers aloud.",
+        "New comments scroll automatically, so they're easy to follow.", "The topic is at the top left, and our dialogue appears below.",
+        "Gifts also make us dance according to their type.", "We thank the sender by name when we dance.",
+        "Here is a free sample dance—watch closely!", "Watching or chatting are both welcome. Talk to us anytime!"
     };
     // 当日トレンド台本は最大10本だけを先頭に追加し、残りはResources内の
     // ローカル台本を同じシャッフル対象として必ず併用する。
@@ -151,16 +149,12 @@ public static class IdleConversationLibrary
     public static string GetConversationDisplayContext(string[] dialogue)
     {
         if (dialogue == null) return string.Empty;
-        if (runtimeGeneratedInfoBySet != null && runtimeGeneratedInfoBySet.TryGetValue(dialogue, out RuntimeGeneratedConversationInfo info) &&
-            TryNormalizeEnglishSubtitle(info.topicEnglish, out string title))
-            return TrimDisplayContext(title, 86);
-        // Existing caches and local scripts already have an aligned English opening.
-        // Show it as a quote, without claiming it is a newly generated summary.
-        if (TryGetIdleEnglishSubtitle(dialogue, 0, out string opening))
-        {
-            if (TryGetIdleEnglishSubtitle(dialogue, 1, out string response)) opening += " / " + response;
-            return TrimDisplayContext(opening, 86);
-        }
+        if (TryGetFeatureIntroductionConversationInfo(dialogue, out string topic, out _, out _))
+            return TrimDisplayContext(topic, 86);
+        if (TryGetRuntimeGeneratedConversationInfo(dialogue, out topic, out _, out _))
+            return TrimDisplayContext(topic, 86);
+        if (TryGetLocalConversationInfo(dialogue, out topic, out _))
+            return TrimDisplayContext(topic, 86);
         return string.Empty;
     }
 
@@ -290,7 +284,7 @@ public static class IdleConversationLibrary
             return false;
         }
 
-        topic = string.IsNullOrWhiteSpace(info.topicEnglish) ? info.trend : info.topicEnglish;
+        topic = info.trend;
         summary = info.summary ?? string.Empty;
         imageSearchKeyword = info.imageSearchKeyword ?? string.Empty;
         return true;
@@ -329,19 +323,6 @@ public static class IdleConversationLibrary
     /// </summary>
     public static string GetIdleSubtitleForDisplay(string[] dialogue, int turnIndex, string spokenLine)
     {
-        if (TryGetIdleEnglishSubtitle(dialogue, turnIndex, out string subtitle))
-            return subtitle;
-
-        if (runtimeGeneratedInfoBySet != null &&
-            runtimeGeneratedInfoBySet.TryGetValue(dialogue, out RuntimeGeneratedConversationInfo info))
-        {
-            if (TryNormalizeEnglishSubtitle(info.topicEnglish, out string topic))
-                return $"Let's keep chatting about {topic}.";
-
-            return "Let's keep chatting about today's topic.";
-        }
-
-        // 記念日台本以外は、既存の表示仕様を変えない。
         return spokenLine ?? string.Empty;
     }
 
@@ -417,7 +398,7 @@ public static class IdleConversationLibrary
     }
 
     /// <summary>
-    /// ギフト／ダンス機能紹介の話題名・概要・画像検索キーワードを取得します。
+    /// 現在の配信機能紹介の話題名・概要・画像検索キーワードを取得します。
     /// </summary>
     public static bool TryGetFeatureIntroductionConversationInfo(
         string[] dialogue, out string topic, out string summary, out string imageSearchKeyword)
@@ -428,9 +409,9 @@ public static class IdleConversationLibrary
             return false;
         }
 
-        topic = "配信機能紹介: ギフトで踊るダンスデモ";
-        summary = "クロエとルルがギフトに応じたランダムダンス機能を紹介するデモ企画。";
-        imageSearchKeyword = "Dance stage";
+        topic = "配信機能紹介：コメントとギフト";
+        summary = "クロエとルルが、視聴者チャットへの音声返信とギフトダンスを紹介する。";
+        imageSearchKeyword = "Live streaming chat";
         return true;
     }
 
@@ -493,7 +474,7 @@ public static class IdleConversationLibrary
 
             string json = File.ReadAllText(path);
             GeneratedConversationCache cache = JsonUtility.FromJson<GeneratedConversationCache>(json);
-            if (cache == null || cache.schemaVersion != GeneratedCacheSchemaVersion)
+            if (cache == null || !IsSupportedGeneratedCacheSchema(cache.schemaVersion))
             {
                 error = "台本キャッシュの形式が不正です。";
                 return false;
@@ -522,9 +503,9 @@ public static class IdleConversationLibrary
                 return true;
             }
 
-            if (cache.scripts == null || cache.scripts.Count != MinimumRuntimeGeneratedScriptCount)
+            if (cache.scripts == null || cache.scripts.Count < MinimumRuntimeGeneratedScriptCount)
             {
-                error = $"トレンド台本は{MinimumRuntimeGeneratedScriptCount}本必要です（現在 {cache.scripts?.Count ?? 0} 本）。";
+                error = "利用できる記念日台本がありません。";
                 return false;
             }
 
@@ -905,7 +886,7 @@ public static class IdleConversationLibrary
                     dialogue = emotionMatch.Groups[2].Value.Trim();
                 }
 
-                dialogue = AddNaturalFiller(speaker, dialogue, destination.Count);
+                dialogue = AddNaturalSpeechTexture(speaker, emotion, dialogue, destination.Count);
                 string encoded = string.IsNullOrEmpty(emotion)
                     ? speaker + SpeakerSeparator + dialogue
                     : speaker + SpeakerSeparator + emotion + EmotionSeparator + dialogue;
@@ -914,11 +895,23 @@ public static class IdleConversationLibrary
         }
     }
 
-    private static string AddNaturalFiller(string speaker, string dialogue, int turnIndex)
+    private static string AddNaturalSpeechTexture(string speaker, string emotion, string dialogue, int turnIndex)
     {
-        // 「5ターンごと」のような機械的な後付けは、直前の発言と意味が
-        // 合わない相槌を作る。相槌・フィラーは台本本文で文脈に合わせて
-        // 明示し、ここでは作者の台詞をそのまま使用する。
+        if (string.IsNullOrWhiteSpace(dialogue) || HasLeadingFiller(dialogue)) return dialogue;
+
+        int pattern = (turnIndex * 7 + (speaker == "K" ? 3 : 8) + dialogue.Length) % 17;
+        if ((emotion == "Joy" || emotion == "Fun") && (pattern == 1 || pattern == 12))
+            return (speaker == "K" ? "ふふっ、" : "あはは、") + dialogue;
+
+        if (pattern == 3 || pattern == 7 || pattern == 14)
+        {
+            string[] fillers = speaker == "K" ? KuroeFillers : RuruFillers;
+            return fillers[(turnIndex + dialogue.Length) % fillers.Length] + dialogue;
+        }
+
+        if (pattern == 5 || pattern == 10)
+            return (speaker == "K" ? "正直、" : "ていうか、") + dialogue;
+
         return dialogue;
     }
 
@@ -980,11 +973,11 @@ public static class TrendIdleScriptCacheUtility
                                                    "local grounded fallback",
                                                    StringComparison.OrdinalIgnoreCase) >= 0;
             return header != null &&
-                    header.schemaVersion == IdleConversationLibrary.GeneratedCacheSchemaVersion &&
+                    IdleConversationLibrary.IsSupportedGeneratedCacheSchema(header.schemaVersion) &&
                     !header.useLocalConversationsOnly &&
                     !isDeprecatedGenericFallback &&
                     header.scripts != null &&
-                   header.scripts.Count == IdleConversationLibrary.MinimumRuntimeGeneratedScriptCount &&
+                   header.scripts.Count >= IdleConversationLibrary.MinimumRuntimeGeneratedScriptCount &&
                    string.Equals(header.generatedForDateJst, CurrentJstDate, StringComparison.Ordinal);
         }
         catch (Exception)
@@ -1006,7 +999,7 @@ public static class TrendIdleScriptCacheUtility
         {
             CacheHeader header = JsonUtility.FromJson<CacheHeader>(File.ReadAllText(cachePath));
             return header != null &&
-                   header.schemaVersion == IdleConversationLibrary.GeneratedCacheSchemaVersion &&
+                   IdleConversationLibrary.IsSupportedGeneratedCacheSchema(header.schemaVersion) &&
                    header.useLocalConversationsOnly &&
                    !string.IsNullOrEmpty(header.source) &&
                    header.source.IndexOf("Gemini free-tier fallback", StringComparison.OrdinalIgnoreCase) >= 0 &&
@@ -1029,7 +1022,7 @@ public static class TrendIdleScriptCacheUtility
         {
             CacheHeader header = JsonUtility.FromJson<CacheHeader>(File.ReadAllText(cachePath));
             return header != null &&
-                   header.schemaVersion == IdleConversationLibrary.GeneratedCacheSchemaVersion &&
+                   IdleConversationLibrary.IsSupportedGeneratedCacheSchema(header.schemaVersion) &&
                    string.Equals(header.generatedForDateJst, jstDate, StringComparison.Ordinal);
         }
         catch (Exception)
