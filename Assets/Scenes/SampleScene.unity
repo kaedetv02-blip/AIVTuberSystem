@@ -10473,7 +10473,10 @@ MonoBehaviour:
   longTermMemorySearchResults: 3
   longTermMemoryRelevanceThreshold: 0.42
   maxPendingActionCount: 12
-  maxActionQueueAgeSeconds: 45
+  maxActionQueueAgeSeconds: 180
+  maxPendingChatCount: 10
+  perViewerChatReplyCooldownSeconds: 6
+  maxChatQueueAgeSeconds: 45
   giftActionCooldownSeconds: 4
   enableEditorDebugShortcuts: 1
   danceTimingTestMode: 0
@@ -10486,12 +10489,17 @@ MonoBehaviour:
   danceCameraFocusSpeed: 5
   danceCameraTargetFollowSpeed: 2.5
   danceCameraLeftCompositionOffset: 0.65
+  twoPersonDanceHalfSpacing: 0.38
+  twoPersonDanceCameraLeftCompositionOffset: 0.6
+  twoPersonDanceCameraFieldOfView: 56
   autoFrameChatCamera: 1
   chatCameraFieldOfView: 42
   chatCameraFrameMargin: 0.18
   enableCameraSway: 1
   cameraSwayStrength: 0.35
   cameraSwaySpeed: 0.5
+  actionProcessingTimeoutSeconds: 90
+  viewerChatProcessingTimeoutSeconds: 120
 --- !u!4 &1552533643
 Transform:
   m_ObjectHideFlags: 0

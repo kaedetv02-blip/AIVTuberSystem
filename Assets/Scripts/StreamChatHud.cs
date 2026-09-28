@@ -15,6 +15,8 @@ public sealed class StreamChatHud : MonoBehaviour
     private Coroutine scrollAnimation;
     private AudioSource swipeAudioSource;
     private AudioClip swipeClip;
+    private int activeAvatarRequests;
+    private const int MaxConcurrentAvatarRequests = 4;
     private static Sprite roundedSprite;
     private static Sprite circleSprite;
 
@@ -131,9 +133,19 @@ public sealed class StreamChatHud : MonoBehaviour
         rowLayout.minHeight = Mathf.Max(86f, 62f + lines * 25f);
 
         rows.Enqueue(row);
-        while (rows.Count > MaxMessages) Destroy(rows.Dequeue());
-        if (!string.IsNullOrWhiteSpace(avatarUrl)) StartCoroutine(LoadAvatar(avatarUrl, avatar));
-        LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+        while (rows.Count > MaxMessages)
+        {
+            GameObject expired = rows.Dequeue();
+            if (expired != null) expired.SetActive(false);
+            Destroy(expired);
+        }
+        if (!string.IsNullOrWhiteSpace(avatarUrl))
+        {
+            if (avatarCache.TryGetValue(avatarUrl, out Sprite cachedAvatar))
+                avatar.sprite = cachedAvatar;
+            else if (activeAvatarRequests < MaxConcurrentAvatarRequests)
+                StartCoroutine(LoadAvatar(avatarUrl, avatar));
+        }
         StartCoroutine(AnimateMessageIn(row.GetComponent<RectTransform>(), row.GetComponent<CanvasGroup>()));
         if (scrollAnimation != null) StopCoroutine(scrollAnimation);
         scrollAnimation = StartCoroutine(ScrollToBottom());
@@ -142,14 +154,22 @@ public sealed class StreamChatHud : MonoBehaviour
     private IEnumerator LoadAvatar(string url, Image target)
     {
         if (avatarCache.TryGetValue(url, out Sprite cached)) { if (target != null) target.sprite = cached; yield break; }
-        using UnityWebRequest request = UnityWebRequestTexture.GetTexture(url);
-        request.timeout = 8;
-        yield return request.SendWebRequest();
-        if (request.result != UnityWebRequest.Result.Success || target == null) yield break;
-        Texture2D texture = DownloadHandlerTexture.GetContent(request);
-        Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), Vector2.one * 0.5f, 100f);
-        avatarCache[url] = sprite;
-        target.sprite = sprite;
+        activeAvatarRequests++;
+        try
+        {
+            using UnityWebRequest request = UnityWebRequestTexture.GetTexture(url);
+            request.timeout = 8;
+            yield return request.SendWebRequest();
+            if (request.result != UnityWebRequest.Result.Success || target == null) yield break;
+            Texture2D texture = DownloadHandlerTexture.GetContent(request);
+            Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), Vector2.one * 0.5f, 100f);
+            avatarCache[url] = sprite;
+            target.sprite = sprite;
+        }
+        finally
+        {
+            activeAvatarRequests = Mathf.Max(0, activeAvatarRequests - 1);
+        }
     }
 
     private IEnumerator ScrollToBottom()
