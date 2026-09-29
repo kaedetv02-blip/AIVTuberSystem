@@ -117,10 +117,13 @@ public sealed class GiftBalanceHud : MonoBehaviour
     {
         Text text = new GameObject(name, typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
         text.transform.SetParent(parent, false);
-        text.font = Font.CreateDynamicFontFromOSFont(new[] { "Yu Gothic", "Meiryo", "Arial" }, size);
+        text.font = RetroGameFontRuntime.LegacyFont ??
+            Font.CreateDynamicFontFromOSFont(new[] { "Yu Gothic", "Meiryo", "Arial" }, size);
         text.fontSize = size;
         text.fontStyle = FontStyle.Bold;
         text.alignment = alignment;
+        text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
         text.color = Color.white;
         text.raycastTarget = false;
         text.GetComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);

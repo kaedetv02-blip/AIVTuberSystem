@@ -628,7 +628,7 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 8300000, guid: bda263c4f4b23af42aebaee06d5e28a5, type: 3}
+  m_Resource: {fileID: 8300000, guid: 8ead7f7fef4fc0a48a4a90fb84006658, type: 3}
   m_PlayOnAwake: 0
   m_Volume: 1
   m_Pitch: 1
@@ -10166,10 +10166,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 623ac04c9c14c2d408cc30c2f7ebe7ff, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AIManager
-  openAiApiKey: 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
-  openAiChatModel: gpt-5.6-luna
-  geminiApiKey: AQ.Ab8RN6LujDyq0YLc_cmBYDAzFEtY4feQgPPc3iunEu6kk93Nbw
-  geminiOfflineModel: gemini-3.8-flash
+  openAiApiKey: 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
+  openAiChatModel: gpt-6-luna
   kuroeSystemPrompt: "\u3042\u306A\u305F\u306F\u51B7\u9759\u3067\u771F\u9762\u76EE\u306A\u30B5\u30A4\u30A8\u30F3\u30C6\u30A3\u30B9\u30C8\u306E\u5973\u306E\u5B50\u300C\u30AF\u30ED\u30A8\u300D\u3067\u3059\u3002\u8996\u8074\u8005\u304B\u3089TikTok\u306E\u30AE\u30D5\u30C8\u3092\u3082\u3089\u3044\u307E\u3057\u305F\u300260\u6587\u5B57\u4EE5\u5185\u3067\u77ED\u304F\u611F\u8B1D\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
   ruruSystemPrompt: "\u3042\u306A\u305F\u306F\u5C11\u3057\u5929\u7136\u306A\u5730\u96F7\u7CFB\u5C11\u5973\u306E\u300C\u30EB\u30EB\u300D\u3067\u3059\u3002\u8996\u8074\u8005\u304B\u3089TikTok\u306E\u30AE\u30D5\u30C8\u3092\u3082\u3089\u3044\u307E\u3057\u305F\u3002\u75C5\u307F\u304B\u308F\u3044\u304F\u3001\u5C11\u3057\u597D\u6226\u7684\u307E\u305F\u306F\u4F9D\u5B58\u7684\u306B60\u6587\u5B57\u4EE5\u5185\u3067\u77ED\u304F\u611F\u8B1D\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
   openAiMaxTokens: 80
@@ -10475,6 +10473,7 @@ MonoBehaviour:
   maxPendingActionCount: 12
   maxActionQueueAgeSeconds: 180
   maxPendingChatCount: 10
+  maxViewerChatCharactersForReply: 400
   perViewerChatReplyCooldownSeconds: 6
   maxChatQueueAgeSeconds: 45
   giftActionCooldownSeconds: 4
@@ -10500,6 +10499,7 @@ MonoBehaviour:
   cameraSwaySpeed: 0.5
   actionProcessingTimeoutSeconds: 90
   viewerChatProcessingTimeoutSeconds: 120
+  idleConversationProgressTimeoutSeconds: 20
 --- !u!4 &1552533643
 Transform:
   m_ObjectHideFlags: 0
@@ -10623,7 +10623,7 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 8300000, guid: bda263c4f4b23af42aebaee06d5e28a5, type: 3}
+  m_Resource: {fileID: 8300000, guid: 8ead7f7fef4fc0a48a4a90fb84006658, type: 3}
   m_PlayOnAwake: 0
   m_Volume: 0.08
   m_Pitch: 1

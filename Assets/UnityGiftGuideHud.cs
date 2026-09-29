@@ -21,6 +21,7 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
     private Text kuroeActionLabel;
     private Text clockLabel;
     private Image liveClockDot;
+    private RectTransform liveClockCard;
     private string lastClockText;
 
     private static readonly Color KuroeAccent = new Color(0.25f, 0.85f, 1.0f); // 鮮やかなシアン
@@ -110,6 +111,9 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
 
     private static Font GetBestAvailableFont()
     {
+        Font retroFont = RetroGameFontRuntime.LegacyFont;
+        if (retroFont != null) return retroFont;
+
         string[] candidates = { "Meiryo", "Yu Gothic", "MS Gothic", "Arial" };
         foreach (string name in candidates)
         {
@@ -164,6 +168,11 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
         // 放置対策として時刻だけでなく、LIVE状態も目で追えるように点滅させる。
         float pulse = (Mathf.Sin(Time.unscaledTime * Mathf.PI * 1.6f) + 1f) * 0.5f;
         liveClockDot.color = new Color(1f, 0.13f, 0.22f, Mathf.Lerp(0.28f, 1f, pulse));
+        if (liveClockCard != null)
+        {
+            float scale = Mathf.Lerp(0.992f, 1.008f, pulse);
+            liveClockCard.localScale = new Vector3(scale, scale, 1f);
+        }
     }
 
     private void CreateHud()
@@ -206,6 +215,7 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
         RectTransform clockCard = Card(parent, "LiveClock", position, new Vector2(300f, 62f),
             Color.black, new Color(1f, 1f, 1f, 0.28f),
             new Vector2(1f, 0.5f), new Vector2(1f, 0.5f));
+        liveClockCard = clockCard;
 
         GameObject dotObject = new GameObject("LiveDot", typeof(RectTransform), typeof(Image));
         dotObject.transform.SetParent(clockCard, false);
@@ -371,6 +381,8 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
         text.fontSize = fontSize;
         text.alignment = alignment;
         text.color = color;
+        text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
         text.raycastTarget = false;
         Shadow shadow = textObject.GetComponent<Shadow>();
         shadow.effectColor = new Color(0f, 0f, 0f, 0.7f);

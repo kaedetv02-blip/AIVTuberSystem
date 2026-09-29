@@ -306,6 +306,9 @@ public sealed class LiveStatusHud : MonoBehaviour
 
     private static Font ResolveFont()
     {
+        Font retroFont = RetroGameFontRuntime.LegacyFont;
+        if (retroFont != null) return retroFont;
+
         Font font = Resources.Load<Font>("Fonts/Keifont");
         if (font != null) return font;
 

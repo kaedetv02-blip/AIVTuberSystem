@@ -18,12 +18,70 @@ public static class IrodoriTtsAutoLauncher
     private static bool resumePlayWhenReady;
     private static double startupDeadline;
     private static double nextHealthCheck;
+    private static double nextRuntimeHealthCheck;
+    private static int runtimeHealthFailures;
 
     static IrodoriTtsAutoLauncher()
     {
         EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
         EditorApplication.quitting += StopServer;
+        EditorApplication.update += MonitorServerWhilePlaying;
         EditorApplication.delayCall += StartServer;
+    }
+
+    private static void MonitorServerWhilePlaying()
+    {
+        if (!EditorApplication.isPlaying || waitingForServer) return;
+        if (EditorApplication.timeSinceStartup < nextRuntimeHealthCheck) return;
+        nextRuntimeHealthCheck = EditorApplication.timeSinceStartup + 5d;
+        if (IsServerHealthy())
+        {
+            runtimeHealthFailures = 0;
+            return;
+        }
+
+        runtimeHealthFailures++;
+        if (runtimeHealthFailures < 3) return;
+        runtimeHealthFailures = 0;
+        if (IsOwnedServerProcessRunning())
+            StopOwnedServerProcess();
+        if (!IsOwnedServerProcessRunning())
+        {
+            Debug.LogWarning("Irodori-TTSが停止したため自動再起動します。");
+            StartServer();
+        }
+    }
+
+    private static void StopOwnedServerProcess()
+    {
+        string directory = Path.GetFullPath(Path.Combine(Application.dataPath, "..", RelativeDirectory));
+        string pidFile = Path.Combine(directory, "runtime", "irodori-tts.pid");
+        if (!File.Exists(pidFile)) return;
+        int serverPid;
+        if (!int.TryParse(File.ReadAllText(pidFile).Trim(), out serverPid)) return;
+        try
+        {
+            using (var killer = Process.Start(new ProcessStartInfo
+            {
+                FileName = "taskkill.exe",
+                Arguments = "/PID " + serverPid + " /T /F",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            }))
+            {
+                if (killer != null) killer.WaitForExit(5000);
+            }
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("応答しないIrodori-TTSの停止に失敗しました: " + exception.Message);
+        }
+        finally
+        {
+            if (serverProcess != null) serverProcess.Dispose();
+            serverProcess = null;
+            SessionState.EraseBool(OwnsServerSessionKey);
+        }
     }
 
     private static void OnPlayModeStateChanged(PlayModeStateChange state)

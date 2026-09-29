@@ -3,7 +3,10 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.Serialization;
+using UnityEngine.SceneManagement;
+using UnityEngine.TextCore.LowLevel;
 using UnityEngine.UI;
+using TMPro;
 using System.IO;
 using System.Globalization;
 using System.Text;
@@ -196,6 +199,55 @@ internal sealed class SubtitleCardGraphic : MaskableGraphic
             mesh.AddTriangle(1 + i, 1 + count + i, 1 + count + next);
             mesh.AddTriangle(1 + i, 1 + count + next, 1 + next);
         }
+    }
+}
+
+[RequireComponent(typeof(CanvasRenderer))]
+internal sealed class SubtitleCircularImage : MaskableGraphic
+{
+    private Sprite currentSprite;
+
+    public Sprite sprite
+    {
+        get => currentSprite;
+        set
+        {
+            if (currentSprite == value) return;
+            currentSprite = value;
+            SetVerticesDirty();
+            SetMaterialDirty();
+        }
+    }
+
+    public override Texture mainTexture => currentSprite != null ? currentSprite.texture : Texture2D.whiteTexture;
+
+    protected override void OnPopulateMesh(VertexHelper mesh)
+    {
+        mesh.Clear();
+        Rect rect = rectTransform.rect;
+        float radius = Mathf.Min(rect.width, rect.height) * 0.5f;
+        if (radius <= 0f) return;
+
+        const int segments = 48;
+        Vector2 center = rect.center;
+        Rect uv = currentSprite != null
+            ? new Rect(
+                currentSprite.textureRect.x / currentSprite.texture.width,
+                currentSprite.textureRect.y / currentSprite.texture.height,
+                currentSprite.textureRect.width / currentSprite.texture.width,
+                currentSprite.textureRect.height / currentSprite.texture.height)
+            : new Rect(0f, 0f, 1f, 1f);
+        mesh.AddVert(center, color, uv.center);
+        for (int index = 0; index < segments; index++)
+        {
+            float angle = index * Mathf.PI * 2f / segments;
+            Vector2 direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            Vector2 normalizedUv = (direction + Vector2.one) * 0.5f;
+            mesh.AddVert(center + direction * radius, color,
+                new Vector2(uv.x + normalizedUv.x * uv.width, uv.y + normalizedUv.y * uv.height));
+        }
+        for (int index = 0; index < segments; index++)
+            mesh.AddTriangle(0, index + 1, (index + 1) % segments + 1);
     }
 }
 
@@ -541,6 +593,7 @@ public class AIManager : MonoBehaviour
     [Range(5f, 300f)] public float maxActionQueueAgeSeconds = 180f;
     [Tooltip("チャットが集中した時に保持する最新コメント数です。古いコメントを省略し、配信の現在進行へ追いつきます。")]
     [Range(1, 30)] public int maxPendingChatCount = 10;
+    [Range(100, 1000)] public int maxViewerChatCharactersForReply = 400;
     [Tooltip("同じ視聴者へ連続返信しないための最短間隔です。コメント自体はチャット欄へすべて表示します。")]
     [Range(0f, 30f)] public float perViewerChatReplyCooldownSeconds = 6f;
     [Tooltip("この秒数より古い未返信コメントは省略し、現在のチャットへ追いつきます。")]
@@ -583,7 +636,7 @@ public class AIManager : MonoBehaviour
     [Range(48f, 70f)]
     [Tooltip("二人同時ダンス時に二人を画面内へ収める専用のカメラ画角です。")]
     public float twoPersonDanceCameraFieldOfView = 56f;
-    [Tooltip("雑談時に二人の頭から腰までが16:9画面へ収まるよう自動調整します。")]
+    [Tooltip("雑談時に背景モニターと二人の上半身だけが16:9画面へ収まるよう自動調整します。")]
     public bool autoFrameChatCamera = true;
     [Range(35f, 55f)] public float chatCameraFieldOfView = 42f;
     [Range(0.1f, 0.5f)] public float chatCameraFrameMargin = 0.18f;
@@ -745,6 +798,9 @@ public class AIManager : MonoBehaviour
     private int chatProcessingGeneration;
     [SerializeField, Min(30f)] private float actionProcessingTimeoutSeconds = 90f;
     [SerializeField, Min(30f)] private float viewerChatProcessingTimeoutSeconds = 120f;
+    [SerializeField, Min(5f)] private float idleConversationProgressTimeoutSeconds = 20f;
+    private float lastIdleConversationProgressAt = -1f;
+    private int idleConversationSynthesisRequestsInFlight;
 
     /// <summary>
     /// AIが現在アクション実行中、または発話中であるかを返します。
@@ -850,6 +906,10 @@ public class AIManager : MonoBehaviour
     private Vector3 defaultDanceCameraFocusPoint;
     private float defaultDanceCameraFieldOfView;
     private bool hasDefaultDanceCameraRotation;
+    private Quaternion defaultChatCameraRotation;
+    private Vector3 defaultChatCameraPosition;
+    private float defaultChatCameraFieldOfView;
+    private bool hasDefaultChatCameraFrame;
     private bool kuroeDancingForCamera;
     private bool ruruDancingForCamera;
     private Transform activeDanceCameraFocusTarget;
@@ -857,6 +917,11 @@ public class AIManager : MonoBehaviour
     private Coroutine kuroeGiftDanceWatchdog;
     private Coroutine ruruGiftDanceWatchdog;
     private StreamingVisualEnhancer streamingVisualEnhancer;
+    private Vector3 kuroeSeatPosition;
+    private Quaternion kuroeSeatRotation;
+    private Vector3 ruruSeatPosition;
+    private Quaternion ruruSeatRotation;
+    private bool hasCapturedSeatTransforms;
 
     // 小さなステップや骨の揺れではカメラを動かさず、画面外へ出そうな大きな移動だけを追う。
     private const float DanceCameraFocusDeadZone = 0.08f;
@@ -876,7 +941,7 @@ public class AIManager : MonoBehaviour
     private GameObject japaneseSubtitlePanel;
     private Text japaneseSubtitleText;
     private SubtitlePerGlyphGradientEffect japaneseSubtitleGradient;
-    private Image japaneseSubtitleIcon;
+    private SubtitleCircularImage japaneseSubtitleIcon;
     private AudioSource japaneseSubtitleAudio;
     private float japaneseSubtitleHoldUntil;
     private GameObject conversationTopicPanel;
@@ -1054,7 +1119,16 @@ public class AIManager : MonoBehaviour
         hasDefaultDanceCameraRotation = true;
     }
 
-    private void FrameChatCameraForUpperBodies()
+    private void CaptureDefaultChatCameraFrame()
+    {
+        if (danceFocusCamera == null) return;
+        defaultChatCameraRotation = danceFocusCamera.transform.rotation;
+        defaultChatCameraPosition = danceFocusCamera.transform.position;
+        defaultChatCameraFieldOfView = danceFocusCamera.fieldOfView;
+        hasDefaultChatCameraFrame = true;
+    }
+
+    private void FrameEstablishedDanceCamera()
     {
         if (!autoFrameChatCamera || danceFocusCamera == null || kuroeAnim == null || ruruAnim == null) return;
         Transform kuroeHead = kuroeAnim.GetBoneTransform(HumanBodyBones.Head);
@@ -1064,7 +1138,6 @@ public class AIManager : MonoBehaviour
         if (kuroeHead == null || ruruHead == null || kuroeHips == null || ruruHips == null) return;
 
         Vector3 target = (kuroeHead.position + ruruHead.position + kuroeHips.position + ruruHips.position) * 0.25f;
-        // 右側のチャット欄を空けつつ、二人の顔と上半身を切らずに収める。
         target += danceFocusCamera.transform.right * 0.32f;
         float width = Vector3.Distance(kuroeHead.position, ruruHead.position) + chatCameraFrameMargin * 2f;
         float height = Mathf.Max(kuroeHead.position.y, ruruHead.position.y) -
@@ -1073,12 +1146,114 @@ public class AIManager : MonoBehaviour
         float horizontalFov = 2f * Mathf.Atan(Mathf.Tan(verticalFov * 0.5f) * (16f / 9f));
         float distance = Mathf.Max(width * 0.5f / Mathf.Tan(horizontalFov * 0.5f),
                                    height * 0.5f / Mathf.Tan(verticalFov * 0.5f));
-        distance = Mathf.Clamp(distance * 1.18f, 2.05f, 6.0f);
+        distance = Mathf.Clamp(distance * 1.18f, 2.05f, 6f);
         Vector3 viewDirection = target - danceFocusCamera.transform.position;
         if (viewDirection.sqrMagnitude < 0.001f) viewDirection = danceFocusCamera.transform.forward;
         viewDirection.Normalize();
         danceFocusCamera.transform.position = target - viewDirection * distance;
         danceFocusCamera.transform.rotation = Quaternion.LookRotation(viewDirection, Vector3.up);
+        danceFocusCamera.fieldOfView = chatCameraFieldOfView;
+    }
+
+    private void InitializeChatAndDanceCameraFrames()
+    {
+        FrameEstablishedDanceCamera();
+        CaptureDefaultDanceCameraRotation();
+        FrameChatCameraForUpperBodies();
+        CaptureDefaultChatCameraFrame();
+    }
+
+    private void FrameChatCameraForUpperBodies()
+    {
+        if (!autoFrameChatCamera || danceFocusCamera == null || kuroeAnim == null || ruruAnim == null) return;
+        Transform kuroeHead = kuroeAnim.GetBoneTransform(HumanBodyBones.Head);
+        Transform ruruHead = ruruAnim.GetBoneTransform(HumanBodyBones.Head);
+        Transform kuroeHips = kuroeAnim.GetBoneTransform(HumanBodyBones.Hips);
+        Transform ruruHips = ruruAnim.GetBoneTransform(HumanBodyBones.Hips);
+        if (kuroeHead == null || ruruHead == null || kuroeHips == null || ruruHips == null) return;
+
+        var upperBodyPoints = new List<Vector3>
+        {
+            kuroeHead.position,
+            ruruHead.position,
+            kuroeHips.position,
+            ruruHips.position
+        };
+        foreach (Animator animator in new[] { kuroeAnim, ruruAnim })
+        {
+            foreach (HumanBodyBones bone in new[]
+                     { HumanBodyBones.LeftShoulder, HumanBodyBones.RightShoulder,
+                       HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm })
+            {
+                Transform boneTransform = animator.GetBoneTransform(bone);
+                if (boneTransform != null) upperBodyPoints.Add(boneTransform.position);
+            }
+        }
+
+        Vector3 characterCenter = (kuroeHead.position + ruruHead.position + kuroeHips.position + ruruHips.position) * 0.25f;
+        Vector3 cameraForward = characterCenter - danceFocusCamera.transform.position;
+        cameraForward.y = 0f;
+        if (cameraForward.sqrMagnitude < 0.001f) cameraForward = danceFocusCamera.transform.forward;
+        cameraForward.y = 0f;
+        cameraForward.Normalize();
+
+        // 雑談では見下ろさず、二人と同じ高さから真正面を向く。
+        Quaternion frontRotation = Quaternion.LookRotation(cameraForward, Vector3.up);
+        Vector3 cameraRight = frontRotation * Vector3.right;
+        Vector3 cameraUp = Vector3.up;
+        float minimumRight = float.MaxValue;
+        float maximumRight = float.MinValue;
+        float minimumUp = float.MaxValue;
+        float maximumUp = float.MinValue;
+        foreach (Vector3 point in upperBodyPoints)
+        {
+            float right = Vector3.Dot(point, cameraRight);
+            float up = Vector3.Dot(point, cameraUp);
+            minimumRight = Mathf.Min(minimumRight, right);
+            maximumRight = Mathf.Max(maximumRight, right);
+            minimumUp = Mathf.Min(minimumUp, up);
+            maximumUp = Mathf.Max(maximumUp, up);
+        }
+
+        float centerRight = (minimumRight + maximumRight) * 0.5f + 0.26f;
+        float centerUp = (minimumUp + maximumUp) * 0.5f + 0.06f;
+        float centerForward = Vector3.Dot(characterCenter, cameraForward);
+        Vector3 target = cameraRight * centerRight + cameraUp * centerUp + cameraForward * centerForward;
+
+        float verticalFov = chatCameraFieldOfView * Mathf.Deg2Rad;
+        float aspect = danceFocusCamera.aspect > 0.01f ? danceFocusCamera.aspect : 16f / 9f;
+        float horizontalFov = 2f * Mathf.Atan(Mathf.Tan(verticalFov * 0.5f) * aspect);
+        float verticalTangent = Mathf.Tan(verticalFov * 0.5f);
+        float horizontalTangent = Mathf.Tan(horizontalFov * 0.5f);
+        float frameMargin = chatCameraFrameMargin * 0.55f;
+        float distance = 0f;
+        foreach (Vector3 point in upperBodyPoints)
+        {
+            Vector3 offset = point - target;
+            float depthOffset = Vector3.Dot(offset, cameraForward);
+            float requiredForWidth = (Mathf.Abs(Vector3.Dot(offset, cameraRight)) + frameMargin) / horizontalTangent - depthOffset;
+            float requiredForHeight = (Mathf.Abs(Vector3.Dot(offset, cameraUp)) + frameMargin) / verticalTangent - depthOffset;
+            distance = Mathf.Max(distance, requiredForWidth, requiredForHeight);
+        }
+
+        // 二人の胴体から頭までを大きく映す。モニター全体を収めるための引き画にはしない。
+        distance = Mathf.Clamp(distance, 1.25f, 2.4f);
+        if (TopicFrameImageController.TryGetDisplayBounds(out Bounds monitorBounds))
+        {
+            Vector3 monitorOffset = monitorBounds.center - target;
+            float monitorDepth = distance + Vector3.Dot(monitorOffset, cameraForward);
+            if (monitorDepth > 0.1f)
+            {
+                // モニター中央が上端から消える場合だけカメラを上げ、近い画角は維持する。
+                float maximumMonitorUp = monitorDepth * verticalTangent * 0.72f;
+                float monitorUp = Vector3.Dot(monitorOffset, cameraUp);
+                if (monitorUp > maximumMonitorUp)
+                    target += cameraUp * (monitorUp - maximumMonitorUp);
+            }
+        }
+
+        danceFocusCamera.transform.position = target - cameraForward * distance;
+        danceFocusCamera.transform.rotation = frontRotation;
         danceFocusCamera.fieldOfView = chatCameraFieldOfView;
     }
 
@@ -1102,11 +1277,12 @@ public class AIManager : MonoBehaviour
         if (danceFocusCamera == null)
         {
             danceFocusCamera = Camera.main;
-            CaptureDefaultDanceCameraRotation();
+            InitializeChatAndDanceCameraFrames();
         }
 
         if (danceFocusCamera == null) return;
-        if (!hasDefaultDanceCameraRotation) CaptureDefaultDanceCameraRotation();
+        if (!hasDefaultDanceCameraRotation || !hasDefaultChatCameraFrame)
+            InitializeChatAndDanceCameraFrames();
 
         Transform focusTarget = null;
         if (focusCameraOnSoloDance && kuroeDancing != ruruDancing)
@@ -1116,9 +1292,16 @@ public class AIManager : MonoBehaviour
         }
         bool focusBothDancers = focusCameraOnSoloDance && kuroeDancing && ruruDancing && kuroeAnim != null && ruruAnim != null;
 
-        Quaternion targetRotation = defaultDanceCameraRotation;
-        Vector3 targetPosition = defaultDanceCameraPosition;
-        float targetFieldOfView = defaultDanceCameraFieldOfView;
+        bool anyDancing = kuroeDancing || ruruDancing;
+        Quaternion targetRotation = anyDancing || !hasDefaultChatCameraFrame
+            ? defaultDanceCameraRotation
+            : defaultChatCameraRotation;
+        Vector3 targetPosition = anyDancing || !hasDefaultChatCameraFrame
+            ? defaultDanceCameraPosition
+            : defaultChatCameraPosition;
+        float targetFieldOfView = anyDancing || !hasDefaultChatCameraFrame
+            ? defaultDanceCameraFieldOfView
+            : defaultChatCameraFieldOfView;
         if (focusTarget != null || focusBothDancers)
         {
             Vector3 desiredFocusPoint = focusBothDancers
@@ -1141,16 +1324,6 @@ public class AIManager : MonoBehaviour
                 activeDanceCameraFocusPoint = Vector3.Lerp(activeDanceCameraFocusPoint, desiredFocusPoint, followBlend);
             }
 
-            // 右側チャット欄を避け、ソロはキャラ自身、二人時は二人の中間点を
-            // 左側表示領域の中央へ配置する。
-            float compositionOffset = focusBothDancers
-                ? twoPersonDanceCameraLeftCompositionOffset
-                : danceCameraLeftCompositionOffset;
-            Vector3 compositionPoint = activeDanceCameraFocusPoint +
-                (defaultDanceCameraRotation * Vector3.right) * compositionOffset;
-            Vector3 direction = compositionPoint - danceFocusCamera.transform.position;
-            if (direction.sqrMagnitude > 0.0001f)
-                targetRotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
             Vector3 movement = activeDanceCameraFocusPoint - defaultDanceCameraFocusPoint;
             movement.y = 0f;
             float cameraPullback = focusBothDancers ? 0.65f : 0.3f;
@@ -1159,6 +1332,17 @@ public class AIManager : MonoBehaviour
             targetFieldOfView = focusBothDancers
                 ? Mathf.Max(defaultDanceCameraFieldOfView, twoPersonDanceCameraFieldOfView)
                 : Mathf.Max(defaultDanceCameraFieldOfView, 48f);
+
+            // 実際のダンス用カメラ位置から注視角を算出し、ソロはキャラ自身、
+            // 二人時は二人の中間点を左側表示領域の中央へ配置する。
+            float compositionOffset = focusBothDancers
+                ? twoPersonDanceCameraLeftCompositionOffset
+                : danceCameraLeftCompositionOffset;
+            Vector3 compositionPoint = activeDanceCameraFocusPoint +
+                (defaultDanceCameraRotation * Vector3.right) * compositionOffset;
+            Vector3 direction = compositionPoint - targetPosition;
+            if (direction.sqrMagnitude > 0.0001f)
+                targetRotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
         }
         else
         {
@@ -1169,10 +1353,19 @@ public class AIManager : MonoBehaviour
         if (enableCameraSway && cameraSwayStrength > 0f)
         {
             float t = Time.unscaledTime * cameraSwaySpeed;
-            float pitchOffset = (Mathf.PerlinNoise(t * 0.7f, 10.5f) - 0.5f) * 0.35f * cameraSwayStrength;
-            float yawOffset = (Mathf.PerlinNoise(t * 0.8f, 25.3f) - 0.5f) * 0.45f * cameraSwayStrength;
-            float rollOffset = (Mathf.PerlinNoise(t * 0.6f, 40.1f) - 0.5f) * 0.2f * cameraSwayStrength;
+            float pitchOffset = (Mathf.PerlinNoise(t * 0.7f, 10.5f) - 0.5f) * 0.8f * cameraSwayStrength;
+            float yawOffset = (Mathf.PerlinNoise(t * 0.8f, 25.3f) - 0.5f) * 1.2f * cameraSwayStrength;
+            float rollOffset = (Mathf.PerlinNoise(t * 0.6f, 40.1f) - 0.5f) * 0.35f * cameraSwayStrength;
             targetRotation = targetRotation * Quaternion.Euler(pitchOffset, yawOffset, rollOffset);
+
+            // 回転だけでは圧縮後に画素変化が消えるため、酔わない範囲の微小な位置変化も加える。
+            Quaternion swayBasis = anyDancing || !hasDefaultChatCameraFrame
+                ? defaultDanceCameraRotation
+                : defaultChatCameraRotation;
+            Vector3 swayRight = swayBasis * Vector3.right;
+            Vector3 swayUp = swayBasis * Vector3.up;
+            targetPosition += swayRight * ((Mathf.PerlinNoise(t * 0.45f, 61.7f) - 0.5f) * 0.012f * cameraSwayStrength);
+            targetPosition += swayUp * ((Mathf.PerlinNoise(t * 0.4f, 78.2f) - 0.5f) * 0.008f * cameraSwayStrength);
         }
 
         float blend = 1f - Mathf.Exp(-danceCameraFocusSpeed * Time.deltaTime);
@@ -1246,6 +1439,14 @@ public class AIManager : MonoBehaviour
     private void Awake()
     {
         if (Instance == null) Instance = this;
+        if (kuroeAnim != null && ruruAnim != null)
+        {
+            kuroeSeatPosition = kuroeAnim.transform.position;
+            kuroeSeatRotation = kuroeAnim.transform.rotation;
+            ruruSeatPosition = ruruAnim.transform.position;
+            ruruSeatRotation = ruruAnim.transform.rotation;
+            hasCapturedSeatTransforms = true;
+        }
         // 旧Sceneに保存されたモデル名は現行の既定モデルへ移行する。
         if (string.IsNullOrWhiteSpace(openAiChatModel) || openAiChatModel == "gpt-5.6-luna")
             openAiChatModel = DefaultOpenAiChatModel;
@@ -1287,8 +1488,7 @@ public class AIManager : MonoBehaviour
         lastGiftNominationTime = Time.unscaledTime;
 
         if (danceFocusCamera == null) danceFocusCamera = Camera.main;
-        FrameChatCameraForUpperBodies();
-        CaptureDefaultDanceCameraRotation();
+        InitializeChatAndDanceCameraFrames();
         SetupStreamingVisualEnhancement();
         SetupOverheadChatGptBadges();
         SetupJapaneseSubtitleUi();
@@ -1459,15 +1659,19 @@ public class AIManager : MonoBehaviour
         subtitleAccent.enabled = false;
 
         subtitleSpeakerName = CreateSubtitleLabel("Speaker Name", japaneseSubtitlePanel.transform, 25, new Color(0.6f, 0.84f, 1f));
-        SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 82f, 19f, subtitleLayoutWidth - 108f, 32f);
+        subtitleSpeakerName.verticalOverflow = VerticalWrapMode.Overflow;
+        subtitleSpeakerName.horizontalOverflow = HorizontalWrapMode.Overflow;
+        SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 82f, 16f, subtitleLayoutWidth - 108f, 42f);
+        Outline speakerOutline = subtitleSpeakerName.gameObject.AddComponent<Outline>();
+        speakerOutline.effectColor = new Color(0.01f, 0.015f, 0.035f, 0.95f);
+        speakerOutline.effectDistance = new Vector2(1f, -1f);
 
-        GameObject iconObject = new GameObject("Speaker Icon", typeof(RectTransform), typeof(Image));
+        GameObject iconObject = new GameObject("Speaker Icon Circle", typeof(RectTransform), typeof(SubtitleCircularImage));
         iconObject.transform.SetParent(japaneseSubtitlePanel.transform, false);
         RectTransform iconRect = iconObject.GetComponent<RectTransform>();
         SetSubtitleElementRect(iconRect, 26f, 13f, 44f, 44f);
 
-        japaneseSubtitleIcon = iconObject.GetComponent<Image>();
-        japaneseSubtitleIcon.preserveAspect = true;
+        japaneseSubtitleIcon = iconObject.GetComponent<SubtitleCircularImage>();
         japaneseSubtitleIcon.color = Color.white;
         japaneseSubtitleIcon.enabled = false;
         japaneseSubtitleIcon.raycastTarget = false;
@@ -1503,6 +1707,10 @@ public class AIManager : MonoBehaviour
         outline.effectColor = new Color(0.015f, 0.02f, 0.04f, 0.98f);
         outline.effectDistance = new Vector2(0.8f, -0.8f);
 
+        // 本文より後に描画し、小さい名前欄がフォント変更時にも隠れないようにする。
+        iconObject.transform.SetAsLastSibling();
+        subtitleSpeakerName.transform.SetAsLastSibling();
+
         conversationTopicPanel = new GameObject("Current Conversation Topic", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
         conversationTopicPanel.transform.SetParent(subtitleLayoutGroup, false);
         RectTransform topicRect = conversationTopicPanel.GetComponent<RectTransform>();
@@ -1526,7 +1734,7 @@ public class AIManager : MonoBehaviour
         topicLabel.transform.SetParent(conversationTopicPanel.transform, false);
         RectTransform labelRect = topicLabel.GetComponent<RectTransform>();
         // 上辺と一体化したTOPICタブの下に、本文を枠内で左揃えする。
-        SetSubtitleElementRect(labelRect, 29f, 43f, 442f, 45f);
+        SetSubtitleElementRect(labelRect, 35f, 52f, 530f, 54f);
         conversationTopicText = topicLabel.GetComponent<Text>();
         conversationTopicText.font = japaneseSubtitleText.font;
         conversationTopicText.fontSize = 34;
@@ -1629,7 +1837,7 @@ public class AIManager : MonoBehaviour
             if (subtitleSpeakerName != null)
             {
                 subtitleSpeakerName.fontSize = 20;
-                SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 68f, 8f, width - 80f, 24f);
+                SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 68f, 5f, width - 80f, 34f);
             }
             if (subtitleAccent != null)
             {
@@ -1647,7 +1855,7 @@ public class AIManager : MonoBehaviour
             float captionX = 54f;
             width = Mathf.Min(width, 1160f);
             float captionTop = SubtitleDesignHeight - cardHeight - 48f;
-            const float topicWidth = 500f;
+            const float topicWidth = 600f;
             const float topicHeight = topicWidth * 469f / 2156f;
             SetSubtitleElementRect(subtitleLayoutGroup, 0f, 0f, SubtitleDesignWidth, SubtitleDesignHeight);
             if (japaneseSubtitlePanel != null)
@@ -1669,7 +1877,7 @@ public class AIManager : MonoBehaviour
             if (subtitleSpeakerName != null)
             {
                 subtitleSpeakerName.fontSize = 20;
-                SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 82f, 28f, width - 124f, 28f);
+                SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 82f, 22f, width - 124f, 40f);
             }
             if (subtitleAccent != null)
             {
@@ -1681,9 +1889,10 @@ public class AIManager : MonoBehaviour
             }
             if (conversationTopicText != null)
             {
-                conversationTopicText.fontSize = 24;
-                conversationTopicText.resizeTextMinSize = 18;
-                conversationTopicText.resizeTextMaxSize = 24;
+                SetSubtitleElementRect(conversationTopicText.rectTransform, 35f, 52f, 530f, 54f);
+                conversationTopicText.fontSize = 30;
+                conversationTopicText.resizeTextMinSize = 22;
+                conversationTopicText.resizeTextMaxSize = 30;
             }
         }
     }
@@ -1708,6 +1917,9 @@ public class AIManager : MonoBehaviour
 
     private static Font GetJapaneseSubtitleFont(int fontSize)
     {
+        Font retroFont = RetroGameFontRuntime.LegacyFont;
+        if (retroFont != null) return retroFont;
+
         // Resources に同梱しているため、エディターとビルド後のどちらでも同じ書体を使用する。
         Font keiFont = Resources.Load<Font>("Fonts/Keifont");
         if (keiFont != null) return keiFont;
@@ -2170,6 +2382,20 @@ public class AIManager : MonoBehaviour
             lastChatResponseTime = Time.unscaledTime;
             UpdateJapaneseSubtitleVisibility();
         }
+
+        if (isIdleConversationActive && idleConversationSynthesisRequestsInFlight == 0 &&
+            lastIdleConversationProgressAt >= 0f &&
+            Time.unscaledTime - lastIdleConversationProgressAt > Mathf.Max(5f, idleConversationProgressTimeoutSeconds))
+        {
+            Debug.LogError("⏱️ 待機雑談の進行が停止したため復旧し、次の台本へ進みます。");
+            if (idleConversationCoroutine != null)
+                StopCoroutine(idleConversationCoroutine);
+            if (kuroeAudio != null) kuroeAudio.Stop();
+            if (ruruAudio != null) ruruAudio.Stop();
+            FinishIdleConversation();
+            nextIdleConversationTime = Mathf.Min(nextIdleConversationTime, Time.unscaledTime + 1f);
+            UpdateJapaneseSubtitleVisibility();
+        }
     }
 
     void Update()
@@ -2237,11 +2463,9 @@ public class AIManager : MonoBehaviour
             ruruDanceLoopCount = 0;
             ruruDancing = false;
         }
-        // IsDancing は椅子へ戻る遷移中もtrueのため、実際にダンスStateを再生中かで判定する。
-        kuroeDancingForCamera = IsAnimatorPlayingCurrentDance(
-            kuroeAnim, kuroeDanceStateNames, currentKuroeDanceIndex, kuroeDancing);
-        ruruDancingForCamera = IsAnimatorPlayingCurrentDance(
-            ruruAnim, ruruDanceStateNames, currentRuruDanceIndex, ruruDancing);
+        // IsDancing を立てた時点で先にカメラを切り替え、立ち上がりが先に画面へ出るのを防ぐ。
+        kuroeDancingForCamera = kuroeDancing;
+        ruruDancingForCamera = ruruDancing;
 
         if (!kuroeDancing && !ruruDancing)
         {
@@ -2667,6 +2891,16 @@ public class AIManager : MonoBehaviour
 
         // 画面表示は間引かない。大量受信時も実際のライブチャットをそのまま見せる。
         OnViewerChatReceived?.Invoke(safeUserName, safeMessage, avatarUrl ?? "");
+
+        // 異常に長い投稿をそのままAI・読み上げへ渡すと、API応答と音声生成が
+        // 監視期限を超えて配信全体が停止したように見える。画面には全文を表示し、
+        // 返信処理だけを十分な文脈が残る長さへ制限する。
+        int replyCharacterLimit = Mathf.Clamp(maxViewerChatCharactersForReply, 100, 1000);
+        if (safeMessage.Length > replyCharacterLimit)
+        {
+            safeMessage = safeMessage.Substring(0, replyCharacterLimit).TrimEnd() + "…";
+            Debug.LogWarning($"💬 長文チャットを返信処理用に{replyCharacterLimit}文字へ短縮しました: {safeUserName}");
+        }
 
         float now = Time.unscaledTime;
         string viewerKey = string.IsNullOrEmpty(safeViewerId)
@@ -3169,6 +3403,7 @@ public class AIManager : MonoBehaviour
     {
         isProcessingChat = true;
         isIdleConversationActive = true;
+        lastIdleConversationProgressAt = Time.unscaledTime;
         bool isResuming = resumedDialogue != null;
         string[] dialogue = isResuming ? resumedDialogue : GetRandomIdleConversation();
         int startLineIndex = isResuming
@@ -3213,6 +3448,7 @@ public class AIManager : MonoBehaviour
 
         for (int index = startLineIndex; index < dialogue.Length; index++)
         {
+            lastIdleConversationProgressAt = Time.unscaledTime;
             activeIdleConversationCurrentLineIndex = index;
             activeIdleConversationNextLineIndex = index;
             if (ShouldAbortIdleConversation())
@@ -3233,7 +3469,7 @@ public class AIManager : MonoBehaviour
             if (index == startLineIndex)
             {
                 string voiceId = isKuroeTurn ? kuroeVoiceId : ruruVoiceId;
-                yield return GenerateIrodoriClip(IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine), voiceId, result => clip = result, dialogueEmotion);
+                yield return GenerateIdleConversationClip(IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine), voiceId, result => clip = result, dialogueEmotion);
             }
             else
             {
@@ -3255,7 +3491,7 @@ public class AIManager : MonoBehaviour
                 {
                     // 一時的なIrodori-TTS失敗時だけ、その行を一度だけ再試行する。
                     string voiceId = isKuroeTurn ? kuroeVoiceId : ruruVoiceId;
-                    yield return GenerateIrodoriClip(IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine), voiceId, result => clip = result, dialogueEmotion);
+                    yield return GenerateIdleConversationClip(IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine), voiceId, result => clip = result, dialogueEmotion);
                 }
             }
 
@@ -3275,12 +3511,14 @@ public class AIManager : MonoBehaviour
                     PrefetchIdleConversationClips(dialogue, startLineIndex + 1, prefetchedClips, completedPrefetchIndices));
             }
 
-            // 宣伝台本の説明直後に、ギフトや外部APIを消費しない無料デモを一度だけ実演する。
-            // 行3または行4（お試しダンス紹介行）で、まだ開始できていなければ確実に試行する。
-            if ((index == 3 || index == 4) && !idleDanceDemoPlayedThisRest && IdleConversationLibrary.IsDanceDemoSet(dialogue))
-            {
-                idleDanceDemoPlayedThisRest = TryStartIdleDanceDemo();
-            }
+            // 「お試しダンス」の案内を発話し終えた直後に実演する。途中から再開した場合は
+            // 最終行までに必ず再試行し、固定行番号のずれでデモが消えないようにする。
+            bool shouldStartDanceDemoAfterLine =
+                !idleDanceDemoPlayedThisRest &&
+                IdleConversationLibrary.IsDanceDemoSet(dialogue) &&
+                (spokenLine.Contains("お試しダンス") ||
+                 spokenLine.Contains("見ててね") ||
+                 index >= dialogue.Length - 1);
 
             AudioSource audio = isKuroeTurn ? kuroeAudio : ruruAudio;
             if (clip != null && audio != null)
@@ -3315,6 +3553,7 @@ public class AIManager : MonoBehaviour
                     yield return null;
                 }
                 isIdleConversationLinePlaying = false;
+                lastIdleConversationProgressAt = Time.unscaledTime;
 
                 // 視聴者チャットでは、聞き取りやすさのため再生中の一言だけを完走する。
                 // その場合も、次のAI返信が直前の雑談を自然に踏まえられるよう記録する。
@@ -3333,16 +3572,23 @@ public class AIManager : MonoBehaviour
                 yield break;
             }
 
+            if (shouldStartDanceDemoAfterLine)
+            {
+                bool demoQueued = TryStartIdleDanceDemo();
+                if (!demoQueued)
+                    Debug.LogWarning("機能紹介の無料ダンスデモを開始できませんでした。次の台詞後に再試行します。");
+            }
+
             // 理解するための短い間。チャット・ギフト受信時は直ちに抜ける。
             if (index < dialogue.Length - 1 && !ShouldAbortIdleConversation())
             {
                 float pause = Mathf.Clamp(idleConversationLinePauseSeconds +
-                    Mathf.Clamp01(spokenLine.Length / 45f) * 0.22f +
-                    (spokenLine.Length <= 12 ? -0.14f : 0f) +
-                    (spokenLine.EndsWith("？") || spokenLine.EndsWith("?") ? 0.12f : 0f) +
-                    (spokenLine.Contains("……") || spokenLine.Contains("…") ? 0.18f : 0f) +
-                    (spokenLine.Contains("ふふ") || spokenLine.Contains("あはは") || spokenLine.Contains("笑") ? 0.14f : 0f) +
-                    Random.Range(-0.12f, 0.2f), 0.42f, 1.75f);
+                    Mathf.Clamp01(spokenLine.Length / 45f) * 0.14f +
+                    (spokenLine.Length <= 12 ? -0.12f : 0f) +
+                    (spokenLine.EndsWith("？") || spokenLine.EndsWith("?") ? 0.08f : 0f) +
+                    (spokenLine.Contains("……") || spokenLine.Contains("…") ? 0.1f : 0f) +
+                    (spokenLine.Contains("ふふ") || spokenLine.Contains("あはは") || spokenLine.Contains("笑") ? 0.08f : 0f) +
+                    Random.Range(-0.08f, 0.12f), 0.2f, 0.9f);
                 float resumeAt = Time.unscaledTime + pause;
                 while (Time.unscaledTime < resumeAt && !ShouldAbortIdleConversation()) yield return null;
             }
@@ -3408,7 +3654,7 @@ public class AIManager : MonoBehaviour
 
             AudioClip prefetchedClip = null;
             string voiceId = isKuroeTurn ? kuroeVoiceId : ruruVoiceId;
-            yield return GenerateIrodoriClip(
+            yield return GenerateIdleConversationClip(
                 IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine),
                 voiceId,
                 result => prefetchedClip = result,
@@ -3695,7 +3941,7 @@ public class AIManager : MonoBehaviour
         string fillerEmotion = "Neutral";
         AudioClip fillerClip = null;
         string voiceId = isKuroeSpeaker ? kuroeVoiceId : ruruVoiceId;
-        yield return StartCoroutine(GenerateIrodoriClip(filler, voiceId, clip => fillerClip = clip, fillerEmotion));
+        yield return GenerateIdleConversationClip(filler, voiceId, clip => fillerClip = clip, fillerEmotion);
 
         if (ShouldAbortIdleConversation())
             yield break;
@@ -3724,6 +3970,25 @@ public class AIManager : MonoBehaviour
         activeIdleConversationDialogue = null;
         activeIdleConversationCurrentLineIndex = -1;
         activeIdleConversationNextLineIndex = -1;
+        lastIdleConversationProgressAt = -1f;
+    }
+
+    private IEnumerator GenerateIdleConversationClip(
+        string text,
+        string voiceId,
+        System.Action<AudioClip> callback,
+        string emotionOverride)
+    {
+        idleConversationSynthesisRequestsInFlight++;
+        try
+        {
+            yield return GenerateIrodoriClip(text, voiceId, callback, emotionOverride);
+        }
+        finally
+        {
+            idleConversationSynthesisRequestsInFlight = Mathf.Max(0, idleConversationSynthesisRequestsInFlight - 1);
+            lastIdleConversationProgressAt = Time.unscaledTime;
+        }
     }
 
     private void StopIdleConversationPrefetch()
@@ -4346,9 +4611,7 @@ public class AIManager : MonoBehaviour
         InterruptRuruAfkIfActive();
 
         if (idleDanceDemoCoroutine != null)
-        {
-            StopCoroutine(idleDanceDemoCoroutine);
-        }
+            return true;
 
         idleDanceDemoCoroutine = StartRestRoutine(StartIdleDanceDemoRoutine());
         return true;
@@ -4362,6 +4625,7 @@ public class AIManager : MonoBehaviour
         {
             if (streamGameActive || isProcessingAction)
             {
+                idleDanceDemoCoroutine = null;
                 yield break;
             }
 
@@ -4384,7 +4648,11 @@ public class AIManager : MonoBehaviour
                 }
 
                 if (StartImmediateIdleDanceDemo(demoKuroe))
+                {
+                    idleDanceDemoPlayedThisRest = true;
                     Debug.Log($"💃 視聴者向け無料ダンスデモ: {(demoKuroe ? "KUROE" : "RURU")}");
+                }
+                idleDanceDemoCoroutine = null;
                 yield break;
             }
 
@@ -4401,9 +4669,13 @@ public class AIManager : MonoBehaviour
             {
                 bool demoKuroe = !kuroeDancing;
                 if (StartImmediateIdleDanceDemo(demoKuroe))
+                {
+                    idleDanceDemoPlayedThisRest = true;
                     Debug.Log($"💃 視聴者向け無料ダンスデモ (フォールバック開始): {(demoKuroe ? "KUROE" : "RURU")}");
+                }
             }
         }
+        idleDanceDemoCoroutine = null;
     }
 
     private bool StartImmediateIdleDanceDemo(bool demoKuroe)
@@ -4769,6 +5041,8 @@ public class AIManager : MonoBehaviour
             ruruAnim.SetInteger("DanceType", nextIndex);
             kuroeDanceLoopCount = 1;
             ruruDanceLoopCount = 1;
+            kuroeDancingForCamera = true;
+            ruruDancingForCamera = true;
             kuroeAnim.SetBool("IsDancing", true);
             ruruAnim.SetBool("IsDancing", true);
             Debug.Log($"💃 ダンス開始: Both / index={nextIndex}");
@@ -4801,6 +5075,8 @@ public class AIManager : MonoBehaviour
         if (nextDanceIndex < 0) yield break;
 
         targetAnim.SetInteger("DanceType", nextDanceIndex);
+        if (speakerIsKuroe) kuroeDancingForCamera = true;
+        else ruruDancingForCamera = true;
         targetAnim.SetBool("IsDancing", true);
         if (speakerIsKuroe)
         {
@@ -4833,11 +5109,18 @@ public class AIManager : MonoBehaviour
         yield return null;
     }
 
-    private static void ForceRecoverDanceState(Animator animator)
+    private void ForceRecoverDanceState(Animator animator)
     {
         if (animator == null) return;
         animator.speed = 1f;
         animator.SetBool("IsDancing", false);
+        if (hasCapturedSeatTransforms)
+        {
+            if (animator == kuroeAnim)
+                animator.transform.SetPositionAndRotation(kuroeSeatPosition, kuroeSeatRotation);
+            else if (animator == ruruAnim)
+                animator.transform.SetPositionAndRotation(ruruSeatPosition, ruruSeatRotation);
+        }
         animator.CrossFade("Sitting Idle", 0.12f, 0);
     }
 
@@ -4850,6 +5133,7 @@ public class AIManager : MonoBehaviour
         currentKuroeDanceIndex = nextIndex;
         kuroeDanceLoopCount = 1;
         kuroeAnim.SetInteger("DanceType", nextIndex);
+        kuroeDancingForCamera = true;
         kuroeAnim.SetBool("IsDancing", true);
         PlayDanceAtConfiguredStart(kuroeAnim, kuroeDanceStateNames[nextIndex], nextIndex, true);
         PlayKuroeBGM();
@@ -4865,6 +5149,7 @@ public class AIManager : MonoBehaviour
         currentRuruDanceIndex = nextIndex;
         ruruDanceLoopCount = 1;
         ruruAnim.SetInteger("DanceType", nextIndex);
+        ruruDancingForCamera = true;
         ruruAnim.SetBool("IsDancing", true);
         PlayDanceAtConfiguredStart(ruruAnim, ruruDanceStateNames[nextIndex], nextIndex, false);
         PlayRuruBGM();
@@ -5115,18 +5400,35 @@ public class AIManager : MonoBehaviour
 
     private IEnumerator EnsureDanceReturnToSeat(Animator anim)
     {
-        // 通常の0.25秒遷移を待ってから、失敗時だけ強制復帰する。
-        yield return new WaitForSeconds(0.75f);
+        // 中間Stateへ入っただけでは監視を終えず、着席完了まで追う。
+        float transitionDeadline = Time.unscaledTime + 0.75f;
+        while (anim != null && !anim.GetBool("IsDancing") &&
+               Time.unscaledTime < transitionDeadline)
+        {
+            if (IsSittingIdle(anim)) yield break;
+            yield return null;
+        }
 
-        if (anim == null || anim.GetBool("IsDancing"))
-            yield break;
+        if (anim == null || anim.GetBool("IsDancing")) yield break;
 
         AnimatorStateInfo state = anim.GetCurrentAnimatorStateInfo(0);
-        if (state.IsName("WalkingBack") || state.IsName("SittingDown") || state.IsName("Sitting Idle"))
-            yield break;
+        if (!state.IsName("WalkingBack") && !state.IsName("SittingDown") && !state.IsName("Sitting Idle"))
+        {
+            Debug.LogWarning($"ダンス終了後の復帰遷移が止まったため、WalkingBackへ復帰します: {anim.name}");
+            anim.CrossFade("WalkingBack", 0.15f, 0);
+        }
 
-        Debug.LogWarning($"ダンス終了後の復帰遷移が止まったため、WalkingBackへ復帰します: {anim.name}");
-        anim.CrossFade("WalkingBack", 0.15f, 0);
+        float seatedDeadline = Time.unscaledTime + 10f;
+        while (anim != null && !anim.GetBool("IsDancing") && Time.unscaledTime < seatedDeadline)
+        {
+            anim.speed = 1f;
+            if (IsSittingIdle(anim)) yield break;
+            yield return null;
+        }
+
+        if (anim == null || anim.GetBool("IsDancing")) yield break;
+        Debug.LogWarning($"ダンス終了後の着席が完了しなかったため、座席へ強制復帰します: {anim.name}");
+        ForceRecoverDanceState(anim);
     }
 
     private bool IsSittingIdle(Animator anim)
@@ -5584,26 +5886,38 @@ public class AIManager : MonoBehaviour
                 : null
         };
 
-        using (UnityWebRequest request = new UnityWebRequest(endpoint, "POST"))
+        const int maximumAttempts = 3;
+        for (int attempt = 1; attempt <= maximumAttempts; attempt++)
         {
-            byte[] json = new System.Text.UTF8Encoding().GetBytes(JsonUtility.ToJson(requestBody));
-            request.uploadHandler = new UploadHandlerRaw(json);
-            request.uploadHandler.contentType = "application/json";
-            request.downloadHandler = new DownloadHandlerAudioClip(endpoint, AudioType.WAV);
-            request.timeout = 300;
-            yield return request.SendWebRequest();
-            if (request.result != UnityWebRequest.Result.Success)
+            using (UnityWebRequest request = new UnityWebRequest(endpoint, "POST"))
             {
+                byte[] json = new System.Text.UTF8Encoding().GetBytes(JsonUtility.ToJson(requestBody));
+                request.uploadHandler = new UploadHandlerRaw(json);
+                request.uploadHandler.contentType = "application/json";
+                request.downloadHandler = new DownloadHandlerAudioClip(endpoint, AudioType.WAV);
+                // CPUデコーダー構成ではキャラクター参照音声付き生成に通常26～36秒かかる。
+                // 20秒で切るとサーバー側の生成だけが残って再送と重複し、さらに遅くなる。
+                // キュー待機はサーバー側で20秒に制限し、実行中の生成だけは完走させる。
+                request.timeout = 45;
+                yield return request.SendWebRequest();
+                if (request.result == UnityWebRequest.Result.Success)
+                {
+                    callback(BoostIrodoriClip(DownloadHandlerAudioClip.GetContent(request)));
+                    yield break;
+                }
+
                 string responseBody = request.downloadHandler?.data != null
                     ? System.Text.Encoding.UTF8.GetString(request.downloadHandler.data)
                     : string.Empty;
-                Debug.LogError($"Irodori-TTS音声合成に失敗しました ({request.responseCode}): {request.error}" +
+                Debug.LogWarning($"Irodori-TTS音声合成に失敗しました ({attempt}/{maximumAttempts}, {request.responseCode}): {request.error}" +
                     (string.IsNullOrWhiteSpace(responseBody) ? string.Empty : $" / {responseBody}"));
-                callback(null);
-                yield break;
             }
-            callback(BoostIrodoriClip(DownloadHandlerAudioClip.GetContent(request)));
+            // サーバー再起動時はモデル準備に約30秒かかる。段階的に待つことで、
+            // 起動途中の接続拒否を連続消費せず、3回目を準備完了後に届ける。
+            if (attempt < maximumAttempts)
+                yield return new WaitForSecondsRealtime(attempt * 3f);
         }
+        callback(null);
     }
 
     private string BuildIrodoriEmotionCaption(string emotion, string voiceId)
@@ -5821,3 +6135,100 @@ public class OpenAIUsage { public int prompt_tokens; public int completion_token
 public class OpenAITokenDetails { public int cached_tokens; }
 [System.Serializable]
 public class OpenAIChoice { public OpenAIMessage message; public string finish_reason; }
+
+/// <summary>Applies the bundled Japanese pixel font to every runtime UI label.</summary>
+[DefaultExecutionOrder(-10000)]
+public sealed class RetroGameFontRuntime : MonoBehaviour
+{
+    private const string ResourcePath = "Fonts/DotGothic16-Regular";
+    private static Font legacyFont;
+    private static TMP_FontAsset tmpFont;
+    private float nextRefresh;
+
+    public static Font LegacyFont
+    {
+        get
+        {
+            if (legacyFont == null)
+            {
+                legacyFont = Resources.Load<Font>(ResourcePath);
+                if (legacyFont != null && legacyFont.material != null && legacyFont.material.mainTexture != null)
+                    legacyFont.material.mainTexture.filterMode = FilterMode.Point;
+            }
+            return legacyFont;
+        }
+    }
+
+    public static TMP_FontAsset TmpFont
+    {
+        get
+        {
+            if (tmpFont == null && LegacyFont != null)
+            {
+                tmpFont = TMP_FontAsset.CreateFontAsset(
+                    LegacyFont, 48, 2, GlyphRenderMode.RASTER_HINTED,
+                    2048, 2048, AtlasPopulationMode.Dynamic, true);
+                tmpFont.name = "DotGothic16 Runtime SDF";
+                foreach (Texture2D atlas in tmpFont.atlasTextures)
+                    if (atlas != null) atlas.filterMode = FilterMode.Point;
+            }
+            return tmpFont;
+        }
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Create()
+    {
+        if (FindFirstObjectByType<RetroGameFontRuntime>() != null) return;
+        GameObject host = new GameObject("Retro Game Font Runtime");
+        DontDestroyOnLoad(host);
+        host.AddComponent<RetroGameFontRuntime>();
+    }
+
+    private void OnEnable()
+    {
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        ApplyToAllText();
+    }
+
+    private void OnDisable()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+    }
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        ApplyToAllText();
+    }
+
+    private void Update()
+    {
+        if (Time.unscaledTime < nextRefresh) return;
+        nextRefresh = Time.unscaledTime + 1f;
+        ApplyToAllText();
+    }
+
+    public static void ApplyToAllText()
+    {
+        Font font = LegacyFont;
+        if (font != null)
+        {
+            foreach (Text text in FindObjectsByType<Text>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (text != null && text.font != font) text.font = font;
+            foreach (TextMesh text in FindObjectsByType<TextMesh>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (text == null || text.font == font) continue;
+                text.font = font;
+                MeshRenderer renderer = text.GetComponent<MeshRenderer>();
+                if (renderer != null) renderer.sharedMaterial = font.material;
+            }
+        }
+
+        TMP_FontAsset fontAsset = TmpFont;
+        if (fontAsset != null)
+        {
+            foreach (TMP_Text text in FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (text != null && text.font != fontAsset) text.font = fontAsset;
+        }
+    }
+}

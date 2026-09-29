@@ -137,6 +137,27 @@ public sealed class TopicFrameImageController : MonoBehaviour
         if (instance != null) instance.ApplyPendingTopic();
     }
 
+    public static bool TryGetDisplayBounds(out Bounds bounds)
+    {
+        Renderer renderer = instance != null ? instance.targetRenderer : null;
+        if (renderer == null)
+        {
+            renderer = FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .Where(UsesTargetMaterial)
+                .OrderByDescending(GetTargetScore)
+                .FirstOrDefault();
+        }
+
+        if (renderer == null)
+        {
+            bounds = default;
+            return false;
+        }
+
+        bounds = renderer.bounds;
+        return true;
+    }
+
     private static void EnsureCreated()
     {
         if (instance != null || !Application.isPlaying) return;

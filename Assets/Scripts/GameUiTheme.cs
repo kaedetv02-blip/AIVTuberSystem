@@ -62,6 +62,7 @@ public sealed class GameUiTheme : MonoBehaviour
         foreach (TMP_Text text in canvas.GetComponentsInChildren<TMP_Text>(true))
         {
             if (!styled.Add(text.GetInstanceID())) continue;
+            if (RetroGameFontRuntime.TmpFont != null) text.font = RetroGameFontRuntime.TmpFont;
             text.fontStyle |= FontStyles.Bold;
             text.outlineColor = new Color32(12, 13, 16, 230);
             text.outlineWidth = Mathf.Max(text.outlineWidth, 0.13f);
@@ -71,6 +72,7 @@ public sealed class GameUiTheme : MonoBehaviour
         foreach (Text text in canvas.GetComponentsInChildren<Text>(true))
         {
             if (!styled.Add(text.GetInstanceID())) continue;
+            if (RetroGameFontRuntime.LegacyFont != null) text.font = RetroGameFontRuntime.LegacyFont;
             text.fontStyle = FontStyle.Bold;
             Shadow shadow = text.GetComponent<Shadow>();
             if (shadow == null) shadow = text.gameObject.AddComponent<Shadow>();

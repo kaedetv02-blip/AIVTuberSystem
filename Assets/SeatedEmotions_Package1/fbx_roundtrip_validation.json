@@ -1,0 +1,50 @@
+{
+  "01_Joy_Seated.fbx": {
+    "bones": 65,
+    "frame_range": [
+      2,
+      152
+    ],
+    "seconds": 5.0,
+    "lower_body_max_difference": 0,
+    "seam_max_difference": 1.1920928955078125e-07,
+    "max_bone_angle_per_frame_degrees": 27.608862596978604,
+    "max_angle_bone": "mixamorig:RightHandPinky4"
+  },
+  "02_Anger_Seated.fbx": {
+    "bones": 65,
+    "frame_range": [
+      2,
+      122
+    ],
+    "seconds": 4.0,
+    "lower_body_max_difference": 0,
+    "seam_max_difference": 1.1920928955078125e-07,
+    "max_bone_angle_per_frame_degrees": 32.59369004005753,
+    "max_angle_bone": "mixamorig:LeftHandPinky3"
+  },
+  "03_Sadness_Seated.fbx": {
+    "bones": 65,
+    "frame_range": [
+      2,
+      182
+    ],
+    "seconds": 6.0,
+    "lower_body_max_difference": 0,
+    "seam_max_difference": 0.0,
+    "max_bone_angle_per_frame_degrees": 34.53129540665077,
+    "max_angle_bone": "mixamorig:RightHandThumb2"
+  },
+  "04_Enjoyment_SeatedClap.fbx": {
+    "bones": 65,
+    "frame_range": [
+      2,
+      152
+    ],
+    "seconds": 5.0,
+    "lower_body_max_difference": 0,
+    "seam_max_difference": 0.0,
+    "max_bone_angle_per_frame_degrees": 12.43053789316759,
+    "max_angle_bone": "mixamorig:RightHandIndex3"
+  }
+}

@@ -3,7 +3,9 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
+from typing import Any
 
 from irodori_tts.inference_runtime import (
     InferenceRuntime,
@@ -59,11 +61,63 @@ class RuntimeManager:
                         compile_dynamic=bool(self.settings.compile_dynamic),
                     )
                 )
+                self._install_reference_cache(self._runtime)
                 elapsed = time.perf_counter() - t0
                 logger.info("runtime loaded in %.2fs", elapsed)
             return self._runtime
         finally:
             self._lock.release()
+
+    @staticmethod
+    def _install_reference_cache(runtime: InferenceRuntime) -> None:
+        """Reuse encoded reference voices instead of encoding the same WAV every line.
+
+        Character reference encoding is immutable for a request configuration and takes
+        several seconds on the CPU codec. The synthesis server serializes requests, so a
+        small process-local LRU is sufficient and avoids adding GPU concurrency.
+        """
+        original = runtime._load_reference_latent
+        cache: OrderedDict[tuple[Any, ...], tuple[Any, Any]] = OrderedDict()
+        cache_limit = 8
+
+        def path_identity(path: str) -> tuple[str, int, int]:
+            resolved = Path(path).resolve()
+            stat = resolved.stat()
+            return str(resolved), stat.st_mtime_ns, stat.st_size
+
+        def cached_load_reference_latent(*, req: Any, batch_size: int, messages: list[str]):
+            wav_paths = ([req.ref_wav] if req.ref_wav is not None else []) + list(req.ref_wavs or [])
+            latent_paths = ([req.ref_latent] if req.ref_latent is not None else []) + list(req.ref_latents or [])
+            # no_ref tensors are cheap; only cache stable file-backed character references.
+            if not wav_paths and not latent_paths:
+                return original(req=req, batch_size=batch_size, messages=messages)
+
+            try:
+                key = (
+                    batch_size,
+                    tuple(path_identity(path) for path in wav_paths),
+                    tuple(path_identity(path) for path in latent_paths),
+                    req.ref_normalize_db,
+                    bool(req.ref_ensure_max),
+                    req.max_ref_seconds,
+                )
+            except (OSError, TypeError, ValueError):
+                return original(req=req, batch_size=batch_size, messages=messages)
+
+            cached = cache.get(key)
+            if cached is not None:
+                cache.move_to_end(key)
+                messages.append("info: reused cached reference voice latent.")
+                return cached
+
+            result = original(req=req, batch_size=batch_size, messages=messages)
+            cache[key] = result
+            cache.move_to_end(key)
+            while len(cache) > cache_limit:
+                cache.popitem(last=False)
+            return result
+
+        runtime._load_reference_latent = cached_load_reference_latent
 
     @property
     def checkpoint_path(self) -> str | None:

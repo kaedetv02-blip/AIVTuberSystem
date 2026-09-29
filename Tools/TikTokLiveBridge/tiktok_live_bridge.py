@@ -168,10 +168,19 @@ def post_json(config: BridgeConfig, payload: dict[str, Any]) -> None:
 
 
 async def forward(config: BridgeConfig, payload: dict[str, Any]) -> None:
-    try:
-        await asyncio.to_thread(post_json, config, payload)
-    except (HTTPError, URLError, TimeoutError, RuntimeError) as error:
-        LOG.warning("Unityへの転送に失敗しました: %s", error)
+    # Unityが一時的にフレーム落ち・再起動しても、イベントID重複排除を利用して
+    # コメント／ギフトを安全に再送する。3回失敗後だけ破棄する。
+    for attempt in range(1, 4):
+        try:
+            await asyncio.to_thread(post_json, config, payload)
+            return
+        except (HTTPError, URLError, TimeoutError, RuntimeError) as error:
+            if attempt >= 3:
+                LOG.error("Unityへの転送に3回失敗したため破棄します: %s", error)
+                return
+            delay = 0.5 * attempt
+            LOG.warning("Unityへの転送に失敗しました（%d/3）。%.1f秒後に再送: %s", attempt, delay, error)
+            await asyncio.sleep(delay)
 
 
 def unity_status_url(config: BridgeConfig) -> str:

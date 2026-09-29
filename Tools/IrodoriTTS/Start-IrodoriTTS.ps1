@@ -1,5 +1,16 @@
 $ErrorActionPreference = "Stop"
 
+# 低VRAM環境でも合成ごとのCUDA再確保を避ける。毎回empty_cacheすると、通常4～5秒の
+# デコードが数分まで伸び、Unity側の会話・LIVE画面が停止したように見えることがある。
+$env:IRODORI_MAX_CONCURRENT_SYNTHESIS = "1"
+$env:IRODORI_EMPTY_CACHE_INTERVAL = "10"
+$env:IRODORI_SYNTHESIS_WAIT_TIMEOUT = "20"
+# 会話生成を再生時間以内に収めつつVRAM圧迫を抑えるため、音声デコーダーもCUDAへ置き、
+# デコーダーだけbf16へ軽量化する。参照音声はサーバー側でキャッシュする。
+$env:IRODORI_MODEL_DEVICE = "cuda"
+$env:IRODORI_CODEC_DEVICE = "cuda"
+$env:IRODORI_CODEC_PRECISION = "bf16"
+
 $serverDir = Join-Path $PSScriptRoot "Server"
 $uv = Get-Command uv -ErrorAction SilentlyContinue
 if (-not $uv) {
