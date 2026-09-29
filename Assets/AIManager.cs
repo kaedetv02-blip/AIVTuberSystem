@@ -1503,24 +1503,30 @@ public class AIManager : MonoBehaviour
         outline.effectColor = new Color(0.015f, 0.02f, 0.04f, 0.98f);
         outline.effectDistance = new Vector2(0.8f, -0.8f);
 
-        conversationTopicPanel = new GameObject("Current Conversation Topic", typeof(RectTransform), typeof(CanvasRenderer), typeof(SubtitleCardGraphic));
+        conversationTopicPanel = new GameObject("Current Conversation Topic", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
         conversationTopicPanel.transform.SetParent(subtitleLayoutGroup, false);
         RectTransform topicRect = conversationTopicPanel.GetComponent<RectTransform>();
         SetSubtitleElementRect(topicRect, 0f, 0f, subtitleLayoutWidth, SubtitleTopicHeight);
-        SubtitleCardGraphic topicBackground = conversationTopicPanel.GetComponent<SubtitleCardGraphic>();
-        topicBackground.radius = 20f;
-        topicBackground.border = new Color(0.7f, 0.77f, 0.94f, 0.22f);
+        Image topicBackground = conversationTopicPanel.GetComponent<Image>();
+        Texture2D topicTexture = Resources.Load<Texture2D>("StreamUI/TopicCatPanel");
+        if (topicTexture != null)
+        {
+            // ImageGen画像の透明余白を除き、一体型TOPICタブ＋本体だけをUIへ表示する。
+            Rect topicArtworkRect = new Rect(9f, 165f, 2156f, 469f);
+            topicBackground.sprite = Sprite.Create(
+                topicTexture,
+                topicArtworkRect,
+                new Vector2(0.5f, 0.5f),
+                100f);
+        }
+        topicBackground.color = Color.white;
+        topicBackground.preserveAspect = false;
         topicBackground.raycastTarget = false;
-        Text topicEyebrow = CreateSubtitleLabel("Topic Heading", conversationTopicPanel.transform, 21, new Color(0.64f, 0.72f, 0.85f));
-        topicEyebrow.text = "トピック";
-        SetSubtitleElementRect(topicEyebrow.rectTransform, 26f, 14f, 560f, 25f);
         GameObject topicLabel = new GameObject("Topic", typeof(RectTransform), typeof(Text));
         topicLabel.transform.SetParent(conversationTopicPanel.transform, false);
         RectTransform labelRect = topicLabel.GetComponent<RectTransform>();
-        labelRect.anchorMin = Vector2.zero;
-        labelRect.anchorMax = Vector2.one;
-        labelRect.offsetMin = new Vector2(26f, 14f);
-        labelRect.offsetMax = new Vector2(-26f, -43f);
+        // 上辺と一体化したTOPICタブの下に、本文を枠内で左揃えする。
+        SetSubtitleElementRect(labelRect, 29f, 43f, 442f, 45f);
         conversationTopicText = topicLabel.GetComponent<Text>();
         conversationTopicText.font = japaneseSubtitleText.font;
         conversationTopicText.fontSize = 34;
@@ -1641,8 +1647,8 @@ public class AIManager : MonoBehaviour
             float captionX = 54f;
             width = Mathf.Min(width, 1160f);
             float captionTop = SubtitleDesignHeight - cardHeight - 48f;
-            float topicWidth = 500f;
-            float topicHeight = 96f;
+            const float topicWidth = 500f;
+            const float topicHeight = topicWidth * 469f / 2156f;
             SetSubtitleElementRect(subtitleLayoutGroup, 0f, 0f, SubtitleDesignWidth, SubtitleDesignHeight);
             if (japaneseSubtitlePanel != null)
                 SetSubtitleElementRect(japaneseSubtitlePanel.GetComponent<RectTransform>(), captionX, captionTop, width, cardHeight);
