@@ -3227,7 +3227,7 @@ public class AIManager : MonoBehaviour
             if (index == startLineIndex)
             {
                 string voiceId = isKuroeTurn ? kuroeVoiceId : ruruVoiceId;
-                yield return StartCoroutine(GenerateIrodoriClip(IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine), voiceId, result => clip = result, dialogueEmotion));
+                yield return GenerateIrodoriClip(IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine), voiceId, result => clip = result, dialogueEmotion);
             }
             else
             {
@@ -3249,7 +3249,7 @@ public class AIManager : MonoBehaviour
                 {
                     // 一時的なIrodori-TTS失敗時だけ、その行を一度だけ再試行する。
                     string voiceId = isKuroeTurn ? kuroeVoiceId : ruruVoiceId;
-                    yield return StartCoroutine(GenerateIrodoriClip(IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine), voiceId, result => clip = result, dialogueEmotion));
+                    yield return GenerateIrodoriClip(IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine), voiceId, result => clip = result, dialogueEmotion);
                 }
             }
 
@@ -3288,7 +3288,26 @@ public class AIManager : MonoBehaviour
 
                 isIdleConversationLinePlaying = true;
                 // ギフトは従来どおり即時優先。通常チャットはこの一言の終了を待つ。
-                yield return new WaitWhile(() => audio != null && audio.isPlaying && !ShouldImmediatelyAbortIdleConversation());
+                // AudioSource がまれに再生完了状態へ遷移しない場合でも、台本全体を永久停止させない。
+                // 音声の総尺ではなく再生位置の進行を監視し、正常に再生中の台詞は打ち切らない。
+                float lastPlaybackPosition = audio.time;
+                float lastPlaybackProgressTime = Time.unscaledTime;
+                while (audio != null && audio.isPlaying && !ShouldImmediatelyAbortIdleConversation())
+                {
+                    float playbackPosition = audio.time;
+                    if (Mathf.Abs(playbackPosition - lastPlaybackPosition) > 0.01f)
+                    {
+                        lastPlaybackPosition = playbackPosition;
+                        lastPlaybackProgressTime = Time.unscaledTime;
+                    }
+                    else if (Time.unscaledTime - lastPlaybackProgressTime >= 3f)
+                    {
+                        Debug.LogWarning($"待機雑談の音声再生位置が3秒間停止したため再生を終了します: {audio.name}");
+                        audio.Stop();
+                        break;
+                    }
+                    yield return null;
+                }
                 isIdleConversationLinePlaying = false;
 
                 // 視聴者チャットでは、聞き取りやすさのため再生中の一言だけを完走する。
@@ -3383,11 +3402,11 @@ public class AIManager : MonoBehaviour
 
             AudioClip prefetchedClip = null;
             string voiceId = isKuroeTurn ? kuroeVoiceId : ruruVoiceId;
-            yield return StartCoroutine(GenerateIrodoriClip(
+            yield return GenerateIrodoriClip(
                 IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine),
                 voiceId,
                 result => prefetchedClip = result,
-                dialogueEmotion));
+                dialogueEmotion);
 
             if (ShouldAbortIdleConversation()) yield break;
 
