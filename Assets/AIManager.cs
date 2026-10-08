@@ -478,10 +478,10 @@ public class AIManager : MonoBehaviour
     public bool enableConversationFaceAnimation = true;
     [Range(0f, 1f)]
     [Tooltip("Joy/Fun 時の表情ウェイト。口が開きすぎるモデルでは下げて調整します。")]
-    public float smileExpressionWeight = 0.35f;
+    public float smileExpressionWeight = 0.8f;
     [Range(0f, 1f)]
     [Tooltip("Fun 時の表情ウェイト。軽いツッコミ・驚き・ゲーム中の反応に使います。")]
-    public float funExpressionWeight = 0.22f;
+    public float funExpressionWeight = 0.5f;
     [Range(0f, 1f)]
     [Tooltip("Angry 時の表情ウェイト。強すぎる表情にならないよう控えめにします。")]
     public float angryExpressionWeight = 0.45f;
