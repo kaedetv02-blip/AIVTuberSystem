@@ -1900,9 +1900,9 @@ public class AIManager : MonoBehaviour
     private void LoadJapaneseSubtitleIcons()
     {
         if (kuroeSubtitleIcon == null)
-            kuroeSubtitleIcon = CreateJapaneseSubtitleIcon(Resources.Load<Texture2D>("SubtitleIcons/RuruSubtitleIcon"));
+            kuroeSubtitleIcon = CreateJapaneseSubtitleIcon(Resources.Load<Texture2D>("SubtitleIcons/KuroeSubtitleIcon"));
         if (ruruSubtitleIcon == null)
-            ruruSubtitleIcon = CreateJapaneseSubtitleIcon(Resources.Load<Texture2D>("SubtitleIcons/KuroeSubtitleIcon"));
+            ruruSubtitleIcon = CreateJapaneseSubtitleIcon(Resources.Load<Texture2D>("SubtitleIcons/RuruSubtitleIcon"));
     }
 
     private static Sprite CreateJapaneseSubtitleIcon(Texture2D texture)
