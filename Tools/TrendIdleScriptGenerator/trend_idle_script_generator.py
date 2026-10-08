@@ -292,8 +292,8 @@ def build_script_prompt(
 11. `lines` は話者記号・感情タグ付きの自然な日本語読み上げ本文、`subtitleLines` は画面に表示する英語字幕である。2配列は同じ順番・30件ちょうど。subtitleLinesには話者記号・感情タグ・日本語・説明文を入れない。
 12. 途中参加者にも分かるよう、10〜12と20〜22ターン目付近で日常の話題の対象を自然に言い直す。記念日名には戻らない。
 13. 人間同士の話し言葉にする。一発言に一つの考えを置き、反応→理由→相手への問いが自然につながるようにする。驚き・迷い・納得は内容に合う時だけ。フィラーは既に自然な箇所に分散させ、同じ書き出しや語尾を連続させない。全行でテンションを上げず、落ち着いた説明にはNeutralを使う。息継ぎできる位置に読点を置き、笑い声や「…」を乱用しない。
-14. topicEnglish は実際に話す日常の話題を表す平易な英語（100文字以内）。記念日や記事の説明ではない。imageSearchKeyword はWikimedia Commons/Wikipediaで関連画像を1枚探すための、具体的な英語の名詞句1件（2〜100文字）。会話全体・抽象語・人物名・日付・"photo"・検索演算子を入れず、画像に写る物や場所だけを選ぶ。trend は入力と同じ識別子をそのまま保持する。
-15. 出力はJSONのみ。形式: {{"scripts":[{{"trend":"...","topicEnglish":"An everyday conversation topic","imageSearchKeyword":"concrete searchable object or place","lines":["R:[Fun]自然な日本語の台詞","K:[Neutral]自然な日本語の台詞", "...30件"],"subtitleLines":["English subtitle", "English subtitle", "...30 entries"]}}]}}
+14. topicEnglish は実際に話す日常の話題を表す平易な英語（100文字以内）。記念日や記事の説明ではない。imageSearchKeyword はWikimedia Commons/Wikipediaで関連画像を1枚探すための、具体的な英語の名詞句1件（2〜100文字）。会話全体・抽象語・人物名・日付・"photo"・検索演算子を入れず、画像に写る物や場所だけを選ぶ。topicJapanese は画面のTOPIC欄に出す、この会話で実際に話している内容を表す日本語の短い話題名（4〜24文字、例「ケーキ選びの迷い」）。「〇〇の日」や記念日名そのものにせず、台詞の中身に合わせる。trend は入力と同じ識別子をそのまま保持する。
+15. 出力はJSONのみ。形式: {{"scripts":[{{"trend":"...","topicEnglish":"An everyday conversation topic","topicJapanese":"会話内容に合った短い話題名","imageSearchKeyword":"concrete searchable object or place","lines":["R:[Fun]自然な日本語の台詞","K:[Neutral]自然な日本語の台詞", "...30件"],"subtitleLines":["English subtitle", "English subtitle", "...30 entries"]}}]}}
 16. 視聴者への投票、スタンプ、絵文字、コメントなどの回答要求を入れない。ギフト・ダンスの機能紹介も専用台本で行うため、この通常雑談には入れない。
 19. 会話は三部構成にする。1〜8ターンで一つの具体的な状況と二人の意見差を示し、9〜20ターンでその同じ論点を掘り下げ、21〜30ターンで一つの小さな結論か行動に着地する。途中で別の食べ物、仕事、睡眠、趣味などへ話題を乗り換えない。新しい名詞を出す場合も中心の話題との因果関係を一文で明確にする。
 20. 各返答は直前の台詞に含まれる具体的な語を一つ受けてから進める。唐突な比喩、説明のない設定、前の台詞を無視した新情報を禁止する。面白さより先に、聞いただけで状況と論点を追える明瞭さを優先する。
@@ -357,6 +357,18 @@ def normalize_english_subtitle(value: Any) -> str:
     if not re.search(r"[A-Za-z]", subtitle):
         subtitle = "People are talking about this topic today."
     return subtitle
+
+
+def normalize_topic_japanese(value: Any, trend: str) -> str:
+    """画面TOPIC用の日本語話題名。記念日名そのままや不正な値は空にする。"""
+    if not isinstance(value, str):
+        return ""
+    topic = re.sub(r"\s+", " ", value).strip()
+    if not 2 <= len(topic) <= 30 or not re.search(r"[一-鿿ぁ-ゖァ-ヺ]", topic):
+        return ""
+    if topic == trend or re.fullmatch(r".{1,20}の日", topic):
+        return ""
+    return topic
 
 
 def normalize_image_search_keyword(value: Any) -> str:
@@ -653,6 +665,7 @@ def validate_scripts(
                     and re.search(r"[A-Za-z]", raw_script["topicEnglish"])
                     else ""
                 ),
+                "topicJapanese": normalize_topic_japanese(raw_script.get("topicJapanese"), trend),
                 "imageSearchKeyword": image_search_keyword,
                 "lines": filled_lines,
                 "subtitleLines": filled_subtitles,
@@ -747,7 +760,7 @@ def generate_scripts_with_openai(
                 'turnsをちょうど30件にしてください。各要素は'
                 '{"line":"R:[Neutral]自然な日本語の台詞","subtitle":"Matching English subtitle"}。'
                 '同じ要素の中で日本語音声と英語を必ず対応させ、R/K交互にします。'
-                'trend、topicEnglish、imageSearchKeywordは元の指定どおりです。'
+                'trend、topicEnglish、topicJapanese、imageSearchKeywordは元の指定どおりです。'
             )
             if attempt > 0:
                 prompt += (

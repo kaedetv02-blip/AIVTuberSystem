@@ -112,6 +112,7 @@ public static class IdleConversationLibrary
         public List<string> lines = new List<string>();
         public List<string> subtitleLines = new List<string>();
         public string topicEnglish;
+        public string topicJapanese;
         public string imageSearchKeyword;
         public List<SpeechPronunciationRule> pronunciations = new List<SpeechPronunciationRule>();
     }
@@ -137,6 +138,7 @@ public static class IdleConversationLibrary
         public string trend;
         public string summary;
         public string topicEnglish;
+        public string topicJapanese;
         public string imageSearchKeyword;
         public List<SpeechPronunciationRule> pronunciations;
     }
@@ -152,10 +154,36 @@ public static class IdleConversationLibrary
         if (TryGetFeatureIntroductionConversationInfo(dialogue, out string topic, out _, out _))
             return TrimDisplayContext(topic, 86);
         if (TryGetRuntimeGeneratedConversationInfo(dialogue, out topic, out _, out _))
-            return TrimDisplayContext(topic, 86);
+        {
+            // 「〇〇の日」等の記念日名ではなく、実際の会話内容に合わせた話題名を表示する。
+            if (runtimeGeneratedInfoBySet.TryGetValue(dialogue, out RuntimeGeneratedConversationInfo info) &&
+                !string.IsNullOrWhiteSpace(info.topicJapanese))
+                return TrimDisplayContext(info.topicJapanese, 86);
+            if (TryGetLocalConversationInfoFromLines(dialogue, out string inferred))
+                return TrimDisplayContext(inferred, 86);
+            return string.Empty;
+        }
         if (TryGetLocalConversationInfo(dialogue, out topic, out _))
             return TrimDisplayContext(topic, 86);
         return string.Empty;
+    }
+
+    // 話題名が未生成の旧キャッシュ向け: 冒頭の台詞のキーワードから話題を推定する。
+    private static bool TryGetLocalConversationInfoFromLines(string[] dialogue, out string topic)
+    {
+        topic = string.Empty;
+        List<string> lines = new List<string>();
+        for (int index = 0; index < dialogue.Length && lines.Count < 8; index++)
+        {
+            string spokenLine;
+            if (!TryExtractSpeakerAndEmotion(dialogue[index], out _, out spokenLine, out _))
+                spokenLine = dialogue[index];
+            spokenLine = NormalizeLocalContextLine(spokenLine);
+            if (!string.IsNullOrEmpty(spokenLine)) lines.Add(spokenLine);
+        }
+        if (lines.Count == 0) return false;
+        topic = InferLocalConversationTopic(string.Join(" ", lines.ToArray()));
+        return true;
     }
 
     private static string TrimDisplayContext(string text, int limit)
@@ -558,6 +586,7 @@ public static class IdleConversationLibrary
                     trend = (script.trend ?? string.Empty).Trim(),
                     summary = (script.summary ?? string.Empty).Trim(),
                     topicEnglish = (script.topicEnglish ?? string.Empty).Trim(),
+                    topicJapanese = (script.topicJapanese ?? string.Empty).Trim(),
                     imageSearchKeyword = imageSearchKeyword,
                     pronunciations = script.pronunciations
                 });
