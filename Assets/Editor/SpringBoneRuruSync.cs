@@ -25,58 +25,77 @@ public static class SpringBoneRuruSync
             "プロジェクト直下に SpringDump_Kuroe.txt と SpringDump_Ruru.txt を書き出しました。", "OK");
     }
 
-    [MenuItem("AIVTuber/揺れ/ルルのスプリング設定をクロエへコピー（同名のスプリングのみ）")]
-    public static void CopyRuruToKuroe()
+    // SpringDump の比較結果に基づく、ルル基準の値。
+    // ルル: 全スプリングの Center は未設定（ワールド空間）。耳 stiffness 1.35 / drag 0.55 / gravity 0、
+    // 尻尾 stiffness 0.5 / drag 0.35 / gravity 0.2。クロエは尻尾が stiffness 2.6〜1.2 と非常に硬く、
+    // 耳・尻尾・髪の Center が head / hips のため、体や頭の動きによる慣性の揺れが打ち消されていた。
+    private const float EarStiffness = 1.35f, EarDrag = 0.55f, EarGravity = 0f;
+    private const float TailStiffness = 0.5f, TailDrag = 0.35f, TailGravity = 0.2f;
+
+    [MenuItem("AIVTuber/揺れ/クロエの耳・尻尾・髪の揺れをルル基準にする")]
+    public static void ApplyRuruStyleToKuroe()
     {
         GameObject kuroe = GameObject.Find(KuroeObjectName);
-        GameObject ruru = GameObject.Find(RuruObjectName);
-        if (kuroe == null || ruru == null)
+        if (kuroe == null)
         {
-            Debug.LogError("シーン内に Kuroe / Ruru が見つかりません。");
+            Debug.LogError("シーン内に Kuroe が見つかりません。");
             return;
         }
 
-        if (!TryGetSprings(kuroe, out SerializedObject kuroeObject, out SerializedProperty kuroeSprings) ||
-            !TryGetSprings(ruru, out SerializedObject ruruObject, out SerializedProperty ruruSprings))
+        if (!TryGetSprings(kuroe, out SerializedObject kuroeObject, out SerializedProperty springs))
         {
             Debug.LogError("Vrm10Instance の Springs を読み取れませんでした。");
             return;
         }
 
         if (!EditorUtility.DisplayDialog("確認",
-                "ルルと同じ名前のスプリング（耳・尻尾など）の Stiffness / Drag / Gravity / 半径 と Center を、\n" +
-                "クロエへコピーします。Undo（Ctrl+Z）で戻せます。実行しますか？", "実行", "キャンセル"))
+                "クロエの耳・尻尾・髪（lk* / st*）のスプリングを、ルル基準にします。\n" +
+                "・Center を未設定（ルルと同じ）にする\n" +
+                "・耳と尻尾の Stiffness / Drag / Gravity をルルの値にする\n" +
+                "スカート系（cL* / cR*）と vialL は変更しません。Undo（Ctrl+Z）で戻せます。実行しますか？", "実行", "キャンセル"))
             return;
 
-        Dictionary<string, SerializedProperty> ruruByName = new Dictionary<string, SerializedProperty>();
-        for (int index = 0; index < ruruSprings.arraySize; index++)
-        {
-            SerializedProperty spring = ruruSprings.GetArrayElementAtIndex(index);
-            ruruByName[Normalize(GetString(spring, "Name"))] = spring;
-        }
-
-        int copiedSprings = 0;
-        List<string> unmatched = new List<string>();
+        int ears = 0, tails = 0, hairs = 0;
         Undo.IncrementCurrentGroup();
-        for (int index = 0; index < kuroeSprings.arraySize; index++)
+        for (int index = 0; index < springs.arraySize; index++)
         {
-            SerializedProperty kuroeSpring = kuroeSprings.GetArrayElementAtIndex(index);
-            string name = GetString(kuroeSpring, "Name");
-            if (!ruruByName.TryGetValue(Normalize(name), out SerializedProperty ruruSpring))
+            SerializedProperty spring = springs.GetArrayElementAtIndex(index);
+            string name = GetString(spring, "Name");
+            string lower = name.ToLowerInvariant();
+            bool isEar = lower.StartsWith("ear", StringComparison.Ordinal);
+            bool isTail = lower == "tail";
+            bool isHair = System.Text.RegularExpressions.Regex.IsMatch(lower, @"^(lk|st)\d+$");
+            if (!isEar && !isTail && !isHair) continue;
+
+            SerializedProperty center = Child(spring, "Center");
+            if (center != null) center.objectReferenceValue = null;
+
+            if (isHair) { hairs++; continue; }
+
+            float stiffness = isEar ? EarStiffness : TailStiffness;
+            float drag = isEar ? EarDrag : TailDrag;
+            float gravity = isEar ? EarGravity : TailGravity;
+            SerializedProperty joints = Child(spring, "Joints");
+            if (joints == null || !joints.isArray) continue;
+            for (int jointIndex = 0; jointIndex < joints.arraySize; jointIndex++)
             {
-                unmatched.Add(name);
-                continue;
+                Component joint = joints.GetArrayElementAtIndex(jointIndex).objectReferenceValue as Component;
+                if (joint == null) continue;
+                Undo.RecordObject(joint, "Apply Ruru-style spring settings");
+                SerializedObject jointObject = new SerializedObject(joint);
+                SetFloat(jointObject, "stiffnessforce", stiffness);
+                SetFloat(jointObject, "dragforce", drag);
+                SetFloat(jointObject, "gravitypower", gravity);
+                jointObject.ApplyModifiedProperties();
+                EditorUtility.SetDirty(joint);
             }
 
-            CopyCenter(kuroe, kuroeSpring, ruruSpring);
-            if (CopyJoints(kuroeSpring, ruruSpring)) copiedSprings++;
+            if (isEar) ears++; else tails++;
         }
 
         kuroeObject.ApplyModifiedProperties();
         EditorSceneManager.MarkSceneDirty(kuroe.scene);
-        Debug.Log($"スプリングをコピーしました: {copiedSprings} 件。ルルに同名がなく未変更: {unmatched.Count} 件 [{string.Join(", ", unmatched)}]");
-        if (unmatched.Count > 0)
-            Debug.Log("未変更のスプリングは、書き出し（メニュー: スプリング設定を書き出す）の結果を見て、対応を決めてください。");
+        Debug.Log($"クロエのスプリングをルル基準にしました: 耳 {ears} / 尻尾 {tails} / 髪（Centerのみ）{hairs}");
     }
 
     private static void DumpCharacter(string objectName)
@@ -126,66 +145,16 @@ public static class SpringBoneRuruSync
         Debug.Log($"{objectName} のスプリング設定を書き出しました: {path}");
     }
 
-    private static bool CopyJoints(SerializedProperty kuroeSpring, SerializedProperty ruruSpring)
+    private static void SetFloat(SerializedObject target, string normalizedName, float value)
     {
-        SerializedProperty kuroeJoints = Child(kuroeSpring, "Joints");
-        SerializedProperty ruruJoints = Child(ruruSpring, "Joints");
-        if (kuroeJoints == null || ruruJoints == null || kuroeJoints.arraySize == 0 || ruruJoints.arraySize == 0)
-            return false;
-
-        int kuroeCount = kuroeJoints.arraySize;
-        int ruruCount = ruruJoints.arraySize;
-        for (int index = 0; index < kuroeCount; index++)
+        SerializedProperty property = FindByNormalizedName(target, normalizedName);
+        if (property == null)
         {
-            // ジョイント数が違う場合は、根元から先端までの相対位置で対応させる。
-            int ruruIndex = kuroeCount == 1
-                ? 0
-                : Mathf.RoundToInt(index * (ruruCount - 1) / (float)(kuroeCount - 1));
-            Component kuroeJoint = kuroeJoints.GetArrayElementAtIndex(index).objectReferenceValue as Component;
-            Component ruruJoint = ruruJoints.GetArrayElementAtIndex(ruruIndex).objectReferenceValue as Component;
-            if (kuroeJoint == null || ruruJoint == null) continue;
-
-            Undo.RecordObject(kuroeJoint, "Copy spring joint settings");
-            SerializedObject target = new SerializedObject(kuroeJoint);
-            SerializedObject source = new SerializedObject(ruruJoint);
-            foreach (string key in new[] { "stiffnessforce", "dragforce", "gravitypower", "jointradius" })
-            {
-                SerializedProperty from = FindByNormalizedName(source, key);
-                SerializedProperty to = FindByNormalizedName(target, key);
-                if (from == null || to == null)
-                {
-                    Debug.LogWarning($"ジョイントの項目 {key} が見つかりません。UniVRM のバージョンを確認してください。");
-                    continue;
-                }
-
-                to.floatValue = from.floatValue;
-            }
-
-            SerializedProperty gravityFrom = FindByNormalizedName(source, "gravitydir");
-            SerializedProperty gravityTo = FindByNormalizedName(target, "gravitydir");
-            if (gravityFrom != null && gravityTo != null) gravityTo.vector3Value = gravityFrom.vector3Value;
-
-            target.ApplyModifiedProperties();
-            EditorUtility.SetDirty(kuroeJoint);
-        }
-
-        return true;
-    }
-
-    private static void CopyCenter(GameObject kuroeRoot, SerializedProperty kuroeSpring, SerializedProperty ruruSpring)
-    {
-        SerializedProperty from = Child(ruruSpring, "Center");
-        SerializedProperty to = Child(kuroeSpring, "Center");
-        if (from == null || to == null) return;
-
-        if (from.objectReferenceValue == null)
-        {
-            to.objectReferenceValue = null;
+            Debug.LogWarning($"ジョイントの項目 {normalizedName} が見つかりません。UniVRM のバージョンを確認してください。");
             return;
         }
 
-        Transform match = FindRecursive(kuroeRoot.transform, from.objectReferenceValue.name);
-        if (match != null) to.objectReferenceValue = match;
+        property.floatValue = value;
     }
 
     private static bool TryGetSprings(GameObject root, out SerializedObject serializedObject, out SerializedProperty springs)
@@ -254,17 +223,5 @@ public static class SpringBoneRuruSync
         if (string.IsNullOrEmpty(value)) return string.Empty;
         string lower = value.ToLowerInvariant();
         return lower.StartsWith("m_", StringComparison.Ordinal) ? lower.Substring(2) : lower;
-    }
-
-    private static Transform FindRecursive(Transform root, string name)
-    {
-        if (root.name == name) return root;
-        for (int index = 0; index < root.childCount; index++)
-        {
-            Transform found = FindRecursive(root.GetChild(index), name);
-            if (found != null) return found;
-        }
-
-        return null;
     }
 }
