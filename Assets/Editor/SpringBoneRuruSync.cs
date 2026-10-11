@@ -30,8 +30,8 @@ public static class SpringBoneRuruSync
     // ただしクロエは尻尾が13ジョイント（1本あたりの長さがルルの約半分）で、耳は実質1区間のため、
     // ルルの値をそのまま使うと尻尾は揺れすぎ、耳は揺れ不足になる。そのため長さと本数に合わせて補正している。
     private const float EarStiffness = 0.5f, EarDrag = 0.4f, EarGravity = 0.05f;
-    // 尻尾は根元から先端へ向けて直線的に stiffness を下げる。
-    private const float TailStiffnessRoot = 1.4f, TailStiffnessTip = 0.8f, TailDrag = 0.4f, TailGravity = 0.1f;
+    // 尻尾は根元から先端へ向けて直線的に stiffness を下げる。0.5 だと揺れすぎ、1.4→0.8 だと揺れないため、その中間。
+    private const float TailStiffnessRoot = 0.95f, TailStiffnessTip = 0.65f, TailDrag = 0.375f, TailGravity = 0.15f;
     private const float HairStiffness = 0.3f, HairDrag = 0.3f, HairGravity = 0.15f;
 
     [MenuItem("AIVTuber/揺れ/クロエの耳・尻尾・髪の揺れをルル基準にする")]
