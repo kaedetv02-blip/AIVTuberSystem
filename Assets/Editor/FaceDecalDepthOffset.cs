@@ -100,10 +100,24 @@ public static class FaceDecalDepthOffset
                 foreach (Material material in renderer.sharedMaterials)
                 {
                     if (material == null || !IsFacePart(material.name)) continue;
-                    if (!material.HasProperty("_OffsetFactor") || !material.HasProperty("_OffsetUnits")) continue;
 
-                    material.SetFloat("_OffsetFactor", factor);
-                    material.SetFloat("_OffsetUnits", units);
+                    if (material.HasProperty("_OffsetFactor") && material.HasProperty("_OffsetUnits"))
+                    {
+                        material.SetFloat("_OffsetFactor", factor);
+                        material.SetFloat("_OffsetUnits", units);
+                    }
+                    else if (material.HasProperty("_M_ZWrite") && material.name.ToLowerInvariant().Contains("facepatch"))
+                    {
+                        // MToon10 には深度オフセットがないため、パッチを肌の後に描き、深度を書かない。
+                        bool applied = factor < 0f;
+                        material.SetFloat("_M_ZWrite", applied ? 0f : 1f);
+                        material.renderQueue = applied ? 2001 : 2000;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+
                     EditorUtility.SetDirty(material);
                     changed++;
                 }
