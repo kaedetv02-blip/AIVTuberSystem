@@ -1,0 +1,68 @@
+using UnityEditor;
+using UnityEngine;
+
+/// <summary>
+/// 目・口・眉などの顔パーツ用マテリアルに深度オフセットをかけ、肌との奥行き競合（ちらつき・消失）を防ぎます。
+/// 座る動きなどで距離がわずかに変わると、目や口が肌と同じ深度になって消えるため、顔パーツを少し手前へ出します。
+/// </summary>
+public static class FaceDecalDepthOffset
+{
+    private const string KuroeObjectName = "Kuroe";
+    private const string RuruObjectName = "Ruru";
+    private const float AppliedOffsetFactor = -1f;
+    private const float AppliedOffsetUnits = -1f;
+    private static readonly string[] FacePartKeywords = { "eye", "mouth", "brow", "lash", "iris", "highlight" };
+
+    [MenuItem("AIVTuber/表情/顔パーツの深度オフセットを適用（目・口）")]
+    public static void Apply()
+    {
+        SetOffset(AppliedOffsetFactor, AppliedOffsetUnits);
+    }
+
+    [MenuItem("AIVTuber/表情/顔パーツの深度オフセットを元に戻す")]
+    public static void Revert()
+    {
+        SetOffset(0f, 0f);
+    }
+
+    private static void SetOffset(float factor, float units)
+    {
+        int changed = 0;
+        foreach (string objectName in new[] { KuroeObjectName, RuruObjectName })
+        {
+            GameObject root = GameObject.Find(objectName);
+            if (root == null)
+            {
+                Debug.LogWarning($"シーン内に {objectName} が見つかりません。");
+                continue;
+            }
+
+            foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (Material material in renderer.sharedMaterials)
+                {
+                    if (material == null || !IsFacePart(material.name)) continue;
+                    if (!material.HasProperty("_OffsetFactor") || !material.HasProperty("_OffsetUnits")) continue;
+
+                    material.SetFloat("_OffsetFactor", factor);
+                    material.SetFloat("_OffsetUnits", units);
+                    EditorUtility.SetDirty(material);
+                    changed++;
+                }
+            }
+        }
+
+        AssetDatabase.SaveAssets();
+        Debug.Log($"顔パーツのマテリアルを {changed} 件更新しました（OffsetFactor={factor}, OffsetUnits={units}）。");
+    }
+
+    private static bool IsFacePart(string materialName)
+    {
+        string lower = materialName.ToLowerInvariant();
+        foreach (string keyword in FacePartKeywords)
+        {
+            if (lower.Contains(keyword)) return true;
+        }
+        return false;
+    }
+}
