@@ -25,6 +25,29 @@ public static class FaceDecalDepthOffset
         SetOffset(0f, 0f);
     }
 
+    [MenuItem("AIVTuber/表情/Kuroe・Ruruのマテリアル名を表示")]
+    public static void ListMaterials()
+    {
+        foreach (string objectName in new[] { KuroeObjectName, RuruObjectName })
+        {
+            GameObject root = GameObject.Find(objectName);
+            if (root == null)
+            {
+                Debug.LogWarning($"シーン内に {objectName} が見つかりません。");
+                continue;
+            }
+
+            foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (Material material in renderer.sharedMaterials)
+                {
+                    string materialName = material != null ? material.name : "(null)";
+                    Debug.Log($"[Material] {objectName} / {renderer.name} / {materialName} / shader={(material != null ? material.shader.name : "-")}");
+                }
+            }
+        }
+    }
+
     private static void SetOffset(float factor, float units)
     {
         int changed = 0;
