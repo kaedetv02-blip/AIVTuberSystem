@@ -11,7 +11,8 @@ public static class FaceDecalDepthOffset
     private const string RuruObjectName = "Ruru";
     private const float AppliedOffsetFactor = -1f;
     private const float AppliedOffsetUnits = -1f;
-    private static readonly string[] FacePartKeywords = { "eye", "mouth", "brow", "lash", "iris", "highlight" };
+    // Kuroe の顔パーツは FacePatch（MToon10）として別メッシュで重なっている。
+    private static readonly string[] FacePartKeywords = { "eye", "mouth", "brow", "lash", "iris", "highlight", "facepatch", "tongue" };
 
     [MenuItem("AIVTuber/表情/顔パーツの深度オフセットを適用（目・口）")]
     public static void Apply()
@@ -44,6 +45,40 @@ public static class FaceDecalDepthOffset
                     string materialName = material != null ? material.name : "(null)";
                     Debug.Log($"[Material] {objectName} / {renderer.name} / {materialName} / shader={(material != null ? material.shader.name : "-")}");
                 }
+            }
+        }
+    }
+
+    [MenuItem("AIVTuber/表情/顔パーツ素材の深度関連プロパティを表示")]
+    public static void ListDepthProperties()
+    {
+        GameObject root = GameObject.Find(KuroeObjectName);
+        if (root == null)
+        {
+            Debug.LogWarning($"シーン内に {KuroeObjectName} が見つかりません。");
+            return;
+        }
+
+        var printedShaders = new System.Collections.Generic.HashSet<string>();
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            foreach (Material material in renderer.sharedMaterials)
+            {
+                if (material == null || !IsFacePart(material.name)) continue;
+                Shader shader = material.shader;
+                if (!printedShaders.Add(shader.name)) continue;
+
+                for (int i = 0; i < ShaderUtil.GetPropertyCount(shader); i++)
+                {
+                    string propertyName = ShaderUtil.GetPropertyName(shader, i);
+                    string lower = propertyName.ToLowerInvariant();
+                    if (lower.Contains("offset") || lower.Contains("depth") || lower.Contains("ztest") ||
+                        lower.Contains("zwrite") || lower.Contains("queue") || lower.Contains("cull"))
+                    {
+                        Debug.Log($"[DepthProp] {shader.name} / {propertyName} / {ShaderUtil.GetPropertyType(shader, i)}");
+                    }
+                }
+                Debug.Log($"[DepthProp] 例: {renderer.name} / {material.name} / renderQueue={material.renderQueue}");
             }
         }
     }
