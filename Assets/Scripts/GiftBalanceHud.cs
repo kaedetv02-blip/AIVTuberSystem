@@ -101,12 +101,25 @@ public sealed class GiftBalanceHud : MonoBehaviour
         SetTotals(kuroe, ruru);
     }
 
+    private float displayedRuruShare = 0.5f;
+    private float targetRuruShare = 0.5f;
+
+    // 割合バーを瞬間移動させず、なめらかに伸び縮みさせる。
+    private void LateUpdate()
+    {
+        if (ruruFill == null || kuroeFill == null || Mathf.Approximately(displayedRuruShare, targetRuruShare)) return;
+        displayedRuruShare = Mathf.MoveTowards(
+            Mathf.Lerp(displayedRuruShare, targetRuruShare, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime)),
+            targetRuruShare, 0.002f);
+        ruruFill.anchorMax = new Vector2(displayedRuruShare, 1f);
+        kuroeFill.anchorMin = new Vector2(displayedRuruShare, 0f);
+    }
+
     private void SetTotals(int kuroe, int ruru)
     {
         long total = (long)Mathf.Max(0, kuroe) + Mathf.Max(0, ruru);
         float ruruShare = total > 0 ? (float)ruru / total : 0.5f;
-        ruruFill.anchorMax = new Vector2(ruruShare, 1f);
-        kuroeFill.anchorMin = new Vector2(ruruShare, 0f);
+        targetRuruShare = ruruShare;
         int ruruPercent = Mathf.RoundToInt(ruruShare * 100f);
         ruruText.text = $"ルル  {ruru:N0}  ({ruruPercent}%)";
         kuroeText.text = $"クロエ  {kuroe:N0}  ({100 - ruruPercent}%)";

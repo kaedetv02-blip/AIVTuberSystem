@@ -19,6 +19,13 @@ public sealed class StreamChatHud : MonoBehaviour
     private const int MaxConcurrentAvatarRequests = 4;
     private static Sprite roundedSprite;
     private static Sprite circleSprite;
+    private Image statusDot;
+    // CatChatBackdropV2.png の9スライス境界（px）。猫耳・しっぽを歪ませずに高さを変えられる。
+    private static readonly Vector4 ChatFrameBorder = new Vector4(60f, 240f, 60f, 360f);
+    private const float PanelWidth = 500f;
+    private const float PanelHeight = 700f;
+    private const float PanelX = -28f;
+    private const float PanelY = -24f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Install()
@@ -45,10 +52,12 @@ public sealed class StreamChatHud : MonoBehaviour
         swipeAudioSource.volume = 0.7f;
 
         RectTransform panel = CreateImage("Live Chat Panel", transform, new Color(0.07f, 0.075f, 0.1f, 0.98f));
-        panel.anchorMin = panel.anchorMax = new Vector2(1f, 0.5f);
-        panel.pivot = new Vector2(1f, 0.5f);
-        panel.anchoredPosition = new Vector2(-28f, 0f);
-        panel.sizeDelta = new Vector2(500f, 920f);
+        // 右上基準・上端を画面内に固定し、縦方向には動かさない（はみ出し防止）。
+        // 高さ700のため下端は y=-724。右下の時計カードとは縦方向に離れている。
+        panel.anchorMin = panel.anchorMax = new Vector2(1f, 1f);
+        panel.pivot = new Vector2(1f, 1f);
+        panel.anchoredPosition = new Vector2(PanelX, PanelY);
+        panel.sizeDelta = new Vector2(PanelWidth, PanelHeight);
         panel.GetComponent<Image>().sprite = GetRoundedSprite();
         panel.GetComponent<Image>().type = Image.Type.Sliced;
         panel.GetComponent<Image>().enabled = false;
@@ -57,10 +66,18 @@ public sealed class StreamChatHud : MonoBehaviour
         panelShadow.effectDistance = new Vector2(-10f, -12f);
         panelShadow.enabled = false;
 
-        RawImage art = new GameObject("Cat Frame", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        Image art = new GameObject("Cat Frame", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
         art.transform.SetParent(panel, false);
-        art.texture = Resources.Load<Texture2D>("StreamUI/CatChatBackdropV2");
+        Texture2D frameTexture = Resources.Load<Texture2D>("StreamUI/CatChatBackdropV2");
+        if (frameTexture != null)
+        {
+            art.sprite = Sprite.Create(frameTexture, new Rect(0f, 0f, frameTexture.width, frameTexture.height),
+                Vector2.one * 0.5f, 100f, 0, SpriteMeshType.FullRect, ChatFrameBorder);
+            art.type = Image.Type.Sliced;
+            art.pixelsPerUnitMultiplier = frameTexture.width / PanelWidth;
+        }
         art.color = Color.white;
+        art.raycastTarget = false;
         Stretch(art.rectTransform, 0f);
 
         Text title = CreateText("Title", panel, 34, FontStyle.Bold, TextAnchor.MiddleCenter);
@@ -69,11 +86,16 @@ public sealed class StreamChatHud : MonoBehaviour
 
         Text status = CreateText("Status", panel, 19, FontStyle.Bold, TextAnchor.MiddleCenter);
         SetRect(status.rectTransform, new Vector2(62f, -104f), new Vector2(376f, 36f));
-        status.text = "● コメント受付中　・　AIが返信";
+        status.text = "コメント受付中　・　AIが返信";
         status.color = new Color(0.55f, 0.58f, 1f);
+        RectTransform dot = CreateImage("Status Dot", panel, StreamPalette.LiveRed);
+        dot.GetComponent<Image>().sprite = GetCircleSprite();
+        float dotX = 62f + (376f - status.preferredWidth) * 0.5f - 24f;
+        SetRect(dot, new Vector2(dotX, -115f), new Vector2(14f, 14f));
+        statusDot = dot.GetComponent<Image>();
 
         RectTransform viewport = CreateImage("Chat Viewport", panel, Color.clear);
-        SetRect(viewport, new Vector2(48f, -164f), new Vector2(404f, 680f));
+        SetRect(viewport, new Vector2(48f, -164f), new Vector2(404f, PanelHeight - 224f));
         viewport.gameObject.AddComponent<RectMask2D>();
 
         content = new GameObject("Messages", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter)).GetComponent<RectTransform>();
@@ -98,6 +120,29 @@ public sealed class StreamChatHud : MonoBehaviour
         scrollRect.vertical = true;
         scrollRect.movementType = ScrollRect.MovementType.Clamped;
         scrollRect.scrollSensitivity = 28f;
+
+        // 上下に浮遊させず、右からの登場だけを行う。縦位置は常に PanelY で固定。
+        StartCoroutine(SlideIn(panel, PanelX + 90f, PanelX, 0.45f));
+    }
+
+    private static IEnumerator SlideIn(RectTransform rect, float fromX, float toX, float duration)
+    {
+        float elapsed = 0f;
+        while (elapsed < duration && rect != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = 1f - Mathf.Pow(1f - Mathf.Clamp01(elapsed / duration), 3f);
+            rect.anchoredPosition = new Vector2(Mathf.Lerp(fromX, toX, t), PanelY);
+            yield return null;
+        }
+        if (rect != null) rect.anchoredPosition = new Vector2(toX, PanelY);
+    }
+
+    private void Update()
+    {
+        if (statusDot == null) return;
+        float pulse = (Mathf.Sin(Time.unscaledTime * Mathf.PI * 1.4f) + 1f) * 0.5f;
+        statusDot.color = StreamPalette.WithAlpha(StreamPalette.LiveRed, Mathf.Lerp(0.3f, 1f, pulse));
     }
 
     private void AddMessage(string userName, string message, string avatarUrl)
@@ -146,7 +191,7 @@ public sealed class StreamChatHud : MonoBehaviour
             else if (activeAvatarRequests < MaxConcurrentAvatarRequests)
                 StartCoroutine(LoadAvatar(avatarUrl, avatar));
         }
-        StartCoroutine(AnimateMessageIn(row.GetComponent<RectTransform>(), row.GetComponent<CanvasGroup>()));
+        StartCoroutine(AnimateMessageIn(row.GetComponent<RectTransform>(), row.GetComponent<CanvasGroup>(), background));
         if (scrollAnimation != null) StopCoroutine(scrollAnimation);
         scrollAnimation = StartCoroutine(ScrollToBottom());
     }
@@ -192,19 +237,31 @@ public sealed class StreamChatHud : MonoBehaviour
         scrollAnimation = null;
     }
 
-    private static IEnumerator AnimateMessageIn(RectTransform row, CanvasGroup group)
+    // 新着コメント：ぽよんと拡大しながらフェードイン → 枠がブルーに光ってから通常色へ戻る。
+    private static IEnumerator AnimateMessageIn(RectTransform row, CanvasGroup group, Image background)
     {
+        Color normal = background != null ? background.color : Color.clear;
+        Color flash = StreamPalette.WithAlpha(StreamPalette.Blurple * 0.75f, 0.92f);
         group.alpha = 0f;
-        const float duration = 0.24f;
+        const float duration = 0.9f;
         float elapsed = 0f;
         while (elapsed < duration && row != null)
         {
             elapsed += Time.unscaledDeltaTime;
-            float t = 1f - Mathf.Pow(1f - Mathf.Clamp01(elapsed / duration), 3f);
-            group.alpha = t;
+            float t = Mathf.Clamp01(elapsed / duration);
+            float enter = Mathf.Clamp01(t / 0.3f);
+            float u = enter - 1f;
+            float back = 1f + 2.4f * u * u * u + 1.4f * u * u;
+            float scale = Mathf.Lerp(0.9f, 1f, back);
+            row.localScale = new Vector3(scale, scale, 1f);
+            group.alpha = Mathf.Clamp01(enter * 1.5f);
+            if (background != null) background.color = Color.Lerp(flash, normal, t * t);
             yield return null;
         }
-        if (row != null) group.alpha = 1f;
+        if (row == null) yield break;
+        row.localScale = Vector3.one;
+        group.alpha = 1f;
+        if (background != null) background.color = normal;
     }
 
     private static string Escape(string value) => (value ?? "").Replace("<", "＜").Replace(">", "＞");

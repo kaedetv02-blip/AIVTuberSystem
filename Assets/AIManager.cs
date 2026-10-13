@@ -108,6 +108,7 @@ public sealed class SpeechPronunciationRule
 public sealed class ConversationPartnerFacing : MonoBehaviour
 {
     private Animator animator;
+    private Transform spine;
     private Transform chest;
     private Transform upperChest;
     private Transform neck;
@@ -120,6 +121,7 @@ public sealed class ConversationPartnerFacing : MonoBehaviour
     {
         animator = targetAnimator != null ? targetAnimator : GetComponent<Animator>();
         if (animator == null || !animator.isHuman) return;
+        spine = animator.GetBoneTransform(HumanBodyBones.Spine);
         chest = animator.GetBoneTransform(HumanBodyBones.Chest);
         upperChest = animator.GetBoneTransform(HumanBodyBones.UpperChest);
         neck = animator.GetBoneTransform(HumanBodyBones.Neck);
@@ -139,14 +141,16 @@ public sealed class ConversationPartnerFacing : MonoBehaviour
             Vector3 direction = target.position - transform.position;
             direction.y = 0f;
             if (direction.sqrMagnitude > 0.0001f)
-                targetYaw = Mathf.Clamp(Vector3.SignedAngle(transform.forward, direction, transform.up), -38f, 38f);
+                targetYaw = Mathf.Clamp(Vector3.SignedAngle(transform.forward, direction, transform.up), -55f, 55f);
         }
         currentYaw = Mathf.SmoothDampAngle(currentYaw, targetYaw, ref yawVelocity, 0.16f);
         if (Mathf.Abs(currentYaw) < 0.01f) return;
-        ApplyWorldYaw(chest, currentYaw * 0.08f);
-        ApplyWorldYaw(upperChest, currentYaw * 0.12f);
-        ApplyWorldYaw(neck, currentYaw * 0.28f);
-        ApplyWorldYaw(head, currentYaw * 0.52f);
+        // 胴体まで相手の方へ向ける(背中→胸→首→頭へ配分。合計1.0)。
+        ApplyWorldYaw(spine, currentYaw * 0.18f);
+        ApplyWorldYaw(chest, currentYaw * 0.20f);
+        ApplyWorldYaw(upperChest, currentYaw * 0.20f);
+        ApplyWorldYaw(neck, currentYaw * 0.12f);
+        ApplyWorldYaw(head, currentYaw * 0.30f);
     }
 
     private void ApplyWorldYaw(Transform bone, float degrees)
@@ -426,7 +430,7 @@ public class AIManager : MonoBehaviour
     public bool enableStreamingVisualEnhancement = true;
     [Range(0f, 2f)]
     [Tooltip("ネオンの発光量です。上げすぎると肌や白い服が白飛びするため、1前後を推奨します。")]
-    public float streamingBloomIntensity = 1.05f;
+    public float streamingBloomIntensity = 0.35f;
     [Range(0.25f, 2f)]
     [Tooltip("クロエとルルを照らすキー・フィル・リムライトの強さです。")]
     public float characterLightingStrength = 1f;
@@ -461,27 +465,27 @@ public class AIManager : MonoBehaviour
     public Color kuroeSubtitleGradientTop = new Color(0.88f, 0.99f, 1f, 1f);
     [FormerlySerializedAs("kuroeSubtitleGradientEnd")]
     public Color kuroeSubtitleGradientBottom = new Color(0.55f, 0.86f, 1f, 1f);
-    [Tooltip("ルルの各文字へ適用する上側と下側の赤です。")]
+    [Tooltip("ルルの各文字へ適用する上側と下側のピンクです（StreamPalette.Ruru系）。")]
     [FormerlySerializedAs("ruruSubtitleGradientStart")]
-    public Color ruruSubtitleGradientTop = new Color(1f, 0.86f, 0.88f, 1f);
+    public Color ruruSubtitleGradientTop = new Color(1f, 0.88f, 0.95f, 1f);
     [FormerlySerializedAs("ruruSubtitleGradientEnd")]
-    public Color ruruSubtitleGradientBottom = new Color(1f, 0.58f, 0.66f, 1f);
+    public Color ruruSubtitleGradientBottom = new Color(1f, 0.55f, 0.80f, 1f);
 
     [Header("ダンスのアニメーション名（複数セット可）")]
     public string[] kuroeDanceStateNames = { "01-TikTok_かわいくてごめん" };
     public string[] ruruDanceStateNames = { "01-TikTok_かわいくてごめん" };
 
     [Header("キャラクターの表情")]
-    public VRMBlendShapeProxy kuroeFace;
-    public VRMBlendShapeProxy ruruFace;
+    public AvatarFace kuroeFace;
+    public AvatarFace ruruFace;
     [Tooltip("会話中に感情タグで顔を変化させます。オフでは雑談中もニュートラル表情を維持します。")]
     public bool enableConversationFaceAnimation = true;
     [Range(0f, 1f)]
     [Tooltip("Joy/Fun 時の表情ウェイト。口が開きすぎるモデルでは下げて調整します。")]
-    public float smileExpressionWeight = 0.35f;
+    public float smileExpressionWeight = 0.8f;
     [Range(0f, 1f)]
     [Tooltip("Fun 時の表情ウェイト。軽いツッコミ・驚き・ゲーム中の反応に使います。")]
-    public float funExpressionWeight = 0.22f;
+    public float funExpressionWeight = 0.5f;
     [Range(0f, 1f)]
     [Tooltip("Angry 時の表情ウェイト。強すぎる表情にならないよう控えめにします。")]
     public float angryExpressionWeight = 0.45f;
@@ -640,6 +644,27 @@ public class AIManager : MonoBehaviour
     public bool autoFrameChatCamera = true;
     [Range(35f, 55f)] public float chatCameraFieldOfView = 42f;
     [Range(0.1f, 0.5f)] public float chatCameraFrameMargin = 0.18f;
+    [Tooltip("雑談時の構図の距離倍率。1 が既定。小さいほどキャラに近づく。プレイ中に変更すると即座に反映されます。")]
+    [Range(0.6f, 1.2f)] public float chatCameraDistanceScale = 1f;
+    [Tooltip("雑談カメラがキャラへ近づける最短距離（m）。近づけすぎると前髪・頭の内側に入り、目が消えて見えるため下限を設ける。")]
+    [Range(0.8f, 2.4f)] public float chatCameraMinimumDistance = 1.25f;
+    [Tooltip("雑談時のカメラを下へ下げる量（m）。下げると前髪の下から見上げる角度になり、目が前髪で隠れやすい。0 で従来どおり。")]
+    [Range(0f, 0.6f)] public float chatCameraDownOffset = 0f;
+    [Tooltip("雑談時のカメラのワールドX座標の移動量（m）。正で+X方向へ移動。注視点は変えず、カメラの向きだけが追従する。")]
+    [Range(-1f, 1f)] public float chatCameraWorldOffsetX = 0f;
+    [Tooltip("ON にすると、雑談時のカメラのワールドX座標を下の値に固定する（自動構図のX座標を上書き）。")]
+    public bool chatCameraUseAbsoluteX = true;
+    [Tooltip("雑談時のカメラの絶対X座標（ワールド）。chatCameraUseAbsoluteX が ON のときだけ使われる。")]
+    public float chatCameraAbsoluteX = 1.63f;
+    [Tooltip("雑談時のカメラとキャラの頭との最短距離（m）。これより近づけない。近づきすぎると目や口が前髪・顔の内側に入って消えるため、下限を設ける。")]
+    [Range(0.5f, 2.5f)] public float chatCameraMinimumHeadDistance = 1.2f;
+    [Tooltip("雑談時のカメラの向きが、キャラを注視する度合い（0〜1）。0 で正面に固定（位置だけ動く）。1 で従来どおりキャラを注視。固定すると端に穴が出る場合は、0.2〜0.5 程度に上げてください。")]
+    [Range(0f, 1f)] public float chatCameraRotationFollow = 0f;
+    private bool chatCameraReframePending;
+    // 雑談構図の基準となる正面方向。最初の一回だけ決め、以降は固定する。
+    // 毎回カメラの現在位置から方向を求めると、値を変えるたびに少しずつ回転してしまう。
+    private Vector3 chatCameraBaseForward;
+    private bool hasChatCameraBaseForward;
 
     [Header("配信カメラの自然な微動（録画判定・放置判定対策）")]
     [Tooltip("定点カメラの完全静止による『録画動画判定』を防ぐため、ごくわずかな自然な手ブレ・呼吸感をカメラに付加します。")]
@@ -965,8 +990,8 @@ public class AIManager : MonoBehaviour
     private bool lastSubtitleIsKuroe = true;
     private bool lastSubtitleWasGameMode;
     private bool lastSubtitleWasKuroe;
-    private VRM.VRMLookAtHead kuroeLookAtHead;
-    private VRM.VRMLookAtHead ruruLookAtHead;
+    private AvatarFace kuroeLookAtHead;
+    private AvatarFace ruruLookAtHead;
     private ConversationPartnerFacing kuroeConversationFacing;
     private ConversationPartnerFacing ruruConversationFacing;
 
@@ -1092,6 +1117,11 @@ public class AIManager : MonoBehaviour
         if (streamingVisualEnhancer == null)
             streamingVisualEnhancer = gameObject.AddComponent<StreamingVisualEnhancer>();
 
+        // 旧既定値がシーンに保存されている場合だけ、新しい見た目の既定値へ移行する。
+        if (Mathf.Approximately(streamingBloomIntensity, 1.05f)) streamingBloomIntensity = 0.35f;
+        if (ruruSubtitleGradientTop == new Color(1f, 0.86f, 0.88f, 1f)) ruruSubtitleGradientTop = new Color(1f, 0.88f, 0.95f, 1f);
+        if (ruruSubtitleGradientBottom == new Color(1f, 0.58f, 0.66f, 1f)) ruruSubtitleGradientBottom = new Color(1f, 0.55f, 0.80f, 1f);
+
         streamingVisualEnhancer.Configure(
             kuroeAnim,
             ruruAnim,
@@ -1191,11 +1221,16 @@ public class AIManager : MonoBehaviour
         }
 
         Vector3 characterCenter = (kuroeHead.position + ruruHead.position + kuroeHips.position + ruruHips.position) * 0.25f;
-        Vector3 cameraForward = characterCenter - danceFocusCamera.transform.position;
-        cameraForward.y = 0f;
-        if (cameraForward.sqrMagnitude < 0.001f) cameraForward = danceFocusCamera.transform.forward;
-        cameraForward.y = 0f;
-        cameraForward.Normalize();
+        if (!hasChatCameraBaseForward)
+        {
+            Vector3 initialForward = characterCenter - danceFocusCamera.transform.position;
+            initialForward.y = 0f;
+            if (initialForward.sqrMagnitude < 0.001f) initialForward = danceFocusCamera.transform.forward;
+            initialForward.y = 0f;
+            chatCameraBaseForward = initialForward.normalized;
+            hasChatCameraBaseForward = true;
+        }
+        Vector3 cameraForward = chatCameraBaseForward;
 
         // 雑談では見下ろさず、二人と同じ高さから真正面を向く。
         Quaternion frontRotation = Quaternion.LookRotation(cameraForward, Vector3.up);
@@ -1237,7 +1272,7 @@ public class AIManager : MonoBehaviour
         }
 
         // 二人の胴体から頭までを大きく映す。モニター全体を収めるための引き画にはしない。
-        distance = Mathf.Clamp(distance, 1.25f, 2.4f);
+        distance = Mathf.Max(Mathf.Clamp(distance, 1.25f, 2.4f) * chatCameraDistanceScale, chatCameraMinimumDistance);
         if (TopicFrameImageController.TryGetDisplayBounds(out Bounds monitorBounds))
         {
             Vector3 monitorOffset = monitorBounds.center - target;
@@ -1252,9 +1287,40 @@ public class AIManager : MonoBehaviour
             }
         }
 
-        danceFocusCamera.transform.position = target - cameraForward * distance;
-        danceFocusCamera.transform.rotation = frontRotation;
+        // 下げた位置からも同じ注視点を見る。offset=0 のときは従来の正面向きと同じになる。
+        Vector3 cameraPosition = target - cameraForward * distance + Vector3.down * chatCameraDownOffset +
+                                 Vector3.right * chatCameraWorldOffsetX;
+        if (chatCameraUseAbsoluteX) cameraPosition.x = chatCameraAbsoluteX;
+
+        // 近づきすぎると目や口が前髪・顔の内側に入って消えるため、両キャラの頭から最短距離を確保する。
+        for (int pass = 0; pass < 3; pass++)
+        {
+            foreach (Transform head in new[] { kuroeHead, ruruHead })
+            {
+                Vector3 fromHead = cameraPosition - head.position;
+                float headDistance = fromHead.magnitude;
+                if (headDistance > 0.001f && headDistance < chatCameraMinimumHeadDistance)
+                    cameraPosition += fromHead / headDistance * (chatCameraMinimumHeadDistance - headDistance);
+            }
+        }
+
+        danceFocusCamera.transform.position = cameraPosition;
+        // 正面向き（frontRotation）と、キャラを注視する向きを、設定値の割合で混ぜる。
+        Quaternion lookAtCharacters = Quaternion.LookRotation(target - cameraPosition, Vector3.up);
+        danceFocusCamera.transform.rotation = Quaternion.Slerp(frontRotation, lookAtCharacters, chatCameraRotationFollow);
         danceFocusCamera.fieldOfView = chatCameraFieldOfView;
+    }
+
+    // インスペクタの値を変えたら、次の雑談フレームで構図を作り直す（プレイ中に確認できる）。
+    private void OnValidate()
+    {
+        if (Application.isPlaying) chatCameraReframePending = true;
+    }
+
+    [ContextMenu("雑談カメラの構図を今すぐ適用")]
+    private void RequestChatCameraReframe()
+    {
+        chatCameraReframePending = true;
     }
 
     private static bool IsAnimatorPlayingCurrentDance(Animator animator, string[] danceStateNames, int danceIndex, bool isDancing)
@@ -1283,6 +1349,14 @@ public class AIManager : MonoBehaviour
         if (danceFocusCamera == null) return;
         if (!hasDefaultDanceCameraRotation || !hasDefaultChatCameraFrame)
             InitializeChatAndDanceCameraFrames();
+
+        // 雑談中に構図の値が変わっていたら、カメラを新しい構図へ即座に合わせ、基準として記録し直す。
+        if (chatCameraReframePending && !kuroeDancing && !ruruDancing)
+        {
+            chatCameraReframePending = false;
+            FrameChatCameraForUpperBodies();
+            CaptureDefaultChatCameraFrame();
+        }
 
         Transform focusTarget = null;
         if (focusCameraOnSoloDance && kuroeDancing != ruruDancing)
@@ -1504,20 +1578,18 @@ public class AIManager : MonoBehaviour
         {
             if (kuroeAnim != null)
             {
-                kuroeLookAtHead = kuroeAnim.GetComponent<VRM.VRMLookAtHead>();
+                kuroeLookAtHead = kuroeAnim.GetComponent<AvatarFace>();
                 if (kuroeLookAtHead != null)
                 {
                     kuroeLookAtHead.Target = Camera.main.transform;
-                    kuroeLookAtHead.UpdateType = VRM.UpdateType.LateUpdate;
                 }
             }
             if (ruruAnim != null)
             {
-                ruruLookAtHead = ruruAnim.GetComponent<VRM.VRMLookAtHead>();
+                ruruLookAtHead = ruruAnim.GetComponent<AvatarFace>();
                 if (ruruLookAtHead != null)
                 {
                     ruruLookAtHead.Target = Camera.main.transform;
-                    ruruLookAtHead.UpdateType = VRM.UpdateType.LateUpdate;
                 }
             }
         }
@@ -1589,14 +1661,14 @@ public class AIManager : MonoBehaviour
         else
             OverheadCharacterBadge.Create("Kuroe ChatGPT Badge", kuroeAnim, CreateOverheadBadgeSprite(kuroeLogoTexture),
                 overheadChatGptBadgeHeight, overheadChatGptBadgeUiWidth, overheadChatGptBadgeWorldScale,
-                overheadChatGptBadgeBrightness, danceFocusCamera);
+                overheadChatGptBadgeBrightness, danceFocusCamera, "KUROE", StreamPalette.Kuroe, kuroeAudio, 0f);
 
         if (ruruLogoTexture == null)
             Debug.LogWarning("ルル用の頭上ロゴを読み込めません。Assets/Resources/ChatGPTBadgeRuru.png を確認してください。");
         else
             OverheadCharacterBadge.Create("Ruru ChatGPT Badge", ruruAnim, CreateOverheadBadgeSprite(ruruLogoTexture),
                 overheadChatGptBadgeHeight, overheadChatGptBadgeUiWidth, overheadChatGptBadgeWorldScale,
-                overheadChatGptBadgeBrightness, danceFocusCamera);
+                overheadChatGptBadgeBrightness, danceFocusCamera, "RURU", StreamPalette.Ruru, ruruAudio, 0.5f);
     }
 
     private static Sprite CreateOverheadBadgeSprite(Texture2D texture)
@@ -1743,6 +1815,10 @@ public class AIManager : MonoBehaviour
         conversationTopicText.resizeTextMaxSize = 34;
         conversationTopicText.alignment = TextAnchor.MiddleLeft;
         conversationTopicText.color = new Color(0.91f, 0.96f, 1f);
+        // 話題が変わる・表示されるたびに左からスライド登場し、待機中はゆっくり浮遊する。
+        StreamUiMotion topicMotion = StreamUiMotion.Attach(conversationTopicPanel, 2f, 5f, 0.1f);
+        topicMotion.watchText = conversationTopicText;
+        topicMotion.enterSlide = new Vector2(-48f, 0f);
         conversationTopicText.supportRichText = false;
         conversationTopicText.raycastTarget = false;
         conversationTopicPanel.SetActive(false);
@@ -5463,20 +5539,16 @@ public class AIManager : MonoBehaviour
         else { if (!lobbyBGM.isPlaying) { lobbyBGM.UnPause(); if (!lobbyBGM.isPlaying) lobbyBGM.Play(); } }
     }
 
-    private void ResetFace(VRMBlendShapeProxy face)
+    private void ResetFace(AvatarFace face)
     {
         if (face == null) return;
-        face.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.Joy), 0.0f);
-        face.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.Angry), 0.0f);
-        face.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.Sorrow), 0.0f);
-        face.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.Fun), 0.0f);
-        face.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.Neutral), 0.0f);
+        face.ResetEmotions();
     }
 
     // Joy/Fun にはモデルによって口開きが含まれるため弱めに、Angry/Sorrow は
     // 強すぎる印象にならない値に抑える。値を保持して補間することで、発話が
     // 切り替わっても表情が一フレームで飛ばないようにする。
-    private void ApplyDynamicExpression(VRMBlendShapeProxy face, bool isSpeaking, string currentEmotion, FaceExpressionState state)
+    private void ApplyDynamicExpression(AvatarFace face, bool isSpeaking, string currentEmotion, FaceExpressionState state)
     {
         if (face == null) return;
 
@@ -5499,15 +5571,9 @@ public class AIManager : MonoBehaviour
         state.angry = Mathf.MoveTowards(state.angry, targetAngry, maxDelta);
         state.sorrow = Mathf.MoveTowards(state.sorrow, targetSorrow, maxDelta);
 
-        face.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.Joy), state.joy);
-        face.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.Fun), state.fun);
-        face.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.Angry), state.angry);
-        face.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.Sorrow), state.sorrow);
-        face.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.Neutral), 0f);
-
-        FacialExConversationExpression facialEx = face.GetComponent<FacialExConversationExpression>();
-        if (facialEx != null)
-            facialEx.SetConversationState(displayExpression, emotion, true);
+        // VRM 1.0 の標準表情へ割り当てる: Joy=happy / Fun=relaxed / Angry=angry / Sorrow=sad。
+        // 目元の差分PNG（FacialEx）は使わず、モデル側のシェイプキー表情だけで見せる。
+        face.SetEmotion(state.joy, state.fun, state.angry, state.sorrow);
     }
 
     private void ManageExpressions()
@@ -5521,10 +5587,6 @@ public class AIManager : MonoBehaviour
             ResetFace(ruruFace);
             kuroeFaceExpressionState.Clear();
             ruruFaceExpressionState.Clear();
-            if (kuroeFace != null)
-                kuroeFace.GetComponent<FacialExConversationExpression>()?.ClearExpression();
-            if (ruruFace != null)
-                ruruFace.GetComponent<FacialExConversationExpression>()?.ClearExpression();
             return;
         }
         bool previewing = Time.unscaledTime < faceExpressionPreviewUntil;
@@ -6019,12 +6081,29 @@ public class AIManager : MonoBehaviour
 /// キャラクターのHeadボーンを追従するワールド空間UIバッジです。
 /// UIとして描くため、照明・影・ワールド用マテリアルの影響を受けません。
 /// </summary>
+/// <summary>
+/// 頭上ネームプレート（コード生成）。暗い角丸プレート＋キャラ色の縁＋小さめのロゴ＋名前。
+/// 白い話題モニターの前でも名前が読めるようにし、ロゴは旧版より小さくして顔へ視線を集めます。
+/// 待機中はふわふわ浮き、担当キャラの音声再生中は少し大きく・縁が明るくなります。
+/// </summary>
 public class OverheadCharacterBadge : MonoBehaviour
 {
+    private const float ReferencePlateWidth = 360f;
+    private const float PlateHeight = 96f;
+    // ChatGPTBadge*.png 内のロゴ部分（670x372 中の x36-229, y89-282）
+    private static readonly Rect LogoUv = new Rect(0.0537f, 0.2392f, 0.2896f, 0.5215f);
+    private static Sprite plateSprite;
+
     private Transform head;
     private Camera targetCamera;
     private float verticalOffset;
-    private RectTransform rectTransform;
+    private AudioSource voice;
+    private RectTransform plate;
+    private Outline glow;
+    private Color accent;
+    private float phase;
+    private float speaking;
+    private float lastGlowAlpha = -1f;
 
     public static OverheadCharacterBadge Create(
         string badgeName,
@@ -6034,41 +6113,96 @@ public class OverheadCharacterBadge : MonoBehaviour
         float uiWidth,
         float worldScale,
         float brightness,
-        Camera camera)
+        Camera camera,
+        string displayName = null,
+        Color? accentColor = null,
+        AudioSource voiceSource = null,
+        float phaseOffset = 0f)
     {
         if (characterAnimator == null || sprite == null) return null;
 
+        string label = string.IsNullOrEmpty(displayName) ? badgeName : displayName;
+        float plateWidth = 128f + label.Length * 48f;
+
         var badgeObject = new GameObject(badgeName, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
         var badge = badgeObject.AddComponent<OverheadCharacterBadge>();
-        badge.rectTransform = badgeObject.GetComponent<RectTransform>();
-        float aspectRatio = sprite.rect.height / Mathf.Max(0.001f, sprite.rect.width);
-        badge.rectTransform.sizeDelta = new Vector2(uiWidth, uiWidth * aspectRatio);
-        badge.rectTransform.localScale = Vector3.one * worldScale;
+        var root = badgeObject.GetComponent<RectTransform>();
+        root.sizeDelta = new Vector2(plateWidth, PlateHeight);
+        // 旧デザイン(uiWidth)の約60%の実寸に縮小。文字は高解像度で生成して縮めるのでにじみにくい。
+        root.localScale = Vector3.one * (worldScale * uiWidth * 0.6f / ReferencePlateWidth);
 
         var canvas = badgeObject.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.WorldSpace;
         canvas.worldCamera = camera;
         canvas.overrideSorting = true;
         canvas.sortingOrder = short.MaxValue;
-        badgeObject.GetComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+        var scaler = badgeObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+        scaler.dynamicPixelsPerUnit = 2f;
 
-        var imageObject = new GameObject("Image", typeof(RectTransform), typeof(RawImage));
-        imageObject.transform.SetParent(badgeObject.transform, false);
-        var imageRect = imageObject.GetComponent<RectTransform>();
-        imageRect.anchorMin = Vector2.zero;
-        imageRect.anchorMax = Vector2.one;
-        imageRect.offsetMin = Vector2.zero;
-        imageRect.offsetMax = Vector2.zero;
-        var image = imageObject.GetComponent<RawImage>();
-        image.texture = sprite.texture;
-        image.color = Color.white;
-        image.material = CreateBrightnessMaterial(brightness);
-        image.raycastTarget = false;
+        badge.accent = accentColor ?? Color.white;
+
+        // プレート
+        var plateObject = new GameObject("Plate", typeof(RectTransform), typeof(Image), typeof(Outline));
+        plateObject.transform.SetParent(badgeObject.transform, false);
+        badge.plate = plateObject.GetComponent<RectTransform>();
+        badge.plate.anchorMin = Vector2.zero;
+        badge.plate.anchorMax = Vector2.one;
+        badge.plate.offsetMin = Vector2.zero;
+        badge.plate.offsetMax = Vector2.zero;
+        var plateImage = plateObject.GetComponent<Image>();
+        plateImage.sprite = GetPlateSprite();
+        plateImage.type = Image.Type.Sliced;
+        plateImage.color = StreamPalette.WithAlpha(StreamPalette.Ink, 0.84f);
+        plateImage.raycastTarget = false;
+        badge.glow = plateObject.GetComponent<Outline>();
+        badge.glow.effectDistance = new Vector2(3f, -3f);
+        badge.glow.useGraphicAlpha = false;
+
+        // ロゴ（小さめ・彩度控えめ）
+        var logoObject = new GameObject("Logo", typeof(RectTransform), typeof(RawImage));
+        logoObject.transform.SetParent(badge.plate, false);
+        var logoRect = logoObject.GetComponent<RectTransform>();
+        logoRect.anchorMin = logoRect.anchorMax = new Vector2(0f, 0.5f);
+        logoRect.pivot = new Vector2(0f, 0.5f);
+        logoRect.anchoredPosition = new Vector2(16f, 0f);
+        logoRect.sizeDelta = new Vector2(66f, 66f);
+        var logo = logoObject.GetComponent<RawImage>();
+        logo.texture = sprite.texture;
+        logo.uvRect = LogoUv;
+        logo.color = new Color(0.86f, 0.9f, 0.88f, 0.95f);
+        logo.material = CreateBrightnessMaterial(brightness);
+        logo.raycastTarget = false;
+
+        // 名前
+        var nameObject = new GameObject("Name", typeof(RectTransform), typeof(Text), typeof(Outline));
+        nameObject.transform.SetParent(badge.plate, false);
+        var nameRect = nameObject.GetComponent<RectTransform>();
+        nameRect.anchorMin = Vector2.zero;
+        nameRect.anchorMax = Vector2.one;
+        nameRect.offsetMin = new Vector2(96f, 0f);
+        nameRect.offsetMax = new Vector2(-14f, 0f);
+        var nameText = nameObject.GetComponent<Text>();
+        nameText.font = RetroGameFontRuntime.LegacyFont != null
+            ? RetroGameFontRuntime.LegacyFont
+            : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        nameText.text = label;
+        nameText.fontSize = 52;
+        nameText.alignment = TextAnchor.MiddleCenter;
+        nameText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        nameText.color = Color.Lerp(Color.white, badge.accent, 0.18f);
+        nameText.raycastTarget = false;
+        var nameOutline = nameObject.GetComponent<Outline>();
+        nameOutline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+        nameOutline.effectDistance = new Vector2(2f, -2f);
 
         badge.head = FindHead(characterAnimator);
         badge.targetCamera = camera;
         badge.verticalOffset = height;
+        badge.voice = voiceSource;
+        badge.phase = phaseOffset;
         badge.UpdateTransform();
+        badge.UpdateSpeakingVisual();
         return badge;
     }
 
@@ -6081,6 +6215,27 @@ public class OverheadCharacterBadge : MonoBehaviour
         var material = new Material(shader);
         material.SetFloat("_Brightness", Mathf.Max(1f, brightness));
         return material;
+    }
+
+    private static Sprite GetPlateSprite()
+    {
+        if (plateSprite != null) return plateSprite;
+        const int size = 64;
+        const float radius = 28f;
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+        var pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float dx = Mathf.Max(0f, Mathf.Abs(x - 31.5f) - (31.5f - radius));
+            float dy = Mathf.Max(0f, Mathf.Abs(y - 31.5f) - (31.5f - radius));
+            pixels[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f));
+        }
+        texture.SetPixels(pixels);
+        texture.Apply();
+        plateSprite = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0,
+            SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
+        return plateSprite;
     }
 
     private static Transform FindHead(Animator animator)
@@ -6100,18 +6255,36 @@ public class OverheadCharacterBadge : MonoBehaviour
 
     private void LateUpdate()
     {
+        float target = voice != null && voice.isPlaying ? 1f : 0f;
+        speaking = Mathf.MoveTowards(speaking, target, Time.unscaledDeltaTime * 5f);
         UpdateTransform();
+        UpdateSpeakingVisual();
     }
 
     private void UpdateTransform()
     {
         if (head == null) return;
 
-        transform.position = head.position + Vector3.up * verticalOffset;
+        float bob = Mathf.Sin((Time.unscaledTime / 3.2f + phase) * Mathf.PI * 2f) * 0.012f;
+        transform.position = head.position + Vector3.up * (verticalOffset + bob + speaking * 0.02f);
 
         if (targetCamera == null) targetCamera = Camera.main;
         if (targetCamera != null)
             transform.rotation = targetCamera.transform.rotation;
+    }
+
+    private void UpdateSpeakingVisual()
+    {
+        if (plate == null || glow == null) return;
+        float eased = speaking * speaking * (3f - 2f * speaking);
+        float scale = 1f + eased * 0.1f;
+        plate.localScale = new Vector3(scale, scale, 1f);
+
+        float shimmer = 0.06f * Mathf.Sin(Time.unscaledTime * 5f) * eased;
+        float alpha = Mathf.Lerp(0.5f, 1f, eased) + shimmer;
+        if (Mathf.Abs(alpha - lastGlowAlpha) < 0.01f) return;
+        lastGlowAlpha = alpha;
+        glow.effectColor = StreamPalette.WithAlpha(accent, alpha);
     }
 }
 

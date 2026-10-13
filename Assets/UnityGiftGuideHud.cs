@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -21,11 +22,10 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
     private Text kuroeActionLabel;
     private Text clockLabel;
     private Image liveClockDot;
-    private RectTransform liveClockCard;
     private string lastClockText;
 
-    private static readonly Color KuroeAccent = new Color(0.25f, 0.85f, 1.0f); // 鮮やかなシアン
-    private static readonly Color RuruAccent = new Color(1.0f, 0.40f, 0.70f);  // 鮮やかなネオンピンク
+    private static readonly Color KuroeAccent = StreamPalette.Kuroe; // 鮮やかなシアン
+    private static readonly Color RuruAccent = StreamPalette.Ruru;  // 鮮やかなネオンピンク
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void CreateForStream()
@@ -167,12 +167,7 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
 
         // 放置対策として時刻だけでなく、LIVE状態も目で追えるように点滅させる。
         float pulse = (Mathf.Sin(Time.unscaledTime * Mathf.PI * 1.6f) + 1f) * 0.5f;
-        liveClockDot.color = new Color(1f, 0.13f, 0.22f, Mathf.Lerp(0.28f, 1f, pulse));
-        if (liveClockCard != null)
-        {
-            float scale = Mathf.Lerp(0.992f, 1.008f, pulse);
-            liveClockCard.localScale = new Vector3(scale, scale, 1f);
-        }
+        liveClockDot.color = StreamPalette.WithAlpha(StreamPalette.LiveRed, Mathf.Lerp(0.28f, 1f, pulse));
     }
 
     private void CreateHud()
@@ -202,11 +197,106 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
         clockLabel = CreateClockCard(guideRoot.transform, new Vector2(-28f, -270f));
 
         // 上カード: RURU (バラ)
-        ruruActionLabel = CreateGiftCard(guideRoot.transform, "RuruCard", new Vector2(-28f, -348f), RuruAccent, ruruIcon, roseGiftIcon, "RURU");
+        ruruActionLabel = CreateGiftCard(guideRoot.transform, "RuruCard", new Vector2(-28f, -358f), RuruAccent, ruruIcon, roseGiftIcon, "RURU");
 
         // 下カード: KUROE (TikTok)
-        kuroeActionLabel = CreateGiftCard(guideRoot.transform, "KuroeCard", new Vector2(-28f, -454f), KuroeAccent, kuroeIcon, tiktokGiftIcon, "KUROE");
+        kuroeActionLabel = CreateGiftCard(guideRoot.transform, "KuroeCard", new Vector2(-28f, -462f), KuroeAccent, kuroeIcon, tiktokGiftIcon, "KUROE");
+        AddMotion();
         UpdateClock();
+    }
+
+    /// <summary>
+    /// 右下HUDの動き。縦方向には動かさず、右からの登場と、ギフトアイコンの小さな首振りだけを行う。
+    /// カードの位置が揺れないため、上下の隣接カードと重ならない。
+    /// </summary>
+    private void AddMotion()
+    {
+        string[] names = { "LiveClock", "RuruCard", "KuroeCard" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            Transform card = guideRoot.transform.Find(names[i]);
+            if (card == null) continue;
+            StartCoroutine(SlideIn((RectTransform)card, 80f + i * 40f, i * 0.18f));
+
+            if (i == 0) continue;
+            Transform background = card.Find("BlackBackground");
+            if (background != null) StartCoroutine(Shimmer((RectTransform)background, 6f, i * 1.4f, 0.16f));
+            Transform gift = card.Find("BlackBackground/GiftImage");
+            if (gift != null) StartCoroutine(WiggleRotation((RectTransform)gift, 3.6f, i * 1.8f));
+        }
+    }
+
+    private static IEnumerator SlideIn(RectTransform rect, float slideDistance, float delay)
+    {
+        Vector2 target = rect.anchoredPosition;
+        rect.anchoredPosition = target + new Vector2(slideDistance, 0f);
+        yield return new WaitForSecondsRealtime(delay);
+        const float duration = 0.5f;
+        float elapsed = 0f;
+        while (elapsed < duration && rect != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = 1f - Mathf.Pow(1f - Mathf.Clamp01(elapsed / duration), 3f);
+            rect.anchoredPosition = Vector2.Lerp(target + new Vector2(slideDistance, 0f), target, t);
+            yield return null;
+        }
+        if (rect != null) rect.anchoredPosition = target;
+    }
+
+    // 背景の中を斜めに白い光が一度流れる演出。背景の Mask で角丸の外にはみ出さない。
+    // 位置は背景の中だけで動き、カード自体は動かない。
+    private static IEnumerator Shimmer(RectTransform background, float period, float delay, float alpha)
+    {
+        GameObject bandObject = new GameObject("ShimmerBand", typeof(RectTransform), typeof(Image));
+        bandObject.transform.SetParent(background, false);
+        RectTransform band = (RectTransform)bandObject.transform;
+        band.anchorMin = band.anchorMax = new Vector2(0.5f, 0.5f);
+        band.pivot = new Vector2(0.5f, 0.5f);
+        band.sizeDelta = new Vector2(44f, 200f);
+        band.localRotation = Quaternion.Euler(0f, 0f, 22f);
+        Image bandImage = bandObject.GetComponent<Image>();
+        bandImage.raycastTarget = false;
+        bandImage.color = new Color(1f, 1f, 1f, 0f);
+
+        yield return new WaitForSecondsRealtime(delay);
+        const float sweepDuration = 1.2f;
+        while (background != null && band != null)
+        {
+            float elapsed = 0f;
+            while (elapsed < sweepDuration && band != null)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / sweepDuration);
+                band.anchoredPosition = new Vector2(Mathf.Lerp(-200f, 200f, t), 0f);
+                // 両端ではほぼ透明、中央で最も明るくなる。
+                bandImage.color = new Color(1f, 1f, 1f, alpha * Mathf.Sin(t * Mathf.PI));
+                yield return null;
+            }
+            if (band == null) yield break;
+            bandImage.color = new Color(1f, 1f, 1f, 0f);
+            yield return new WaitForSecondsRealtime(Mathf.Max(0.1f, period - sweepDuration));
+        }
+    }
+
+    // 一往復の首振りを短時間だけ行い、残りは静止させる。回転のみで位置は変えない。
+    private static IEnumerator WiggleRotation(RectTransform rect, float interval, float delay)
+    {
+        yield return new WaitForSecondsRealtime(delay);
+        const float duration = 0.6f;
+        while (rect != null)
+        {
+            float elapsed = 0f;
+            while (elapsed < duration && rect != null)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                rect.localRotation = Quaternion.Euler(0f, 0f, 7f * Mathf.Sin(t * Mathf.PI * 4f) * (1f - t));
+                yield return null;
+            }
+            if (rect == null) yield break;
+            rect.localRotation = Quaternion.identity;
+            yield return new WaitForSecondsRealtime(Mathf.Max(0.1f, interval - duration));
+        }
     }
 
     private Text CreateClockCard(Transform parent, Vector2 position)
@@ -215,7 +305,6 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
         RectTransform clockCard = Card(parent, "LiveClock", position, new Vector2(300f, 62f),
             Color.black, new Color(1f, 1f, 1f, 0.28f),
             new Vector2(1f, 0.5f), new Vector2(1f, 0.5f));
-        liveClockCard = clockCard;
 
         GameObject dotObject = new GameObject("LiveDot", typeof(RectTransform), typeof(Image));
         dotObject.transform.SetParent(clockCard, false);
@@ -225,7 +314,7 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
         dotRect.sizeDelta = new Vector2(15f, 15f);
         Image dotImage = dotObject.GetComponent<Image>();
         dotImage.sprite = GetCircleSprite();
-        dotImage.color = new Color(1f, 0.13f, 0.22f, 1f);
+        dotImage.color = StreamPalette.LiveRed;
         dotImage.raycastTarget = false;
         liveClockDot = dotImage;
 
@@ -276,6 +365,9 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
         bgImg.type = Image.Type.Sliced;
         bgImg.color = Color.black; // 完全な黒背景！
         bgImg.raycastTarget = false;
+        // 光の帯が角丸の外へ出ないよう、背景の形でマスクする（子要素は背景の中に収まる）。
+        Mask bgMask = bgObj.AddComponent<Mask>();
+        bgMask.showMaskGraphic = true;
 
         // 3. 左側：角丸四角形アバターアイコン
         GameObject iconFrameObj = new GameObject("AvatarFrame", typeof(RectTransform), typeof(Image));

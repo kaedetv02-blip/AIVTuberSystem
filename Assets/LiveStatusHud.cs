@@ -201,7 +201,7 @@ public sealed class LiveStatusHud : MonoBehaviour
 
         CanvasScaler scaler = canvasObj.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1080, 1920);
+        scaler.referenceResolution = new Vector2(1920, 1080); // 16:9配信に統一
         scaler.matchWidthOrHeight = 0.5f;
 
         GraphicRaycaster raycaster = canvasObj.GetComponent<GraphicRaycaster>();
@@ -245,7 +245,7 @@ public sealed class LiveStatusHud : MonoBehaviour
         dotRect.sizeDelta = new Vector2(11f, 11f);
         liveDotImage = dotObj.GetComponent<Image>();
         liveDotImage.sprite = GetOrCreateCircleSprite();
-        liveDotImage.color = new Color(1f, 0.23f, 0.36f, 1f);
+        liveDotImage.color = StreamPalette.LiveRed;
         liveDotImage.raycastTarget = false;
 
         // 4. "LIVE" ラベル

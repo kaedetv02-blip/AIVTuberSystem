@@ -9,6 +9,9 @@ public class CharacterMover : MonoBehaviour
     [Header("Sitting-down approach")]
     [Tooltip("How far in front of the sofa the character starts the SittingDown animation. The final Sitting Idle position remains unchanged.")]
     [Min(0f)] public float sittingDownApproachOffset = 0.12f;
+    [Tooltip("Vertical offset applied while seated (meters, negative = lower).")] public float seatedYOffset = -0.04f;
+    [Tooltip("Extra vertical offset only for the Ruru VRM (her sitting pose floats above the sofa; negative = lower). Tune in Inspector.")] public float ruruExtraSeatedYOffset = 0f;
+    [Tooltip("Extra vertical offset for both characters while seated (negative = lower).")] public float commonExtraSeatedYOffset = 0f;
 
     // 【追加】キャラクターごとにダンスの箱の名前をInspectorから設定できるようにする
     [HideInInspector] public string danceStateName = "";
@@ -76,7 +79,8 @@ public class CharacterMover : MonoBehaviour
         {
             if (isReturningToSeat)
             {
-                transform.position = initialPosition;
+                float extra = commonExtraSeatedYOffset + (name.IndexOf("Ruru", System.StringComparison.OrdinalIgnoreCase) >= 0 ? ruruExtraSeatedYOffset : 0f);
+                transform.position = initialPosition + Vector3.up * (seatedYOffset + extra);
                 isReturningToSeat = false;
             }
             transform.rotation = Quaternion.Lerp(transform.rotation, initialRotation, Time.deltaTime * 5f);
