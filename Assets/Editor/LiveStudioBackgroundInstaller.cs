@@ -5,9 +5,9 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// ライブスタジオ背景をシーンへ設置・撤去するエディター拡張。
+/// 猫カフェ背景（LiveStudioBackground）をシーンへ設置・撤去するエディター拡張。
 /// ・ソファ（名前に "sofa" を含む、カメラに一番近い表示中のオブジェクト）の真下に床の中心を置き、
-///   カメラ → ソファ の向きを「奥」として、LEDウォールがソファの後ろに来るように自動で配置します。
+///   カメラ → ソファ の向きを「奥」として、窓のある壁がソファの後ろに来るように自動で配置します。
 /// ・既存の背景（Room 2 / Campsite Day / room_studio_01）は隠すだけで削除しません。
 ///   ソファがそれらの中にある場合は、ソファ以外の見た目とライトだけをオフにします。
 /// ・撤去メニューで、隠したものを元に戻します。
@@ -18,16 +18,15 @@ public static class LiveStudioBackgroundInstaller
     private const string MaterialFolder = "Assets/LiveStudio";
     private static readonly string[] EnvironmentNames = { "Room 2 Environment", "Campsite Day Environment", "room_studio_01" };
 
-    [MenuItem("AIVTuber/背景/ライブスタジオ背景を設置")]
+    [MenuItem("AIVTuber/背景/猫カフェ背景を設置")]
     public static void Install()
     {
         Shader screenShader = Shader.Find("AIVTuber/LiveStudioScreen");
-        Shader neonShader = Shader.Find("AIVTuber/LiveStudioNeon");
-        Shader beamShader = Shader.Find("AIVTuber/LiveStudioBeam");
+        Shader glowShader = Shader.Find("AIVTuber/LiveStudioNeon");
         Shader litShader = Shader.Find("Universal Render Pipeline/Lit");
-        if (screenShader == null || neonShader == null || beamShader == null || litShader == null)
+        if (screenShader == null || glowShader == null || litShader == null)
         {
-            Debug.LogError("ライブスタジオ用シェーダーが見つかりません。Assets/Shaders/LiveStudioScreen / LiveStudioNeon / LiveStudioBeam.shader を確認してください。");
+            Debug.LogError("背景用シェーダーが見つかりません。Assets/Shaders/LiveStudioScreen.shader と LiveStudioNeon.shader を確認してください。");
             return;
         }
 
@@ -47,21 +46,29 @@ public static class LiveStudioBackgroundInstaller
             Debug.LogWarning("ソファが見つからなかったため、カメラの前方 2.5m を基準に配置します。");
 
         if (!AssetDatabase.IsValidFolder(MaterialFolder)) AssetDatabase.CreateFolder("Assets", "LiveStudio");
-        // スクリーン：前回の設置で保存された値が残らないよう、毎回ここで設定し直す
-        Material screen = GetMaterial("LED Screen.mat", screenShader);
-        SetupScreen(screen, new Vector4(360, 150, 0, 0), 0f);
-        Material side = GetMaterial("LED Side Panel.mat", screenShader);
-        SetupScreen(side, new Vector4(48, 150, 0, 0), 1f);
-        // 壁・天井：夜の部屋らしい、ほんのり紫がかった濃紺。床：あたたかい濃い木目色の、少しだけ艶のある床
-        Material black = GetMaterial("Studio Black.mat", litShader);
-        SetupLit(black, new Color(0.035f, 0.03f, 0.06f), 0.25f, 0f);
-        Material floor = GetMaterial("Studio Floor.mat", litShader);
-        SetupLit(floor, new Color(0.09f, 0.055f, 0.04f), 0.55f, 0f);
-        Material neon = GetMaterial("Studio Neon.mat", neonShader);
-        Material beam = GetMaterial("Studio Beam.mat", beamShader);
+
+        // 窓の外の景色（前回の設置で保存された値が残らないよう、毎回ここで設定し直す）
+        Material screen = GetMaterial("Cafe Window View.mat", screenShader);
+        screen.SetFloat("_Speed", 1f);
+        screen.SetFloat("_Intensity", 1.15f);
+        screen.SetFloat("_DayCycleSeconds", 480f);
+        screen.SetFloat("_Variant", 0f);
+        EditorUtility.SetDirty(screen);
+
+        // 木の床・漆喰の壁・家具の木目は、テクスチャを自動生成して使う
+        Material floor = GetMaterial("Cafe Floor.mat", litShader);
+        SetupLit(floor, Color.white, 0.35f, CreateTexture("Cafe Floor Planks.png", 512, FloorPlanks));
+        Material wall = GetMaterial("Cafe Wall.mat", litShader);
+        SetupLit(wall, Color.white, 0.1f, CreateTexture("Cafe Wall Plaster.png", 256, Plaster));
+        Material wood = GetMaterial("Cafe Wood.mat", litShader);
+        SetupLit(wood, Color.white, 0.3f, CreateTexture("Cafe Wood Grain.png", 256, WoodGrain));
+        // 色は部品ごとに MaterialPropertyBlock で付ける、無地のマテリアル
+        Material lit = GetMaterial("Cafe Lit.mat", litShader);
+        SetupLit(lit, Color.white, 0.2f, null);
+        Material glow = GetMaterial("Cafe Glow.mat", glowShader);
 
         GameObject root = new GameObject(RootName);
-        Undo.RegisterCreatedObjectUndo(root, "Install Live Studio");
+        Undo.RegisterCreatedObjectUndo(root, "Install Cat Cafe");
 
         // 配置：床の中心 = ソファの真下、+Z = カメラから見た奥
         Vector3 cameraPosition = camera.transform.position;
@@ -73,32 +80,35 @@ public static class LiveStudioBackgroundInstaller
         root.transform.SetPositionAndRotation(anchor, Quaternion.LookRotation(forward, Vector3.up));
 
         LiveStudioBackground studio = root.AddComponent<LiveStudioBackground>();
-        float cameraDistance = Vector3.Distance(Flat(cameraPosition), Flat(anchor));
-        float sofaDepth = sofa != null ? Mathf.Max(sofaBounds.extents.x, sofaBounds.extents.z) : 0.6f;
-        studio.wallDistance = sofaDepth + 2.4f;
-        studio.roomFront = -(cameraDistance + 5f);
+        Vector3 toAnchor = anchor - cameraPosition;
+        toAnchor.y = 0f;
+        float cameraDistance = toAnchor.magnitude;
+        // ソファの奥行きの半分（カメラから見た奥行き方向の大きさ）
+        float sofaHalfDepth = sofa != null ? Mathf.Abs(sofaBounds.extents.x * forward.x) + Mathf.Abs(sofaBounds.extents.z * forward.z) : 0.5f;
+        studio.wallDistance = sofaHalfDepth + 1.6f;
+        studio.roomFront = -(cameraDistance + 4f);
         studio.screenMaterial = screen;
-        studio.sidePanelMaterial = side;
-        studio.blackMaterial = black;
+        studio.litMaterial = lit;
         studio.floorMaterial = floor;
-        studio.neonMaterial = neon;
-        studio.beamMaterial = beam;
+        studio.wallMaterial = wall;
+        studio.woodMaterial = wood;
+        studio.glowMaterial = glow;
         studio.Build();
 
         HideEnvironments(studio, sofa);
 
         Undo.RecordObject(camera, "Live Studio camera background");
         camera.clearFlags = CameraClearFlags.SolidColor;
-        camera.backgroundColor = Color.black;
+        camera.backgroundColor = new Color(0.2f, 0.17f, 0.14f);
 
         EditorSceneManager.MarkSceneDirty(root.scene);
         Selection.activeGameObject = root;
         AssetDatabase.SaveAssets();
-        Debug.Log($"ライブスタジオ背景を設置しました。基準のソファ: {(sofa != null ? sofa.name : "なし")} / " +
-                  $"カメラ→ソファ {cameraDistance:0.00}m / LEDウォールはソファの {studio.wallDistance:0.0}m 奥");
+        Debug.Log($"猫カフェ背景を設置しました。基準のソファ: {(sofa != null ? sofa.name : "なし")} / " +
+                  $"カメラ→ソファ {cameraDistance:0.00}m / 窓のある壁はソファの {studio.wallDistance:0.0}m 奥");
     }
 
-    [MenuItem("AIVTuber/背景/ライブスタジオ背景を撤去して元の背景を戻す")]
+    [MenuItem("AIVTuber/背景/猫カフェ背景を撤去して元の背景を戻す")]
     public static void UninstallMenu()
     {
         Uninstall(true);
@@ -263,29 +273,90 @@ public static class LiveStudioBackgroundInstaller
         return material;
     }
 
-    private static void SetupScreen(Material material, Vector4 cells, float variant)
-    {
-        material.SetFloat("_Speed", 1f);
-        material.SetFloat("_Intensity", 1.1f);
-        material.SetVector("_Cells", cells);
-        material.SetFloat("_Gap", 0.08f);
-        material.SetFloat("_LedVisibility", 0.35f);
-        material.SetFloat("_SceneSeconds", 24f);
-        material.SetFloat("_Variant", variant);
-        EditorUtility.SetDirty(material);
-    }
-
-    private static void SetupLit(Material material, Color color, float smoothness, float metallic)
+    private static void SetupLit(Material material, Color color, float smoothness, Texture2D texture)
     {
         material.SetColor("_BaseColor", color);
         material.SetFloat("_Smoothness", smoothness);
-        material.SetFloat("_Metallic", metallic);
+        material.SetFloat("_Metallic", 0f);
+        if (texture != null) material.SetTexture("_BaseMap", texture);
         // 両面描画（裏から見ても抜けない）
         material.SetFloat("_Cull", (float)CullMode.Off);
-        // 反射プローブ（古い背景が写り込んでいる）を使わない。ライトのハイライトだけが映る。
+        // 反射プローブ（古い背景が写り込んでいる）を使わない
         material.SetFloat("_EnvironmentReflections", 0f);
         material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
         EditorUtility.SetDirty(material);
+    }
+
+    // ---- テクスチャの自動生成（PNG として Assets/LiveStudio に保存） ----
+
+    private static Texture2D CreateTexture(string fileName, int size, System.Func<float, float, Color> painter)
+    {
+        string path = MaterialFolder + "/" + fileName;
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        Color[] pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+            pixels[y * size + x] = painter(x / (float)size, y / (float)size);
+        texture.SetPixels(pixels);
+        texture.Apply();
+        System.IO.File.WriteAllBytes(System.IO.Path.Combine(Application.dataPath, "..", path), texture.EncodeToPNG());
+        Object.DestroyImmediate(texture);
+        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+        TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
+        if (importer != null)
+        {
+            importer.wrapMode = TextureWrapMode.Repeat;
+            importer.anisoLevel = 4;
+            importer.SaveAndReimport();
+        }
+
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+    }
+
+    // 1 枚 = 2m 四方。幅 20cm の板が 10 枚並ぶ、あたたかい色のフローリング
+    private static Color FloorPlanks(float u, float v)
+    {
+        const int planks = 10;
+        int plank = Mathf.FloorToInt(u * planks);
+        float inPlank = u * planks - plank;
+        // 板ごとに継ぎ目の位置をずらす
+        float offset = Hash(plank) * 1f;
+        float along = Mathf.Repeat(v + offset, 1f);
+        int piece = Mathf.FloorToInt((v + offset) * 2f);
+        float tone = 0.85f + 0.3f * Hash(plank * 31 + piece);
+        float grain = 0.9f + 0.1f * Mathf.Sin((inPlank * 6f + Mathf.PerlinNoise(plank * 3.1f, along * 4f) * 4f) * 6.2831f)
+                    + 0.06f * (Mathf.PerlinNoise(inPlank * 3f + plank * 7f, along * 40f) - 0.5f);
+        Color baseColor = new Color(0.62f, 0.42f, 0.27f) * tone * grain;
+        float seamX = Mathf.Min(inPlank, 1f - inPlank);
+        float seamY = Mathf.Min(Mathf.Repeat(along * 2f, 1f), 1f - Mathf.Repeat(along * 2f, 1f));
+        float seam = Mathf.Min(Mathf.SmoothStep(0f, 1f, seamX / 0.03f), Mathf.SmoothStep(0f, 1f, seamY / 0.006f));
+        Color color = Color.Lerp(baseColor * 0.45f, baseColor, seam);
+        color.a = 1f;
+        return color;
+    }
+
+    // あたたかいクリーム色の漆喰（ほんのりムラ）
+    private static Color Plaster(float u, float v)
+    {
+        float n = Mathf.PerlinNoise(u * 6f, v * 6f) * 0.6f + Mathf.PerlinNoise(u * 24f + 5f, v * 24f) * 0.4f;
+        Color color = Color.Lerp(new Color(0.88f, 0.82f, 0.72f), new Color(0.95f, 0.9f, 0.82f), n);
+        color.a = 1f;
+        return color;
+    }
+
+    // 家具用の木目（縦方向）
+    private static Color WoodGrain(float u, float v)
+    {
+        float rings = Mathf.Sin((u * 14f + Mathf.PerlinNoise(u * 2f, v * 3f) * 3f) * 6.2831f) * 0.5f + 0.5f;
+        float fine = Mathf.PerlinNoise(u * 60f, v * 4f);
+        Color color = Color.Lerp(new Color(0.5f, 0.33f, 0.2f), new Color(0.66f, 0.47f, 0.3f), rings * 0.6f + fine * 0.4f);
+        color.a = 1f;
+        return color;
+    }
+
+    private static float Hash(int n)
+    {
+        return Mathf.Repeat(Mathf.Sin(n * 127.1f) * 43758.5453f, 1f);
     }
 
     private static GameObject FindInScene(string name)

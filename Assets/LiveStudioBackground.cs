@@ -2,83 +2,67 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// のんびりした夜の「ねこ部屋」背景。濃紺の部屋・猫テーマの映像が流れる大型スクリーン・
-/// スクリーン上の電球ガーランド・眠り猫と肉球のネオンサイン・床の肉球の足あと・ゆっくり動くやわらかいライトで構成する。
-/// このオブジェクトの位置が床の中心（ソファの真下）、向き（+Z）がカメラから見て奥の方向。
-/// 位置と向きはインストーラーがカメラとソファから自動で決める。手で動かすと子ごと動く。
+/// 昼下がりの「猫カフェ」背景。ソファだけ残して、まわりをプログラムで組み立てる。
+/// 木の床・クリーム色の漆喰壁と腰板・外の景色が流れる大きな窓（カーテン・窓辺の猫）・キャットタワー・
+/// 壁の棚とキャットステップ・黒板の看板・ペンダントライト・電球のガーランド・観葉植物・くつろぐ猫たち。
+/// 猫は呼吸し、しっぽを揺らし、ときどき首をかしげる。窓から差しこむ光は、窓の外の時間帯（昼→夕焼け→夕暮れ）に合わせて変わる。
+/// このオブジェクトの位置が床の中心（ソファの真下）、向き（+Z）がカメラから見て奥の方向。位置と向きはインストーラーが自動で決める。
 /// （クラス名は以前のライブスタジオ版と同じ。シーンに置いたものをそのまま作り直せるように残している）
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class LiveStudioBackground : MonoBehaviour
 {
     [Header("寸法（m）。z は奥行き方向（+z が奥、0 がソファの位置）")]
-    public float wallDistance = 3.2f;
-    public float wallWidth = 12f;
-    public float wallHeight = 5f;
-    public float wallBottom = 0.3f;
-    public float roomHalfWidth = 9f;
-    public float roomHeight = 7f;
-    public float roomFront = -10f;
-
-    [Header("スクリーン左右")]
-    public float sideGap = 0.6f;
-    public float sideWidth = 1.6f;
-    [Tooltip("右側に縦長スクリーンを置く（左側は眠り猫のネオンサイン）")]
-    public bool rightSidePanel = true;
+    [Tooltip("ソファから奥の壁（窓のある壁）までの距離")]
+    public float wallDistance = 2.4f;
+    public float roomHalfWidth = 6f;
+    public float roomHeight = 3.4f;
+    public float roomFront = -8f;
+    public float windowWidth = 4.2f;
+    public float windowHeight = 1.7f;
+    public float windowBottom = 1.05f;
+    public float wainscotHeight = 0.95f;
 
     [Header("マテリアル（インストーラーが設定）")]
     public Material screenMaterial;
-    public Material sidePanelMaterial;
-    public Material blackMaterial;
+    public Material litMaterial;
     public Material floorMaterial;
-    public Material neonMaterial;
-    public Material beamMaterial;
+    public Material wallMaterial;
+    public Material woodMaterial;
+    public Material glowMaterial;
 
-    [Header("配色")]
-    public Color bulbColor = new Color(1f, 0.72f, 0.42f);
-    public Color catSignColor = new Color(1f, 0.55f, 0.85f);
-    public Color accentColor = new Color(0.55f, 0.85f, 1f);
-    public Color pawColor = new Color(1f, 0.6f, 0.72f);
-    public Color[] softLightColors =
-    {
-        new Color(1f, 0.7f, 0.5f),
-        new Color(0.75f, 0.6f, 1f),
-        new Color(0.55f, 0.95f, 0.85f),
-    };
-
-    [Header("電球ガーランド")]
-    [Range(0, 60)] public int bulbCount = 34;
-    public float garlandSag = 0.45f;
-
-    [Header("床の足あと")]
-    [Range(0, 12)] public int pawPrintCount = 7;
-
-    [Header("やわらかいライト（ゆっくり動く）")]
-    [Range(0, 6)] public int softLightCount = 3;
-    [Tooltip("キャラが照らされすぎる場合は下げてください。")]
-    public float softLightIntensity = 45f;
-    public float softLightRange = 14f;
-    public float softLightSpotAngle = 34f;
-    public float softLightSpeed = 0.18f;
-    [Tooltip("光の筋の明るさ。0 で非表示。")]
-    public float beamIntensity = 0.06f;
-
-    [Header("スクリーンの照り返し（床やソファを映像の色で照らす）")]
-    public float washIntensity = 35f;
+    [Header("明るさ")]
+    [Tooltip("部屋全体の環境光。暗い場合は明るくしてください。")]
+    public Color ambientColor = new Color(0.42f, 0.36f, 0.3f);
+    [Tooltip("ペンダントライト1灯あたりの明るさ")]
+    public float pendantIntensity = 20f;
+    [Tooltip("窓から差しこむ光の明るさ（昼の値。夕方は自動で弱く・赤くなる）")]
+    public float windowLightIntensity = 40f;
+    public Color bulbColor = new Color(1f, 0.74f, 0.45f);
 
     // インストーラーが隠したもの。撤去時に元へ戻す。
     [HideInInspector] public List<GameObject> deactivatedObjects = new List<GameObject>();
     [HideInInspector] public List<Renderer> disabledRenderers = new List<Renderer>();
     [HideInInspector] public List<Light> disabledLights = new List<Light>();
 
-    private readonly List<Light> softLights = new List<Light>();
-    private readonly List<Renderer> beams = new List<Renderer>();
-    private Light wash;
-    private MaterialPropertyBlock block;
+    private static readonly Color Orange = new Color(0.95f, 0.6f, 0.3f);
+    private static readonly Color Gray = new Color(0.55f, 0.56f, 0.6f);
+    private static readonly Color White = new Color(0.93f, 0.92f, 0.9f);
+    private static readonly Color Black = new Color(0.12f, 0.11f, 0.12f);
+    private static readonly Color Cream = new Color(0.96f, 0.9f, 0.8f);
+
+    private readonly List<Transform> catBodies = new List<Transform>();
+    private readonly List<Transform> catTails = new List<Transform>();
+    private readonly List<Transform> catHeads = new List<Transform>();
+    private readonly List<Transform> swayers = new List<Transform>();
+    private Light windowLight;
+    private int ambientFramesLeft;
+    private Mesh earMesh;
 
     private void OnEnable()
     {
         CollectRuntimeObjects();
+        ambientFramesLeft = 3;
     }
 
     private void Start()
@@ -87,7 +71,7 @@ public sealed class LiveStudioBackground : MonoBehaviour
         if (streamCamera != null)
         {
             streamCamera.clearFlags = CameraClearFlags.SolidColor;
-            streamCamera.backgroundColor = Color.black;
+            streamCamera.backgroundColor = new Color(0.2f, 0.17f, 0.14f);
         }
     }
 
@@ -101,317 +85,456 @@ public sealed class LiveStudioBackground : MonoBehaviour
     {
         for (int i = transform.childCount - 1; i >= 0; i--) SafeDestroy(transform.GetChild(i).gameObject);
 
-        float center = (roomFront + wallDistance + 1f) * 0.5f;
-        float length = wallDistance + 1f - roomFront;
-        float backZ = wallDistance + 1f;
-        float wallCenterY = wallBottom + wallHeight * 0.5f;
-        float sideX = wallWidth * 0.5f + sideGap + sideWidth * 0.5f;
+        float W = wallDistance;
+        float center = (roomFront + W) * 0.5f;
+        float length = W - roomFront;
+        float halfWindow = windowWidth * 0.5f;
+        float windowTop = windowBottom + windowHeight;
 
-        // 部屋（両面描画のマテリアルなので、裏から見ても抜けない）
-        Transform shell = CreateGroup("Room Shell");
-        CreateQuad(shell, "Floor", floorMaterial, new Vector3(0, 0, center), Quaternion.Euler(90, 0, 0), new Vector3(roomHalfWidth * 2f, length, 1));
-        CreateQuad(shell, "Ceiling", blackMaterial, new Vector3(0, roomHeight, center), Quaternion.Euler(-90, 0, 0), new Vector3(roomHalfWidth * 2f, length, 1));
-        CreateQuad(shell, "Back Wall", blackMaterial, new Vector3(0, roomHeight * 0.5f, backZ), Quaternion.identity, new Vector3(roomHalfWidth * 2f, roomHeight, 1));
-        CreateQuad(shell, "Left Wall", blackMaterial, new Vector3(-roomHalfWidth, roomHeight * 0.5f, center), Quaternion.Euler(0, -90, 0), new Vector3(length, roomHeight, 1));
-        CreateQuad(shell, "Right Wall", blackMaterial, new Vector3(roomHalfWidth, roomHeight * 0.5f, center), Quaternion.Euler(0, 90, 0), new Vector3(length, roomHeight, 1));
-        CreateQuad(shell, "Front Wall", blackMaterial, new Vector3(0, roomHeight * 0.5f, roomFront), Quaternion.Euler(0, 180, 0), new Vector3(roomHalfWidth * 2f, roomHeight, 1));
+        // ---- 部屋 ----
+        Transform shell = Group("Room");
+        Quad(shell, "Floor", floorMaterial, new Vector3(0, 0, center), Quaternion.Euler(90, 0, 0), new Vector3(roomHalfWidth * 2f, length, 1), new Vector2(roomHalfWidth, length * 0.5f));
+        Quad(shell, "Ceiling", wallMaterial, new Vector3(0, roomHeight, center), Quaternion.Euler(-90, 0, 0), new Vector3(roomHalfWidth * 2f, length, 1), new Vector2(roomHalfWidth, length * 0.5f));
+        Quad(shell, "Back Wall", wallMaterial, new Vector3(0, roomHeight * 0.5f, W), Quaternion.identity, new Vector3(roomHalfWidth * 2f, roomHeight, 1), new Vector2(roomHalfWidth, roomHeight * 0.5f));
+        Quad(shell, "Left Wall", wallMaterial, new Vector3(-roomHalfWidth, roomHeight * 0.5f, center), Quaternion.Euler(0, -90, 0), new Vector3(length, roomHeight, 1), new Vector2(length * 0.5f, roomHeight * 0.5f));
+        Quad(shell, "Right Wall", wallMaterial, new Vector3(roomHalfWidth, roomHeight * 0.5f, center), Quaternion.Euler(0, 90, 0), new Vector3(length, roomHeight, 1), new Vector2(length * 0.5f, roomHeight * 0.5f));
+        Quad(shell, "Front Wall", wallMaterial, new Vector3(0, roomHeight * 0.5f, roomFront), Quaternion.Euler(0, 180, 0), new Vector3(roomHalfWidth * 2f, roomHeight, 1), new Vector2(roomHalfWidth, roomHeight * 0.5f));
 
-        // 大型スクリーンと、あたたかい色の細い枠
-        Transform screen = CreateGroup("Cat Screen");
-        CreateQuad(screen, "Main Screen", screenMaterial, new Vector3(0, wallCenterY, wallDistance), Quaternion.identity, new Vector3(wallWidth, wallHeight, 1));
-        const float frame = 0.03f;
-        Color frameColor = new Color(1f, 0.85f, 0.7f);
-        float frameZ = wallDistance - 0.01f;
-        CreateBar(screen, "Frame Top", new Vector3(0, wallBottom + wallHeight + frame, frameZ), new Vector3(wallWidth + frame * 4f, frame, frame), frameColor, 0.7f);
-        CreateBar(screen, "Frame Bottom", new Vector3(0, wallBottom - frame, frameZ), new Vector3(wallWidth + frame * 4f, frame, frame), frameColor, 0.7f);
-        CreateBar(screen, "Frame Left", new Vector3(-wallWidth * 0.5f - frame, wallCenterY, frameZ), new Vector3(frame, wallHeight, frame), frameColor, 0.7f);
-        CreateBar(screen, "Frame Right", new Vector3(wallWidth * 0.5f + frame, wallCenterY, frameZ), new Vector3(frame, wallHeight, frame), frameColor, 0.7f);
+        // 腰板と見切り、天井の梁
+        Box(shell, "Wainscot", woodMaterial, new Vector3(0, wainscotHeight * 0.5f, W - 0.015f), new Vector3(roomHalfWidth * 2f, wainscotHeight, 0.03f));
+        Box(shell, "Chair Rail", woodMaterial, new Vector3(0, wainscotHeight, W - 0.035f), new Vector3(roomHalfWidth * 2f, 0.05f, 0.05f));
+        Box(shell, "Baseboard", woodMaterial, new Vector3(0, 0.05f, W - 0.04f), new Vector3(roomHalfWidth * 2f, 0.1f, 0.03f));
+        for (int i = 0; i < 4; i++)
+            Box(shell, "Beam " + i, woodMaterial, new Vector3(0, roomHeight - 0.09f, W - 0.6f - i * 2.2f), new Vector3(roomHalfWidth * 2f, 0.18f, 0.16f));
 
-        if (rightSidePanel)
+        // ---- 窓 ----
+        Transform window = Group("Window");
+        float windowCenterY = windowBottom + windowHeight * 0.5f;
+        GameObject view = Quad(window, "Window View", screenMaterial, new Vector3(0, windowCenterY, W - 0.02f), Quaternion.identity, new Vector3(windowWidth, windowHeight, 1), Vector2.zero);
+        SetFloat(view.GetComponent<Renderer>(), "_Aspect", windowWidth / windowHeight);
+
+        const float frame = 0.08f;
+        Box(window, "Frame Top", woodMaterial, new Vector3(0, windowTop + frame * 0.5f, W - 0.06f), new Vector3(windowWidth + frame * 2f, frame, 0.1f));
+        Box(window, "Frame Bottom", woodMaterial, new Vector3(0, windowBottom - frame * 0.5f, W - 0.06f), new Vector3(windowWidth + frame * 2f, frame, 0.1f));
+        Box(window, "Frame Left", woodMaterial, new Vector3(-halfWindow - frame * 0.5f, windowCenterY, W - 0.06f), new Vector3(frame, windowHeight, 0.1f));
+        Box(window, "Frame Right", woodMaterial, new Vector3(halfWindow + frame * 0.5f, windowCenterY, W - 0.06f), new Vector3(frame, windowHeight, 0.1f));
+        for (int i = 1; i <= 2; i++)
+            Box(window, "Mullion " + i, woodMaterial, new Vector3(-halfWindow + windowWidth * i / 3f, windowCenterY, W - 0.05f), new Vector3(0.045f, windowHeight, 0.06f));
+        Box(window, "Transom", woodMaterial, new Vector3(0, windowBottom + windowHeight * 0.72f, W - 0.05f), new Vector3(windowWidth, 0.045f, 0.06f));
+        Box(window, "Sill", woodMaterial, new Vector3(0, windowBottom - frame - 0.025f, W - 0.16f), new Vector3(windowWidth + 0.4f, 0.05f, 0.3f));
+
+        // カーテンとカーテンレール
+        Box(window, "Curtain Rod", litMaterial, new Vector3(0, windowTop + 0.22f, W - 0.18f), new Vector3(windowWidth + 1.4f, 0.03f, 0.03f), new Color(0.3f, 0.22f, 0.15f));
+        for (int side = -1; side <= 1; side += 2)
         {
-            CreateQuad(screen, "Side Screen R", sidePanelMaterial != null ? sidePanelMaterial : screenMaterial,
-                new Vector3(sideX, wallCenterY, wallDistance - 0.2f), Quaternion.Euler(0, 15f, 0), new Vector3(sideWidth, wallHeight, 1));
-        }
-        else
-        {
-            BuildPawSign(screen, new Vector3(sideX, wallCenterY + 0.4f, wallDistance - 0.05f));
-        }
-
-        // 左：眠り猫のネオンサイン（Zzz が順番に灯る）
-        BuildSleepingCatSign(screen, new Vector3(-sideX, wallCenterY + 0.5f, wallDistance - 0.05f));
-
-        // スクリーンの上にたるませて渡した電球ガーランド（2本）
-        Transform garland = CreateGroup("Bulb Garland");
-        for (int strand = 0; strand < 2; strand++)
-        {
-            int count = strand == 0 ? bulbCount : bulbCount * 2 / 3;
-            float half = wallWidth * 0.5f + (strand == 0 ? 0.9f : 0.3f);
-            float topY = wallBottom + wallHeight + (strand == 0 ? 0.25f : 0.05f);
-            float sag = strand == 0 ? garlandSag : garlandSag * 0.6f;
-            for (int i = 0; i < count; i++)
+            Transform curtain = Group(side < 0 ? "Curtain L" : "Curtain R", window);
+            curtain.localPosition = new Vector3(side * (halfWindow + 0.35f), windowTop + 0.2f, W - 0.18f);
+            for (int fold = 0; fold < 4; fold++)
             {
-                float u = count > 1 ? i / (float)(count - 1) : 0.5f;
-                float x = Mathf.Lerp(-half, half, u);
-                float w = u * 2f - 1f;
-                float y = topY - sag * (1f - w * w);
-                Renderer bulb = CreateSphere(garland, $"Bulb {strand}-{i}", new Vector3(x, y, wallDistance - 0.25f - strand * 0.1f), 0.055f);
-                SetNeon(bulb, bulbColor, 2.2f, 0f, 0.45f, 0.6f + Hash(i * 7 + strand) * 0.5f, Hash(i * 13 + strand * 3) * 6.28f);
+                Box(curtain, "Fold " + fold, litMaterial, new Vector3((fold - 1.5f) * 0.11f, -(windowTop + 0.2f - 0.35f) * 0.5f, (fold % 2) * 0.03f),
+                    new Vector3(0.12f, windowTop + 0.2f - 0.35f, 0.025f), new Color(0.93f, 0.86f, 0.72f));
             }
+            swayers.Add(curtain);
         }
 
-        // 床：カメラ手前からスクリーンへ向かう肉球の足あと（手前から順番にふわっと灯る）
-        Transform paws = CreateGroup("Paw Trail");
-        for (int i = 0; i < pawPrintCount; i++)
+        // 窓の上の電球ガーランド
+        Transform garland = Group("Bulb Garland", window);
+        int bulbs = 26;
+        for (int i = 0; i < bulbs; i++)
         {
-            float u = pawPrintCount > 1 ? i / (float)(pawPrintCount - 1) : 0f;
-            float z = Mathf.Lerp(roomFront * 0.25f, wallDistance - 0.8f, u);
-            float x = -wallWidth * 0.3f + Mathf.Sin(u * 2.4f) * 0.6f + (i % 2 == 0 ? -0.14f : 0.14f);
-            BuildFloorPaw(paws, new Vector3(x, 0.006f, z), 0.22f, -i * 0.9f);
+            float u = i / (float)(bulbs - 1);
+            float w = u * 2f - 1f;
+            Renderer bulb = Sphere(garland, "Bulb " + i, glowMaterial, new Vector3(Mathf.Lerp(-halfWindow - 0.5f, halfWindow + 0.5f, u), windowTop + 0.12f - 0.22f * (1f - w * w), W - 0.24f), 0.05f);
+            SetGlow(bulb, bulbColor, 2.2f, 0.35f, 0.7f + Hash(i) * 0.5f, Hash(i + 50) * 6.28f);
         }
 
-        // ゆっくり動くやわらかいライト（天井から、光の筋はごく淡く）
-        Transform lights = CreateGroup("Soft Lights");
-        Mesh beamMesh = CreateConeMesh(softLightRange * 0.6f, softLightSpotAngle);
-        for (int i = 0; i < softLightCount; i++)
-        {
-            GameObject lightObject = new GameObject("Soft Light " + i);
-            lightObject.transform.SetParent(lights, false);
-            float x = Mathf.Lerp(-wallWidth * 0.35f, wallWidth * 0.35f, softLightCount > 1 ? i / (float)(softLightCount - 1) : 0.5f);
-            lightObject.transform.localPosition = new Vector3(x, roomHeight - 0.4f, wallDistance - 1.5f);
-            lightObject.transform.localRotation = Quaternion.Euler(70, 0, 0);
+        // 窓辺：植木鉢・眠る猫・マグカップ
+        float sillTop = windowBottom - frame;
+        Plant(window, new Vector3(-halfWindow + 0.3f, sillTop, W - 0.16f), 0.5f);
+        Cat(window, "Sill Cat", new Vector3(0.35f, sillTop, W - 0.16f), -80f, 0.9f, Orange, CatPose.Sleep);
+        Mug(window, new Vector3(halfWindow - 0.35f, sillTop, W - 0.18f), new Color(0.95f, 0.95f, 0.92f));
 
+        // ---- 左：キャットタワーとキャットステップ ----
+        Transform tower = Group("Cat Tower");
+        tower.localPosition = new Vector3(-halfWindow - 1.05f, 0, W - 0.55f);
+        Box(tower, "Base", woodMaterial, new Vector3(0, 0.03f, 0), new Vector3(0.75f, 0.06f, 0.6f));
+        Color sisal = new Color(0.78f, 0.68f, 0.5f);
+        Cylinder(tower, "Post A", litMaterial, new Vector3(-0.18f, 0.75f, -0.1f), new Vector3(0.12f, 0.72f, 0.12f), sisal);
+        Cylinder(tower, "Post B", litMaterial, new Vector3(0.2f, 0.55f, 0.12f), new Vector3(0.12f, 0.52f, 0.12f), sisal);
+        Cylinder(tower, "Post C", litMaterial, new Vector3(0.05f, 1.6f, 0.05f), new Vector3(0.12f, 0.4f, 0.12f), sisal);
+        Color cushion = new Color(0.86f, 0.74f, 0.62f);
+        Cylinder(tower, "Platform 1", litMaterial, new Vector3(0.2f, 1.08f, 0.12f), new Vector3(0.5f, 0.025f, 0.5f), cushion);
+        Cylinder(tower, "Platform 2", litMaterial, new Vector3(-0.18f, 1.48f, -0.1f), new Vector3(0.48f, 0.025f, 0.48f), cushion);
+        Box(tower, "Top House", woodMaterial, new Vector3(0.05f, 2.15f, 0.05f), new Vector3(0.5f, 0.42f, 0.5f));
+        Cylinder(tower, "House Hole", litMaterial, new Vector3(0.05f, 2.13f, -0.205f), new Vector3(0.24f, 0.01f, 0.24f), new Color(0.08f, 0.06f, 0.05f), Quaternion.Euler(90, 0, 0));
+        Cat(tower, "Tower Cat Loaf", new Vector3(0.2f, 1.105f, 0.12f), 200f, 0.85f, Gray, CatPose.Loaf);
+        Cat(tower, "Tower Cat Sit", new Vector3(0.05f, 2.36f, 0.0f), 190f, 0.85f, White, CatPose.Sit);
+        Cat(tower, "Floor Cat", new Vector3(0.6f, 0.0f, -0.4f), 150f, 0.95f, Black, CatPose.Loaf);
+
+        Transform steps = Group("Cat Steps");
+        for (int i = 0; i < 3; i++)
+        {
+            Box(steps, "Step " + i, woodMaterial, new Vector3(-halfWindow - 2.1f + i * 0.45f, 1.3f + i * 0.45f, W - 0.13f), new Vector3(0.36f, 0.04f, 0.24f));
+        }
+
+        // ---- 右：壁の棚と黒板の看板 ----
+        Transform shelves = Group("Shelves");
+        float shelfX = halfWindow + 1.05f;
+        for (int i = 0; i < 3; i++)
+        {
+            float y = 1.25f + i * 0.45f;
+            Box(shelves, "Shelf " + i, woodMaterial, new Vector3(shelfX, y, W - 0.13f), new Vector3(1.0f, 0.04f, 0.24f));
+            Box(shelves, "Bracket L" + i, litMaterial, new Vector3(shelfX - 0.38f, y - 0.07f, W - 0.06f), new Vector3(0.025f, 0.12f, 0.1f), new Color(0.2f, 0.18f, 0.17f));
+            Box(shelves, "Bracket R" + i, litMaterial, new Vector3(shelfX + 0.38f, y - 0.07f, W - 0.06f), new Vector3(0.025f, 0.12f, 0.1f), new Color(0.2f, 0.18f, 0.17f));
+        }
+        Plant(shelves, new Vector3(shelfX - 0.3f, 1.27f, W - 0.13f), 0.32f);
+        Mug(shelves, new Vector3(shelfX + 0.05f, 1.27f, W - 0.13f), new Color(0.55f, 0.75f, 0.85f));
+        Mug(shelves, new Vector3(shelfX + 0.2f, 1.27f, W - 0.13f), new Color(0.95f, 0.75f, 0.7f));
+        Color[] bookColors = { new Color(0.7f, 0.35f, 0.3f), new Color(0.35f, 0.5f, 0.45f), new Color(0.85f, 0.75f, 0.5f), new Color(0.4f, 0.4f, 0.6f) };
+        for (int i = 0; i < bookColors.Length; i++)
+            Box(shelves, "Book " + i, litMaterial, new Vector3(shelfX - 0.35f + i * 0.055f, 1.72f + 0.1f, W - 0.13f), new Vector3(0.045f, 0.2f + (i % 2) * 0.03f, 0.16f), bookColors[i]);
+        Cat(shelves, "Shelf Cat", new Vector3(shelfX + 0.2f, 1.72f, W - 0.13f), 180f, 0.6f, Orange, CatPose.Sit);
+        Plant(shelves, new Vector3(shelfX + 0.25f, 2.17f, W - 0.13f), 0.3f, true);
+
+        Chalkboard(Group("Chalkboard"), new Vector3(shelfX + 0.05f, 0, W - 0.75f));
+        Plant(Group("Floor Plant L"), new Vector3(-halfWindow - 2.2f, 0, W - 0.5f), 1.3f);
+        Plant(Group("Floor Plant R"), new Vector3(halfWindow + 2.1f, 0, W - 0.45f), 1.1f);
+
+        // 丸いラグ（ソファの手前）
+        Cylinder(Group("Rug"), "Rug", litMaterial, new Vector3(0, 0.004f, -0.9f), new Vector3(2.6f, 0.004f, 1.9f), new Color(0.88f, 0.8f, 0.68f));
+
+        // ---- 照明 ----
+        Transform lamps = Group("Pendant Lamps");
+        for (int i = 0; i < 3; i++)
+        {
+            Transform pendant = Group("Pendant " + i, lamps);
+            pendant.localPosition = new Vector3((i - 1) * 1.7f, roomHeight, W - 1.1f);
+            float drop = 0.85f + (i % 2) * 0.15f;
+            Cylinder(pendant, "Cord", litMaterial, new Vector3(0, -drop * 0.5f, 0), new Vector3(0.012f, drop * 0.5f, 0.012f), new Color(0.1f, 0.09f, 0.08f));
+            GameObject shade = new GameObject("Shade");
+            shade.transform.SetParent(pendant, false);
+            shade.transform.localPosition = new Vector3(0, -drop, 0);
+            shade.transform.localRotation = Quaternion.Euler(90, 0, 0);
+            shade.AddComponent<MeshFilter>().sharedMesh = CreateConeMesh(0.26f, 80f, 0.04f);
+            Renderer shadeRenderer = shade.AddComponent<MeshRenderer>();
+            Setup(shadeRenderer, litMaterial);
+            SetColor(shadeRenderer, new Color(0.85f, 0.78f, 0.62f));
+            Renderer bulb = Sphere(pendant, "Bulb", glowMaterial, new Vector3(0, -drop - 0.14f, 0), 0.09f);
+            SetGlow(bulb, bulbColor, 3f, 0f, 1f, 0f);
+
+            GameObject lightObject = new GameObject("Light");
+            lightObject.transform.SetParent(pendant, false);
+            lightObject.transform.localPosition = new Vector3(0, -drop - 0.18f, 0);
             Light light = lightObject.AddComponent<Light>();
-            light.type = LightType.Spot;
-            light.intensity = softLightIntensity;
-            light.range = softLightRange;
-            light.spotAngle = softLightSpotAngle;
-            light.innerSpotAngle = softLightSpotAngle * 0.3f;
+            light.type = LightType.Point;
+            light.color = bulbColor;
+            light.intensity = pendantIntensity;
+            light.range = 5f;
             light.shadows = LightShadows.None;
-            light.color = SoftLightColor(i);
-
-            if (beamMaterial != null && beamIntensity > 0f)
-            {
-                GameObject beam = new GameObject("Beam");
-                beam.transform.SetParent(lightObject.transform, false);
-                beam.AddComponent<MeshFilter>().sharedMesh = beamMesh;
-                SetupRenderer(beam.AddComponent<MeshRenderer>(), beamMaterial);
-            }
+            swayers.Add(pendant);
         }
 
-        // スクリーンの照り返し
-        GameObject washObject = new GameObject("Screen Wash");
-        washObject.transform.SetParent(transform, false);
-        washObject.transform.localPosition = new Vector3(0, wallCenterY, wallDistance - 0.3f);
-        washObject.transform.localRotation = Quaternion.Euler(12f, 180f, 0f);
-        Light washLight = washObject.AddComponent<Light>();
-        washLight.type = LightType.Spot;
-        washLight.spotAngle = 120f;
-        washLight.innerSpotAngle = 60f;
-        washLight.range = wallDistance - roomFront;
-        washLight.intensity = washIntensity;
-        washLight.shadows = LightShadows.None;
-        washLight.color = new Color(0.7f, 0.6f, 0.95f);
+        // 窓から差しこむ光
+        GameObject windowLightObject = new GameObject("Window Light");
+        windowLightObject.transform.SetParent(transform, false);
+        windowLightObject.transform.localPosition = new Vector3(0, windowTop, W - 0.1f);
+        windowLightObject.transform.localRotation = Quaternion.Euler(28f, 180f, 0f);
+        Light sun = windowLightObject.AddComponent<Light>();
+        sun.type = LightType.Spot;
+        sun.spotAngle = 110f;
+        sun.innerSpotAngle = 50f;
+        sun.range = length;
+        sun.intensity = windowLightIntensity;
+        sun.shadows = LightShadows.None;
+        sun.color = new Color(1f, 0.95f, 0.85f);
 
         CollectRuntimeObjects();
     }
 
+    // ---- 動き ----
+
     private void CollectRuntimeObjects()
     {
-        softLights.Clear();
-        beams.Clear();
-        wash = null;
+        catBodies.Clear();
+        catTails.Clear();
+        catHeads.Clear();
+        swayers.Clear();
+        windowLight = null;
 
-        Transform lights = transform.Find("Soft Lights");
-        if (lights != null)
+        foreach (Transform child in GetComponentsInChildren<Transform>(true))
         {
-            foreach (Light light in lights.GetComponentsInChildren<Light>(true))
+            switch (child.name)
             {
-                softLights.Add(light);
-                Transform beam = light.transform.Find("Beam");
-                beams.Add(beam != null ? beam.GetComponent<Renderer>() : null);
-                MeshFilter beamFilter = beam != null ? beam.GetComponent<MeshFilter>() : null;
-                if (beamFilter != null && beamFilter.sharedMesh == null)
-                    beamFilter.sharedMesh = CreateConeMesh(softLightRange * 0.6f, softLightSpotAngle);
+                case "Cat Body": catBodies.Add(child); break;
+                case "Cat Tail": catTails.Add(child); break;
+                case "Cat Head": catHeads.Add(child); break;
+                case "Curtain L":
+                case "Curtain R":
+                    swayers.Add(child); break;
+                case "Window Light": windowLight = child.GetComponent<Light>(); break;
+                default:
+                    if (child.name.StartsWith("Pendant ")) swayers.Add(child);
+                    break;
             }
         }
-
-        Transform washTransform = transform.Find("Screen Wash");
-        if (washTransform != null) wash = washTransform.GetComponent<Light>();
     }
 
     private void Update()
     {
-        if (block == null) block = new MaterialPropertyBlock();
-        float t = Time.time * softLightSpeed;
-
-        for (int i = 0; i < softLights.Count; i++)
+        // 他のスクリプト（Room 2 の照明など）が環境光を暗くしても、最初の数フレームでカフェの明るさに戻す
+        if (ambientFramesLeft > 0)
         {
-            Light light = softLights[i];
-            if (light == null) continue;
-
-            // スクリーン下のあたりを、ゆっくり小さく漂うように照らす
-            Vector3 home = new Vector3(Mathf.Lerp(-wallWidth * 0.3f, wallWidth * 0.3f, softLights.Count > 1 ? i / (float)(softLights.Count - 1) : 0.5f), 0.6f, wallDistance - 0.6f);
-            Vector3 drift = new Vector3(Mathf.Sin(t * (1f + 0.23f * i) + i * 2.1f) * 1.4f, Mathf.Sin(t * (0.7f + 0.17f * i) + i) * 0.5f, Mathf.Cos(t * (0.8f + 0.11f * i) + i * 1.3f) * 0.6f);
-            light.transform.LookAt(transform.TransformPoint(home + drift));
-
-            // 色は隣の色へゆっくり移り変わる
-            Color color = Color.Lerp(SoftLightColor(i), SoftLightColor(i + 1), 0.5f + 0.5f * Mathf.Sin(t * 0.6f + i * 1.7f));
-            light.color = color;
-
-            Renderer beam = i < beams.Count ? beams[i] : null;
-            if (beam != null)
-            {
-                beam.GetPropertyBlock(block);
-                block.SetColor("_BaseColor", color);
-                block.SetFloat("_Intensity", beamIntensity);
-                beam.SetPropertyBlock(block);
-            }
+            ambientFramesLeft--;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = ambientColor;
         }
 
-        if (wash != null)
+        float t = Time.time;
+        for (int i = 0; i < catBodies.Count; i++)
         {
-            float k = 0.5f + 0.5f * Mathf.Sin(Time.time * 0.05f);
-            wash.color = Color.Lerp(new Color(0.7f, 0.6f, 0.95f), new Color(1f, 0.72f, 0.6f), k);
+            Transform body = catBodies[i];
+            if (body == null) continue;
+            // 呼吸：ゆっくりふくらむ
+            float breath = 1f + 0.025f * Mathf.Sin(t * (1.1f + 0.13f * i) + i * 1.7f);
+            body.localScale = new Vector3(1f, breath, 1f + (breath - 1f) * 0.5f);
         }
+
+        for (int i = 0; i < catTails.Count; i++)
+        {
+            Transform tail = catTails[i];
+            if (tail == null) continue;
+            // しっぽ：ときどきパタンと動かす
+            float lazy = Mathf.Sin(t * 0.35f + i * 2.3f);
+            float flick = Mathf.Pow(Mathf.Max(0f, lazy), 6f) * Mathf.Sin(t * 5f + i);
+            tail.localRotation = Quaternion.Euler(0f, 12f * Mathf.Sin(t * 0.6f + i) + 20f * flick, 0f);
+        }
+
+        for (int i = 0; i < catHeads.Count; i++)
+        {
+            Transform head = catHeads[i];
+            if (head == null) continue;
+            // ときどき首をかしげて、きょろっと見回す
+            float tilt = Mathf.SmoothStep(-1f, 1f, 0.5f + 0.5f * Mathf.Sin(t * 0.21f + i * 2.9f));
+            float look = Mathf.Sin(t * 0.13f + i * 1.1f);
+            head.localRotation = Quaternion.Euler(4f * Mathf.Sin(t * 0.4f + i), 18f * look * look * look, 9f * tilt);
+        }
+
+        for (int i = 0; i < swayers.Count; i++)
+        {
+            Transform sway = swayers[i];
+            if (sway == null) continue;
+            sway.localRotation = Quaternion.Euler(0.8f * Mathf.Sin(t * 0.7f + i * 1.3f), 0f, 0.6f * Mathf.Sin(t * 0.5f + i * 2.1f));
+        }
+
+        UpdateWindowLight();
     }
 
-    private Color SoftLightColor(int index)
+    // 窓の外のシェーダーと同じ式で時間帯を求め、差しこむ光の色と強さを合わせる
+    private void UpdateWindowLight()
     {
-        if (softLightColors == null || softLightColors.Length == 0) return Color.white;
-        return softLightColors[((index % softLightColors.Length) + softLightColors.Length) % softLightColors.Length];
+        if (windowLight == null || screenMaterial == null) return;
+        float speed = screenMaterial.HasProperty("_Speed") ? screenMaterial.GetFloat("_Speed") : 1f;
+        float cycle = screenMaterial.HasProperty("_DayCycleSeconds") ? Mathf.Max(screenMaterial.GetFloat("_DayCycleSeconds"), 30f) : 480f;
+        float variant = screenMaterial.HasProperty("_Variant") ? screenMaterial.GetFloat("_Variant") : 0f;
+        float shaderTime = Application.isPlaying ? Time.timeSinceLevelLoad : Time.realtimeSinceStartup;
+        float k = Mathf.Repeat((shaderTime * speed + variant * 71f) / cycle + 0.08f, 1f);
+
+        float sunset = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.56f, k)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.66f, 0.76f, k)));
+        float dusk = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.66f, 0.76f, k)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.9f, 1f, k)));
+        float day = Mathf.Clamp01(1f - sunset - dusk);
+
+        Color color = day * new Color(1f, 0.95f, 0.85f) + sunset * new Color(1f, 0.62f, 0.4f) + dusk * new Color(0.45f, 0.45f, 0.75f);
+        color.a = 1f;
+        windowLight.color = color;
+        windowLight.intensity = windowLightIntensity * (day + sunset * 0.7f + dusk * 0.2f);
     }
 
-    // ---- ネオンサイン ----
+    // ---- 猫 ----
 
-    private void BuildSleepingCatSign(Transform parent, Vector3 localPosition)
+    private enum CatPose { Sit, Loaf, Sleep }
+
+    private void Cat(Transform parent, string catName, Vector3 localPosition, float yaw, float scale, Color fur, CatPose pose)
     {
-        Transform sign = CreateGroup("Sleeping Cat Sign", parent);
-        sign.localPosition = localPosition;
-        const float r = 0.5f;
-        const float tube = 0.022f;
+        Transform root = Group(catName, parent);
+        root.localPosition = localPosition;
+        root.localRotation = Quaternion.Euler(0, yaw, 0);
+        root.localScale = Vector3.one * scale;
 
-        // 顔の輪郭と耳
-        List<Vector2> outline = new List<Vector2>();
-        for (int i = 0; i <= 26; i++)
+        Transform body = Group("Cat Body", root);
+        // 首を動かすのは座っている猫だけ（寝ている猫は頭を動かさない）
+        Transform head = Group(pose == CatPose.Sit ? "Cat Head" : "Cat Head Resting", root);
+        Transform tail = Group("Cat Tail", root);
+        Color inner = Color.Lerp(fur, new Color(1f, 0.7f, 0.75f), 0.5f);
+        Color nose = new Color(0.95f, 0.55f, 0.6f);
+        Color eye = new Color(0.08f, 0.07f, 0.06f);
+        bool eyesClosed = pose != CatPose.Sit;
+
+        switch (pose)
         {
-            float a = Mathf.Lerp(140f, 400f, i / 26f) * Mathf.Deg2Rad;
-            outline.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r);
-        }
-        outline.Add(new Vector2(0.78f, 1.38f) * r);
-        outline.Add(new Vector2(0.3f, 0.98f) * r);
-        outline.Add(new Vector2(-0.3f, 0.98f) * r);
-        outline.Add(new Vector2(-0.78f, 1.38f) * r);
-        outline.Add(outline[0]);
-        CreateNeonPolyline(sign, "Outline", outline, tube, catSignColor, 2.4f, 0f, 0f);
+            case CatPose.Sit:
+                Ellipsoid(body, new Vector3(0, 0.15f, 0), new Vector3(0.26f, 0.3f, 0.26f), fur);
+                Ellipsoid(body, new Vector3(0, 0.05f, 0.05f), new Vector3(0.3f, 0.12f, 0.3f), fur);
+                Ellipsoid(body, new Vector3(-0.06f, 0.03f, 0.12f), new Vector3(0.07f, 0.06f, 0.1f), fur);
+                Ellipsoid(body, new Vector3(0.06f, 0.03f, 0.12f), new Vector3(0.07f, 0.06f, 0.1f), fur);
+                head.localPosition = new Vector3(0, 0.36f, 0.05f);
+                tail.localPosition = new Vector3(0.05f, 0.02f, -0.11f);
+                TailChain(tail, fur, new[] { new Vector3(0.08f, 0, -0.02f), new Vector3(0.16f, 0, 0.05f), new Vector3(0.18f, 0, 0.15f) });
+                break;
 
-        // 閉じた目（∪）、ω の口、ひげ
-        Color face = new Color(1f, 0.9f, 0.8f);
-        CreateNeonPolyline(sign, "Eye L", Arc(new Vector2(-0.38f, 0.12f) * r, 0.16f * r, 200f, 340f, 8), tube * 0.8f, face, 2f, 0f, 0f);
-        CreateNeonPolyline(sign, "Eye R", Arc(new Vector2(0.38f, 0.12f) * r, 0.16f * r, 200f, 340f, 8), tube * 0.8f, face, 2f, 0f, 0f);
-        CreateNeonPolyline(sign, "Mouth L", Arc(new Vector2(-0.08f, -0.2f) * r, 0.08f * r, 180f, 360f, 6), tube * 0.7f, face, 1.8f, 0f, 0f);
-        CreateNeonPolyline(sign, "Mouth R", Arc(new Vector2(0.08f, -0.2f) * r, 0.08f * r, 180f, 360f, 6), tube * 0.7f, face, 1.8f, 0f, 0f);
+            case CatPose.Loaf:
+                Ellipsoid(body, new Vector3(0, 0.09f, 0), new Vector3(0.28f, 0.18f, 0.4f), fur);
+                head.localPosition = new Vector3(0, 0.17f, 0.19f);
+                tail.localPosition = new Vector3(0.08f, 0.03f, -0.16f);
+                TailChain(tail, fur, new[] { new Vector3(0.06f, 0, 0.04f), new Vector3(0.1f, 0, 0.14f), new Vector3(0.1f, 0, 0.25f) });
+                break;
+
+            default:
+                Ellipsoid(body, new Vector3(0, 0.07f, 0), new Vector3(0.36f, 0.14f, 0.3f), fur);
+                head.localPosition = new Vector3(0.1f, 0.08f, 0.12f);
+                head.localRotation = Quaternion.Euler(0, 0, 25f);
+                tail.localPosition = new Vector3(-0.15f, 0.03f, 0f);
+                TailChain(tail, fur, new[] { new Vector3(-0.04f, 0, 0.1f), new Vector3(0.02f, 0, 0.19f), new Vector3(0.12f, 0, 0.22f) });
+                break;
+        }
+
+        // 頭・耳・顔
+        Ellipsoid(head, Vector3.zero, new Vector3(0.19f, 0.16f, 0.17f), fur);
+        Ellipsoid(head, new Vector3(0, -0.035f, 0.07f), new Vector3(0.09f, 0.06f, 0.05f), Color.Lerp(fur, White, 0.35f));
         for (int side = -1; side <= 1; side += 2)
         {
-            CreateNeonPolyline(sign, "Whisker A", new List<Vector2> { new Vector2(side * 0.55f, -0.12f) * r, new Vector2(side * 1.1f, -0.02f) * r }, tube * 0.6f, face, 1.5f, 0f, 0f);
-            CreateNeonPolyline(sign, "Whisker B", new List<Vector2> { new Vector2(side * 0.55f, -0.24f) * r, new Vector2(side * 1.1f, -0.32f) * r }, tube * 0.6f, face, 1.5f, 0f, 0f);
+            Ear(head, new Vector3(side * 0.055f, 0.065f, -0.005f), side, fur, inner);
+            if (eyesClosed)
+                Ellipsoid(head, new Vector3(side * 0.042f, 0.01f, 0.083f), new Vector3(0.032f, 0.006f, 0.01f), eye);
+            else
+                Ellipsoid(head, new Vector3(side * 0.042f, 0.012f, 0.078f), new Vector3(0.026f, 0.03f, 0.014f), eye);
         }
 
-        // Zzz：小さい順に、少しずつ遅れてふわっと灯る
-        for (int i = 0; i < 3; i++)
+        Ellipsoid(head, new Vector3(0, -0.018f, 0.098f), new Vector3(0.016f, 0.012f, 0.01f), nose);
+    }
+
+    private void TailChain(Transform tail, Color fur, Vector3[] points)
+    {
+        Vector3 previous = Vector3.zero;
+        foreach (Vector3 point in points)
         {
-            float size = (0.16f + i * 0.07f) * r;
-            Vector2 origin = new Vector2(0.95f + i * 0.32f, 1.25f + i * 0.38f) * r;
-            List<Vector2> z = new List<Vector2>
-            {
-                origin, origin + new Vector2(size, 0f), origin + new Vector2(0f, -size), origin + new Vector2(size, -size),
-            };
-            CreateNeonPolyline(sign, "Z" + i, z, tube * 0.75f, accentColor, 2.2f, 0.9f, -i * 1.1f);
+            Vector3 delta = point - previous;
+            GameObject segment = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            segment.name = "Tail Segment";
+            SafeDestroy(segment.GetComponent<Collider>());
+            segment.transform.SetParent(tail, false);
+            segment.transform.localPosition = (previous + point) * 0.5f;
+            segment.transform.localRotation = Quaternion.FromToRotation(Vector3.up, delta.normalized);
+            segment.transform.localScale = new Vector3(0.045f, delta.magnitude * 0.5f + 0.02f, 0.045f);
+            Renderer renderer = segment.GetComponent<Renderer>();
+            Setup(renderer, litMaterial);
+            SetColor(renderer, fur);
+            previous = point;
         }
     }
 
-    private void BuildPawSign(Transform parent, Vector3 localPosition)
+    private void Ear(Transform head, Vector3 localPosition, int side, Color fur, Color inner)
     {
-        Transform sign = CreateGroup("Paw Sign", parent);
-        sign.localPosition = localPosition;
-        const float tube = 0.022f;
-        CreateNeonPolyline(sign, "Pad", Arc(new Vector2(0f, -0.06f), 0.2f, 0f, 360f, 24, new Vector2(1f, 0.8f)), tube, pawColor, 2.2f, 0f, 0f);
-        Vector2[] toes = { new Vector2(-0.2f, 0.18f), new Vector2(-0.07f, 0.28f), new Vector2(0.07f, 0.28f), new Vector2(0.2f, 0.18f) };
-        for (int i = 0; i < toes.Length; i++)
-            CreateNeonPolyline(sign, "Toe " + i, Arc(toes[i], 0.075f, 0f, 360f, 14), tube, pawColor, 2.2f, 0.5f, i * 0.8f);
+        if (earMesh == null) earMesh = CreateEarMesh();
+        GameObject ear = new GameObject("Ear");
+        ear.transform.SetParent(head, false);
+        ear.transform.localPosition = localPosition;
+        ear.transform.localRotation = Quaternion.Euler(-10f, 0f, -side * 18f);
+        ear.transform.localScale = new Vector3(0.075f, 0.075f, 0.05f);
+        ear.AddComponent<MeshFilter>().sharedMesh = earMesh;
+        Renderer renderer = ear.AddComponent<MeshRenderer>();
+        Setup(renderer, litMaterial);
+        SetColor(renderer, fur);
+
+        Transform innerEar = Object.Instantiate(ear, ear.transform).transform;
+        innerEar.name = "Inner Ear";
+        innerEar.localPosition = new Vector3(0, 0.08f, 0.2f);
+        innerEar.localRotation = Quaternion.identity;
+        innerEar.localScale = new Vector3(0.6f, 0.65f, 0.6f);
+        SetColor(innerEar.GetComponent<Renderer>(), inner);
     }
 
-    private void BuildFloorPaw(Transform parent, Vector3 localPosition, float size, float phase)
+    // ---- 小物 ----
+
+    private void Plant(Transform parent, Vector3 localPosition, float height, bool hanging = false)
     {
-        Transform paw = CreateGroup("Paw", parent);
-        paw.localPosition = localPosition;
-        // つま先が奥（+Z）を向くように置く。size は足あと全体の幅（m）
-        float s = size / 0.5f;
-        CreateDisc(paw, new Vector3(0, 0, -0.05f) * s, new Vector2(0.4f, 0.32f) * s, phase);
-        Vector2[] toes = { new Vector2(-0.19f, 0.17f), new Vector2(-0.07f, 0.26f), new Vector2(0.07f, 0.26f), new Vector2(0.19f, 0.17f) };
+        Transform plant = Group(hanging ? "Trailing Plant" : "Plant", parent);
+        plant.localPosition = localPosition;
+        float potHeight = height * 0.32f;
+        Cylinder(plant, "Pot", litMaterial, new Vector3(0, potHeight * 0.5f, 0), new Vector3(height * 0.32f, potHeight * 0.5f, height * 0.32f), new Color(0.78f, 0.47f, 0.33f));
+        Color[] greens = { new Color(0.3f, 0.52f, 0.28f), new Color(0.4f, 0.62f, 0.32f), new Color(0.24f, 0.45f, 0.3f) };
+        int leaves = hanging ? 7 : 9;
+        for (int i = 0; i < leaves; i++)
+        {
+            float a = i * 2.4f;
+            float r = height * (hanging ? 0.18f : 0.14f) * (0.5f + Hash(i + (int)(height * 100f)) * 0.6f);
+            float y = hanging ? potHeight - i * height * 0.06f : potHeight + height * (0.2f + 0.5f * Hash(i + 3));
+            float size = height * (hanging ? 0.16f : 0.3f) * (0.7f + 0.4f * Hash(i + 9));
+            Ellipsoid(plant, new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r), new Vector3(size, size * 0.8f, size), greens[i % greens.Length]);
+        }
+    }
+
+    private void Mug(Transform parent, Vector3 localPosition, Color color)
+    {
+        Transform mug = Group("Mug", parent);
+        mug.localPosition = localPosition;
+        Cylinder(mug, "Cup", litMaterial, new Vector3(0, 0.05f, 0), new Vector3(0.08f, 0.05f, 0.08f), color);
+        Cylinder(mug, "Coffee", litMaterial, new Vector3(0, 0.1f, 0), new Vector3(0.068f, 0.002f, 0.068f), new Color(0.35f, 0.22f, 0.14f));
+        Box(mug, "Handle", litMaterial, new Vector3(0.05f, 0.05f, 0), new Vector3(0.02f, 0.05f, 0.012f), color);
+    }
+
+    private void Chalkboard(Transform board, Vector3 localPosition)
+    {
+        board.localPosition = localPosition;
+        // A 型看板らしく、上を少し奥へ倒す
+        board.localRotation = Quaternion.Euler(8f, 0f, 0f);
+        Box(board, "Leg L", woodMaterial, new Vector3(-0.32f, 0.45f, 0.05f), new Vector3(0.04f, 0.9f, 0.04f));
+        Box(board, "Leg R", woodMaterial, new Vector3(0.32f, 0.45f, 0.05f), new Vector3(0.04f, 0.9f, 0.04f));
+        Box(board, "Frame", woodMaterial, new Vector3(0, 0.62f, 0.02f), new Vector3(0.7f, 0.52f, 0.03f));
+        Box(board, "Board", litMaterial, new Vector3(0, 0.62f, 0f), new Vector3(0.62f, 0.44f, 0.025f), new Color(0.12f, 0.2f, 0.17f));
+
+        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        if (font != null)
+        {
+            Text(board, "CAT CAFE", new Vector3(0, 0.76f, -0.016f), 0.055f, font, new Color(0.97f, 0.95f, 0.9f));
+            Text(board, "nyan time", new Vector3(0, 0.66f, -0.016f), 0.032f, font, new Color(1f, 0.8f, 0.6f));
+            Text(board, "coffee . tea . cats", new Vector3(0, 0.58f, -0.016f), 0.025f, font, new Color(0.8f, 0.92f, 0.85f));
+        }
+
+        // チョークの肉球
+        Color chalk = new Color(0.97f, 0.85f, 0.88f);
+        Vector3 pawCenter = new Vector3(0.19f, 0.47f, -0.014f);
+        Cylinder(board, "Paw Pad", litMaterial, pawCenter, new Vector3(0.06f, 0.002f, 0.05f), chalk, Quaternion.Euler(90, 0, 0));
+        Vector2[] toes = { new Vector2(-0.035f, 0.035f), new Vector2(-0.012f, 0.05f), new Vector2(0.012f, 0.05f), new Vector2(0.035f, 0.035f) };
         foreach (Vector2 toe in toes)
-            CreateDisc(paw, new Vector3(toe.x, 0, toe.y) * s, new Vector2(0.15f, 0.15f) * s, phase);
+            Cylinder(board, "Paw Toe", litMaterial, pawCenter + new Vector3(toe.x, toe.y, 0), new Vector3(0.02f, 0.002f, 0.02f), chalk, Quaternion.Euler(90, 0, 0));
     }
 
-    private void CreateDisc(Transform parent, Vector3 localPosition, Vector2 diameter, float phase)
+    private void Text(Transform parent, string content, Vector3 localPosition, float height, Font font, Color color)
     {
-        GameObject disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        disc.name = "Pad";
-        SafeDestroy(disc.GetComponent<Collider>());
-        disc.transform.SetParent(parent, false);
-        disc.transform.localPosition = localPosition;
-        disc.transform.localScale = new Vector3(diameter.x, 0.003f, diameter.y);
-        Renderer renderer = disc.GetComponent<Renderer>();
-        SetupRenderer(renderer, neonMaterial);
-        SetNeon(renderer, pawColor, 1.3f, 0f, 0.85f, 0.7f, phase);
-    }
-
-    private void CreateNeonPolyline(Transform parent, string objectName, List<Vector2> points, float thickness, Color color, float intensity, float twinkle, float phase)
-    {
-        Transform group = CreateGroup(objectName, parent);
-        for (int i = 0; i + 1 < points.Count; i++)
-        {
-            Vector2 a = points[i];
-            Vector2 b = points[i + 1];
-            Vector2 delta = b - a;
-            float segmentLength = delta.magnitude;
-            if (segmentLength < 0.0001f) continue;
-
-            GameObject bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            bar.name = "Tube";
-            SafeDestroy(bar.GetComponent<Collider>());
-            bar.transform.SetParent(group, false);
-            bar.transform.localPosition = (Vector3)((a + b) * 0.5f);
-            bar.transform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
-            bar.transform.localScale = new Vector3(segmentLength + thickness, thickness, thickness);
-            Renderer renderer = bar.GetComponent<Renderer>();
-            SetupRenderer(renderer, neonMaterial);
-            SetNeon(renderer, color, intensity, 0f, twinkle, 0.9f, phase);
-        }
-    }
-
-    private static List<Vector2> Arc(Vector2 center, float radius, float fromDegrees, float toDegrees, int segments, Vector2? scale = null)
-    {
-        Vector2 s = scale ?? Vector2.one;
-        List<Vector2> points = new List<Vector2>();
-        for (int i = 0; i <= segments; i++)
-        {
-            float a = Mathf.Lerp(fromDegrees, toDegrees, i / (float)segments) * Mathf.Deg2Rad;
-            points.Add(center + Vector2.Scale(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius, s));
-        }
-
-        return points;
+        GameObject textObject = new GameObject("Text " + content);
+        textObject.transform.SetParent(parent, false);
+        textObject.transform.localPosition = localPosition;
+        TextMesh text = textObject.AddComponent<TextMesh>();
+        text.text = content;
+        text.font = font;
+        text.fontSize = 64;
+        text.characterSize = height / 6.4f;
+        text.anchor = TextAnchor.MiddleCenter;
+        text.alignment = TextAlignment.Center;
+        text.color = color;
+        textObject.GetComponent<MeshRenderer>().sharedMaterial = font.material;
     }
 
     // ---- 部品づくり ----
 
-    private Transform CreateGroup(string groupName, Transform parent = null)
+    private Transform Group(string groupName, Transform parent = null)
     {
         GameObject group = new GameObject(groupName);
         group.transform.SetParent(parent != null ? parent : transform, false);
         return group.transform;
     }
 
-    private static void CreateQuad(Transform parent, string objectName, Material material, Vector3 localPosition, Quaternion localRotation, Vector3 localScale)
+    private static GameObject Quad(Transform parent, string objectName, Material material, Vector3 localPosition, Quaternion localRotation, Vector3 localScale, Vector2 tiling)
     {
         GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
         quad.name = objectName;
@@ -421,54 +544,88 @@ public sealed class LiveStudioBackground : MonoBehaviour
         // Quad の表は -Z 向き。ここで指定する向きは「カメラ側（-Z）を向いた状態」が基準。
         quad.transform.localRotation = localRotation;
         quad.transform.localScale = localScale;
-        SetupRenderer(quad.GetComponent<Renderer>(), material);
+        Renderer renderer = quad.GetComponent<Renderer>();
+        Setup(renderer, material);
+        if (tiling != Vector2.zero)
+        {
+            // テクスチャを面の大きさに合わせて繰り返す（1 タイル = 2m）
+            MaterialPropertyBlock properties = new MaterialPropertyBlock();
+            properties.SetVector("_BaseMap_ST", new Vector4(tiling.x, tiling.y, 0, 0));
+            renderer.SetPropertyBlock(properties);
+        }
+
+        return quad;
     }
 
-    private void CreateBar(Transform parent, string objectName, Vector3 localPosition, Vector3 localScale, Color color, float intensity)
+    private void Box(Transform parent, string objectName, Material material, Vector3 localPosition, Vector3 localScale, Color? color = null)
     {
-        GameObject bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        bar.name = objectName;
-        SafeDestroy(bar.GetComponent<Collider>());
-        bar.transform.SetParent(parent, false);
-        bar.transform.localPosition = localPosition;
-        bar.transform.localScale = localScale;
-        Renderer renderer = bar.GetComponent<Renderer>();
-        SetupRenderer(renderer, neonMaterial);
-        SetNeon(renderer, color, intensity, 0f, 0f, 1f, 0f);
+        Primitive(PrimitiveType.Cube, parent, objectName, material, localPosition, localScale, color, Quaternion.identity);
     }
 
-    private Renderer CreateSphere(Transform parent, string objectName, Vector3 localPosition, float diameter)
+    private void Cylinder(Transform parent, string objectName, Material material, Vector3 localPosition, Vector3 localScale, Color color, Quaternion? rotation = null)
     {
-        GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        sphere.name = objectName;
-        SafeDestroy(sphere.GetComponent<Collider>());
-        sphere.transform.SetParent(parent, false);
-        sphere.transform.localPosition = localPosition;
-        sphere.transform.localScale = Vector3.one * diameter;
-        Renderer renderer = sphere.GetComponent<Renderer>();
-        SetupRenderer(renderer, neonMaterial);
+        Primitive(PrimitiveType.Cylinder, parent, objectName, material, localPosition, localScale, color, rotation ?? Quaternion.identity);
+    }
+
+    private void Ellipsoid(Transform parent, Vector3 localPosition, Vector3 size, Color color)
+    {
+        Primitive(PrimitiveType.Sphere, parent, "Part", litMaterial, localPosition, size, color, Quaternion.identity);
+    }
+
+    private Renderer Sphere(Transform parent, string objectName, Material material, Vector3 localPosition, float diameter)
+    {
+        return Primitive(PrimitiveType.Sphere, parent, objectName, material, localPosition, Vector3.one * diameter, null, Quaternion.identity);
+    }
+
+    private static Renderer Primitive(PrimitiveType type, Transform parent, string objectName, Material material, Vector3 localPosition, Vector3 localScale, Color? color, Quaternion localRotation)
+    {
+        GameObject primitive = GameObject.CreatePrimitive(type);
+        primitive.name = objectName;
+        SafeDestroy(primitive.GetComponent<Collider>());
+        primitive.transform.SetParent(parent, false);
+        primitive.transform.localPosition = localPosition;
+        primitive.transform.localRotation = localRotation;
+        primitive.transform.localScale = localScale;
+        Renderer renderer = primitive.GetComponent<Renderer>();
+        Setup(renderer, material);
+        if (color.HasValue) SetColor(renderer, color.Value);
         return renderer;
     }
 
-    private static void SetNeon(Renderer renderer, Color color, float intensity, float chaseDepth, float twinkle, float twinkleSpeed, float phase)
-    {
-        MaterialPropertyBlock properties = new MaterialPropertyBlock();
-        properties.SetColor("_BaseColor", color);
-        properties.SetFloat("_Intensity", intensity);
-        properties.SetFloat("_ChaseDepth", chaseDepth);
-        properties.SetFloat("_Twinkle", twinkle);
-        properties.SetFloat("_TwinkleSpeed", twinkleSpeed);
-        properties.SetFloat("_Phase", phase);
-        renderer.SetPropertyBlock(properties);
-    }
-
-    private static void SetupRenderer(Renderer renderer, Material material)
+    private static void Setup(Renderer renderer, Material material)
     {
         renderer.sharedMaterial = material;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
-        renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
         renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+    }
+
+    private static void SetColor(Renderer renderer, Color color)
+    {
+        MaterialPropertyBlock properties = new MaterialPropertyBlock();
+        renderer.GetPropertyBlock(properties);
+        properties.SetColor("_BaseColor", color);
+        renderer.SetPropertyBlock(properties);
+    }
+
+    private static void SetFloat(Renderer renderer, string property, float value)
+    {
+        MaterialPropertyBlock properties = new MaterialPropertyBlock();
+        renderer.GetPropertyBlock(properties);
+        properties.SetFloat(property, value);
+        renderer.SetPropertyBlock(properties);
+    }
+
+    private static void SetGlow(Renderer renderer, Color color, float intensity, float twinkle, float twinkleSpeed, float phase)
+    {
+        MaterialPropertyBlock properties = new MaterialPropertyBlock();
+        properties.SetColor("_BaseColor", color);
+        properties.SetFloat("_Intensity", intensity);
+        properties.SetFloat("_ChaseDepth", 0f);
+        properties.SetFloat("_Twinkle", twinkle);
+        properties.SetFloat("_TwinkleSpeed", twinkleSpeed);
+        properties.SetFloat("_Phase", phase);
+        renderer.SetPropertyBlock(properties);
     }
 
     private static float Hash(int n)
@@ -476,12 +633,27 @@ public sealed class LiveStudioBackground : MonoBehaviour
         return Mathf.Repeat(Mathf.Sin(n * 127.1f) * 43758.5453f, 1f);
     }
 
-    // 根元が原点、+Z 方向へ広がる、ふたの無い円すい。uv.y は根元 0 → 先端 1。
-    private static Mesh CreateConeMesh(float length, float spotAngle)
+    // 底辺が y=0、先が y=1 の小さな三角すい（猫の耳）
+    private static Mesh CreateEarMesh()
     {
-        const int segments = 24;
-        float tipRadius = 0.06f;
-        float endRadius = Mathf.Tan(spotAngle * 0.5f * Mathf.Deg2Rad) * length + tipRadius;
+        Vector3[] vertices =
+        {
+            new Vector3(-0.5f, 0f, -0.3f), new Vector3(0.5f, 0f, -0.3f), new Vector3(0f, 0f, 0.5f), new Vector3(0f, 1f, 0f),
+        };
+        int[] triangles = { 0, 3, 1, 1, 3, 2, 2, 3, 0, 0, 1, 2 };
+        Mesh mesh = new Mesh { name = "Cat Ear" };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    // 根元が原点、+Z 方向へ広がるふたの無い円すい（ランプシェード）
+    private static Mesh CreateConeMesh(float length, float spreadAngle, float tipRadius)
+    {
+        const int segments = 28;
+        float endRadius = Mathf.Tan(spreadAngle * 0.5f * Mathf.Deg2Rad) * length + tipRadius;
         Vector3[] vertices = new Vector3[(segments + 1) * 2];
         Vector3[] normals = new Vector3[vertices.Length];
         Vector2[] uvs = new Vector2[vertices.Length];
@@ -506,7 +678,7 @@ public sealed class LiveStudioBackground : MonoBehaviour
             triangles[k + 3] = c; triangles[k + 4] = b; triangles[k + 5] = d;
         }
 
-        Mesh mesh = new Mesh { name = "Soft Light Beam Cone" };
+        Mesh mesh = new Mesh { name = "Lamp Shade" };
         mesh.vertices = vertices;
         mesh.normals = normals;
         mesh.uv = uvs;
