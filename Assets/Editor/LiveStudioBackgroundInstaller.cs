@@ -47,14 +47,16 @@ public static class LiveStudioBackgroundInstaller
             Debug.LogWarning("ソファが見つからなかったため、カメラの前方 2.5m を基準に配置します。");
 
         if (!AssetDatabase.IsValidFolder(MaterialFolder)) AssetDatabase.CreateFolder("Assets", "LiveStudio");
+        // スクリーン：前回の設置で保存された値が残らないよう、毎回ここで設定し直す
         Material screen = GetMaterial("LED Screen.mat", screenShader);
+        SetupScreen(screen, new Vector4(360, 150, 0, 0), 0f);
         Material side = GetMaterial("LED Side Panel.mat", screenShader);
-        side.SetVector("_Cells", new Vector4(32, 100, 0, 0));
-        side.SetFloat("_Variant", 1f);
+        SetupScreen(side, new Vector4(48, 150, 0, 0), 1f);
+        // 壁・天井：夜の部屋らしい、ほんのり紫がかった濃紺。床：あたたかい濃い木目色の、少しだけ艶のある床
         Material black = GetMaterial("Studio Black.mat", litShader);
-        SetupLit(black, new Color(0.012f, 0.012f, 0.016f), 0.35f, 0f);
+        SetupLit(black, new Color(0.035f, 0.03f, 0.06f), 0.25f, 0f);
         Material floor = GetMaterial("Studio Floor.mat", litShader);
-        SetupLit(floor, new Color(0.01f, 0.01f, 0.014f), 0.88f, 0.2f);
+        SetupLit(floor, new Color(0.09f, 0.055f, 0.04f), 0.55f, 0f);
         Material neon = GetMaterial("Studio Neon.mat", neonShader);
         Material beam = GetMaterial("Studio Beam.mat", beamShader);
 
@@ -259,6 +261,18 @@ public static class LiveStudioBackgroundInstaller
         if (material.shader != shader) material.shader = shader;
         EditorUtility.SetDirty(material);
         return material;
+    }
+
+    private static void SetupScreen(Material material, Vector4 cells, float variant)
+    {
+        material.SetFloat("_Speed", 1f);
+        material.SetFloat("_Intensity", 1.1f);
+        material.SetVector("_Cells", cells);
+        material.SetFloat("_Gap", 0.08f);
+        material.SetFloat("_LedVisibility", 0.35f);
+        material.SetFloat("_SceneSeconds", 24f);
+        material.SetFloat("_Variant", variant);
+        EditorUtility.SetDirty(material);
     }
 
     private static void SetupLit(Material material, Color color, float smoothness, float metallic)
