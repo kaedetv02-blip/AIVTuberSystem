@@ -23,6 +23,7 @@ public static class EmotionPoseAnimatorInstaller
     public const string PoseLayer = "Emotion Pose";
     public const string PoseNoArmsLayer = "Emotion Pose No Arms";
     public const string TalkLayer = "Talk Gesture";
+    public const string ArmCorrectionLayer = "Arm Correction";
     private static readonly string[] Emotions = { "Neutral", "Joy", "Fun", "Angry", "Sorrow" };
 
     // ---- ポーズの値（Unity のマッスル値。0 がふつう、±1 が可動域いっぱい。前の語がマイナス、後ろの語がプラス） ----
@@ -90,40 +91,42 @@ public static class EmotionPoseAnimatorInstaller
         }
     }
 
-    // 左右の肩・腕・ひじ・手首。左右で揺れのタイミングを少しずらす
+    // 左右の肩・腕・ひじ・手首。ポーズを保つだけで、腕は揺らさない（wave / period は使わない）
     //   shoulderUp：肩を上げる、armUp：腕（肩〜ひじ）を上げる、armFront：腕を前へ出す、elbowBend：ひじを曲げる、wristUp：手首を上へ反らす
     private static Channel[] Arms(float shoulderUp, float armUp, float armFront, float elbowBend, float wristUp, float wave, float period)
     {
         var list = new List<Channel>();
         foreach (string side in new[] { "Left", "Right" })
         {
-            float phase = side == "Left" ? 0f : 0.35f;
             list.Add(new Channel($"{side} Shoulder Down-Up", shoulderUp));
-            list.Add(new Channel($"{side} Arm Down-Up", armUp, wave, period, phase));
+            list.Add(new Channel($"{side} Arm Down-Up", armUp));
             list.Add(new Channel($"{side} Arm Front-Back", armFront));
-            list.Add(new Channel($"{side} Forearm Stretch", -elbowBend, wave * 1.5f, period, phase + 0.1f));
-            list.Add(new Channel($"{side} Hand Down-Up", wristUp, wave, period, phase + 0.2f));
+            list.Add(new Channel($"{side} Forearm Stretch", -elbowBend));
+            list.Add(new Channel($"{side} Hand Down-Up", wristUp));
         }
         return list.ToArray();
     }
 
     private static Channel[] Merge(Channel[] a, Channel[] b) => a.Concat(b).ToArray();
 
-    // 話している間：小さくうなずき、ゆっくりかしげ、左右の手が交互に動く（身振り）
+    // 話している間だけ：小さくうなずき、ゆっくりかしげ、手首と手がわずかに動く（話し終えると止まる）
     private static Channel[] TalkChannels() => new[]
     {
         new Channel("Head Nod Down-Up", 0f, 0.07f, 1.2f),
         new Channel("Neck Nod Down-Up", 0f, 0.035f, 2.4f, 0.3f),
         new Channel("Head Tilt Left-Right", 0f, 0.06f, 4.8f),
         new Channel("Spine Left-Right", 0f, 0.025f, 4.8f, 0.5f),
-        new Channel("Left Arm Down-Up", 0.04f, 0.06f, 2.4f),
-        new Channel("Right Arm Down-Up", 0.04f, 0.06f, 2.4f, 0.5f),
-        new Channel("Left Forearm Stretch", -0.12f, 0.12f, 2.4f, 0.1f),
-        new Channel("Right Forearm Stretch", -0.12f, 0.12f, 2.4f, 0.6f),
-        new Channel("Left Hand Down-Up", 0f, 0.12f, 1.6f),
-        new Channel("Right Hand Down-Up", 0f, 0.12f, 1.6f, 0.5f),
-        new Channel("Left Hand In-Out", 0f, 0.08f, 3.2f),
-        new Channel("Right Hand In-Out", 0f, 0.08f, 3.2f, 0.5f),
+        new Channel("Left Forearm Stretch", -0.06f, 0.05f, 2.4f, 0.1f),
+        new Channel("Right Forearm Stretch", -0.06f, 0.05f, 2.4f, 0.6f),
+        new Channel("Left Hand Down-Up", 0f, 0.06f, 2.4f),
+        new Channel("Right Hand Down-Up", 0f, 0.06f, 2.4f, 0.5f),
+    };
+
+    // 腕の高さの補正（座りモーションで腕が上がって見えるキャラ用）。重み 1 でこの分だけ腕と肩を下げる
+    private static Channel[] ArmCorrectionChannels() => new[]
+    {
+        new Channel("Left Arm Down-Up", -0.4f), new Channel("Right Arm Down-Up", -0.4f),
+        new Channel("Left Shoulder Down-Up", -0.15f), new Channel("Right Shoulder Down-Up", -0.15f),
     };
 
     [MenuItem("AIVTuber/キャラ/感情ポーズを Animator に追加（クロエ・ルル）")]
@@ -155,6 +158,7 @@ public static class EmotionPoseAnimatorInstaller
         foreach (string emotion in Emotions)
             poseClips[emotion] = CreateClip("EmotionPose_" + emotion, PoseChannels(emotion), validMuscles, false, reference);
         AnimationClip talk = CreateClip("EmotionPose_Talk", TalkChannels(), validMuscles, false, reference);
+        AnimationClip armCorrection = CreateClip("EmotionPose_ArmCorrection", ArmCorrectionChannels(), validMuscles, false, reference);
 
         AvatarMask upperBody = CreateMask("EmotionPose_UpperBody", true);
         AvatarMask upperBodyNoArms = CreateMask("EmotionPose_UpperBody_NoArms", false);
@@ -165,9 +169,11 @@ public static class EmotionPoseAnimatorInstaller
             RemoveLayer(controller, PoseLayer);
             RemoveLayer(controller, PoseNoArmsLayer);
             RemoveLayer(controller, TalkLayer);
+            RemoveLayer(controller, ArmCorrectionLayer);
+            AddLoopLayer(controller, ArmCorrectionLayer, upperBody, armCorrection, "Lower Arms");
             AddPoseLayer(controller, PoseLayer, upperBody, poseClips);
             AddPoseLayer(controller, PoseNoArmsLayer, upperBodyNoArms, poseClips);
-            AddLoopLayer(controller, TalkLayer, upperBody, talk);
+            AddLoopLayer(controller, TalkLayer, upperBody, talk, "Talk");
             EditorUtility.SetDirty(controller);
             Debug.Log($"{controller.name} に感情ポーズのレイヤーを追加しました。");
         }
@@ -189,6 +195,7 @@ public static class EmotionPoseAnimatorInstaller
             RemoveLayer(controller, PoseLayer);
             RemoveLayer(controller, PoseNoArmsLayer);
             RemoveLayer(controller, TalkLayer);
+            RemoveLayer(controller, ArmCorrectionLayer);
             EditorUtility.SetDirty(controller);
         }
         AssetDatabase.SaveAssets();
@@ -210,6 +217,7 @@ public static class EmotionPoseAnimatorInstaller
         foreach (string emotion in Emotions)
             foreach (Channel channel in PoseChannels(emotion)) names.Add(channel.muscle);
         foreach (Channel channel in TalkChannels()) names.Add(channel.muscle);
+        foreach (Channel channel in ArmCorrectionChannels()) names.Add(channel.muscle);
         return names.Select(name => new Channel(name, 0f)).ToArray();
     }
 
@@ -315,11 +323,11 @@ public static class EmotionPoseAnimatorInstaller
         });
     }
 
-    private static void AddLoopLayer(AnimatorController controller, string layerName, AvatarMask mask, AnimationClip clip)
+    private static void AddLoopLayer(AnimatorController controller, string layerName, AvatarMask mask, AnimationClip clip, string stateName)
     {
         var machine = new AnimatorStateMachine { name = layerName, hideFlags = HideFlags.HideInHierarchy };
         AssetDatabase.AddObjectToAsset(machine, controller);
-        AnimatorState state = machine.AddState("Talk");
+        AnimatorState state = machine.AddState(stateName);
         state.motion = clip;
         state.writeDefaultValues = false;
         machine.defaultState = state;

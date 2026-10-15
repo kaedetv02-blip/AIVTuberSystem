@@ -17,6 +17,7 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
     private const string PoseLayer = "Emotion Pose";
     private const string PoseNoArmsLayer = "Emotion Pose No Arms";
     private const string TalkLayer = "Talk Gesture";
+    private const string ArmCorrectionLayer = "Arm Correction";
 
     [Tooltip("クロエなら ON、ルルなら OFF（自動で付く場合は自動設定）")]
     public bool isKuroe = true;
@@ -24,6 +25,8 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
     [Range(0f, 1f)] public float strength = 1f;
     [Tooltip("話している間の、うなずき・かしげ・手の動きの強さ（0〜1）")]
     [Range(0f, 1f)] public float talkGesture = 1f;
+    [Tooltip("座っている間、腕を下げる補正（0〜1）。座りモーションで腕が上がって見えるときに上げる（クロエは初期値 0.6）")]
+    [Range(0f, 1f)] public float armLowerCorrection = 0f;
     [Tooltip("感情が切り替わるときのフェード秒数")]
     [Range(0.05f, 2f)] public float crossFadeSeconds = 0.6f;
     [Tooltip("話し終えてから、ふつうの姿勢へ戻り始めるまでの秒数")]
@@ -32,7 +35,7 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
     public PreviewEmotion preview = PreviewEmotion.Off;
 
     private Animator animator;
-    private int poseLayer = -1, poseNoArmsLayer = -1, talkLayer = -1;
+    private int poseLayer = -1, poseNoArmsLayer = -1, talkLayer = -1, armCorrectionLayer = -1;
     private bool hasDancingParameter;
     private string currentState = "Neutral";
     private float lastSpeechTime = -100f;
@@ -51,7 +54,10 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
     private static void Attach(Animator target, bool kuroe)
     {
         if (target == null || target.GetComponent<EmotionUpperBodyPose>() != null) return;
-        target.gameObject.AddComponent<EmotionUpperBodyPose>().isKuroe = kuroe;
+        EmotionUpperBodyPose pose = target.gameObject.AddComponent<EmotionUpperBodyPose>();
+        pose.isKuroe = kuroe;
+        // クロエの座りモーション（X Bot@Sitting）は腕が上がって見えるので、初期値で少し下げる
+        pose.armLowerCorrection = kuroe ? 0.6f : 0f;
     }
 
     private void Awake()
@@ -67,6 +73,7 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
         poseLayer = animator.GetLayerIndex(PoseLayer);
         poseNoArmsLayer = animator.GetLayerIndex(PoseNoArmsLayer);
         talkLayer = animator.GetLayerIndex(TalkLayer);
+        armCorrectionLayer = animator.GetLayerIndex(ArmCorrectionLayer);
         hasDancingParameter = false;
         foreach (AnimatorControllerParameter parameter in animator.parameters)
             if (parameter.type == AnimatorControllerParameterType.Bool && parameter.name == "IsDancing") hasDancingParameter = true;
@@ -132,6 +139,8 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
         animator.SetLayerWeight(poseLayer, weight * armWeight);
         if (poseNoArmsLayer >= 0) animator.SetLayerWeight(poseNoArmsLayer, weight * (1f - armWeight));
         if (talkLayer >= 0) animator.SetLayerWeight(talkLayer, active * speaking * talkGesture * (useNoArms ? 0f : 1f));
+        // 腕の高さ補正は、スマホ待機中は効かせない（持ち物の位置がずれないように）
+        if (armCorrectionLayer >= 0) animator.SetLayerWeight(armCorrectionLayer, active * armLowerCorrection * armWeight);
     }
 
     private void OnDisable()
@@ -140,5 +149,6 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
         if (poseLayer >= 0) animator.SetLayerWeight(poseLayer, 0f);
         if (poseNoArmsLayer >= 0) animator.SetLayerWeight(poseNoArmsLayer, 0f);
         if (talkLayer >= 0) animator.SetLayerWeight(talkLayer, 0f);
+        if (armCorrectionLayer >= 0) animator.SetLayerWeight(armCorrectionLayer, 0f);
     }
 }
