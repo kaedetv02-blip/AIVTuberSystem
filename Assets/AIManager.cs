@@ -5678,6 +5678,21 @@ public class AIManager : MonoBehaviour
         ApplyDynamicExpression(ruruFace, currentRuruSpeaking, ruruEmotion, ruruFaceExpressionState);
     }
 
+    /// <summary>今その子の顔に出している感情（Joy / Fun / Angry / Sorrow / Neutral）。上半身ポーズ（EmotionUpperBodyPose）が使う</summary>
+    public string GetDisplayedEmotion(bool kuroe)
+    {
+        if (Time.unscaledTime < faceExpressionPreviewUntil) return faceExpressionPreviewEmotion;
+        return kuroe ? currentKuroeEmotion : currentRuruEmotion;
+    }
+
+    /// <summary>その子が話している（音声再生中、またはストリーミングで話し始める直前）か</summary>
+    public bool IsCharacterSpeaking(bool kuroe)
+    {
+        return kuroe
+            ? (kuroeAudio != null && kuroeAudio.isPlaying) || kuroeStreamingExpressionPrimed
+            : (ruruAudio != null && ruruAudio.isPlaying) || ruruStreamingExpressionPrimed;
+    }
+
     public void PreviewFaceExpression(string emotion)
     {
         faceExpressionPreviewEmotion = emotion;
