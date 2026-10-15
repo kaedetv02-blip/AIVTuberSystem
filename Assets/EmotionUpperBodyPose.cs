@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -76,6 +77,14 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
     private float speaking;   // 話している度合い（0〜1）
     private bool hasDancingParameter;
 
+    // 毎フレーム「アニメーションが決めた姿勢」に足すため、前のフレームに足した分が残っていたら先に戻す
+    // （アニメーターが書き直さなかったボーンで回転が積み重なり、カタカタ震えるのを防ぐ）
+    private readonly Dictionary<Transform, Quaternion> basePose = new Dictionary<Transform, Quaternion>();
+    private readonly Dictionary<Transform, Quaternion> appliedPose = new Dictionary<Transform, Quaternion>();
+    private Transform[] bones = new Transform[0];
+    // 揺れ・弾みを、さらになめらかにするためのフィルター済みの値
+    private float smoothSway, smoothBounce, smoothNod, smoothTalkTilt, smoothTalkShoulder;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoInstall()
     {
@@ -110,6 +119,7 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
         rightShoulder = animator.GetBoneTransform(HumanBodyBones.RightShoulder);
         leftUpperArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
         rightUpperArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+        bones = new[] { spine, chest, upperChest, neck, head, leftShoulder, rightShoulder, leftUpperArm, rightUpperArm };
         foreach (AnimatorControllerParameter parameter in animator.parameters)
             if (parameter.type == AnimatorControllerParameterType.Bool && parameter.name == "IsDancing") hasDancingParameter = true;
     }
@@ -118,6 +128,7 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
     {
         if (animator == null || head == null) return;
         float dt = Time.deltaTime;
+        RestoreAndCaptureBase();
         AIManager manager = AIManager.Instance;
 
         // ---- 今の感情と、話しているか ----
@@ -154,15 +165,27 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
 
         Blend(target, 1f - Mathf.Exp(-blendSpeed * dt));
         float weight = active * strength;
-        if (weight <= 0.0001f) return;
+        if (weight <= 0.0001f)
+        {
+            appliedPose.Clear();
+            return;
+        }
 
-        // ---- 揺れ・弾み・話しながらのうなずき ----
+        // ---- 揺れ・弾み・話しながらのうなずき（どれもゆっくりした正弦波だけで作り、角ばった動きを入れない） ----
         float t = Time.time + (isKuroe ? 0f : 1.7f);
         float sway = Mathf.Sin(t * Mathf.PI * 2f * current.swaySpeed) * current.swayAmount;
-        float bounce = Mathf.Abs(Mathf.Sin(t * Mathf.PI * 2f * 1.1f)) * current.bounce;
-        float nod = speaking * speakingGesture * (Mathf.Sin(t * 5.3f) * 2.2f + Mathf.Sin(t * 2.1f + 1f) * 1.2f);
-        float talkTilt = speaking * speakingGesture * Mathf.Sin(t * 1.3f) * 2.5f;
-        float talkShoulder = speaking * speakingGesture * Mathf.Max(0f, Mathf.Sin(t * 2.7f)) * 1.5f;
+        float bounce = (0.5f - 0.5f * Mathf.Cos(t * Mathf.PI * 2f * 0.8f)) * current.bounce;
+        float nod = speaking * speakingGesture * (Mathf.Sin(t * 2.6f) * 1.8f + Mathf.Sin(t * 1.15f + 1f) * 1.1f);
+        float talkTilt = speaking * speakingGesture * Mathf.Sin(t * 0.9f) * 2.2f;
+        float talkShoulder = speaking * speakingGesture * (0.5f - 0.5f * Mathf.Cos(t * 1.7f)) * 1.2f;
+        // フレームの揺らぎで細かく震えないよう、最後にもう一段なめらかにする
+        float k = 1f - Mathf.Exp(-8f * dt);
+        smoothSway = Mathf.Lerp(smoothSway, sway, k);
+        smoothBounce = Mathf.Lerp(smoothBounce, bounce, k);
+        smoothNod = Mathf.Lerp(smoothNod, nod, k);
+        smoothTalkTilt = Mathf.Lerp(smoothTalkTilt, talkTilt, k);
+        smoothTalkShoulder = Mathf.Lerp(smoothTalkShoulder, talkShoulder, k);
+        sway = smoothSway; bounce = smoothBounce; nod = smoothNod; talkTilt = smoothTalkTilt; talkShoulder = smoothTalkShoulder;
 
         Transform root = animator.transform;
         Vector3 right = root.right, forward = root.forward, up = root.up;
@@ -193,6 +216,22 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
         float open = current.armOpen * arms;
         Rotate(leftUpperArm, forward, -open);
         Rotate(rightUpperArm, forward, open);
+
+        foreach (Transform bone in bones)
+            if (bone != null) appliedPose[bone] = bone.localRotation;
+    }
+
+    private void RestoreAndCaptureBase()
+    {
+        foreach (Transform bone in bones)
+        {
+            if (bone == null) continue;
+            // 前のフレームに足した姿勢のまま（＝アニメーターが書き直さなかった）なら、足す前の姿勢へ戻す
+            if (appliedPose.TryGetValue(bone, out Quaternion applied) && basePose.TryGetValue(bone, out Quaternion previousBase)
+                && Quaternion.Angle(bone.localRotation, applied) < 0.01f)
+                bone.localRotation = previousBase;
+            basePose[bone] = bone.localRotation;
+        }
     }
 
     private Pose PoseFor(string emotion)
