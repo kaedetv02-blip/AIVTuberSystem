@@ -35,11 +35,16 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
         public float swaySpeed = 0.5f;
         [Tooltip("小さく弾む（喜び・楽しい時）大きさ（度）")]
         public float bounce;
+        [Tooltip("腕（肩〜ひじ）を前へ出す(+) / 後ろへ引く(-)（度）")]
+        public float armForward;
+        [Tooltip("ひじを曲げて手を持ち上げる(+)（度）。マイナスにすると手が膝にめり込みやすい")]
+        public float elbowLift;
 
-        public Pose(float lean, float sideLean, float headPitch, float headTilt, float shoulderRaise, float armOpen, float swayAmount, float swaySpeed, float bounce)
+        public Pose(float lean, float sideLean, float headPitch, float headTilt, float shoulderRaise, float armOpen, float swayAmount, float swaySpeed, float bounce, float armForward = 0f, float elbowLift = 0f)
         {
             this.lean = lean; this.sideLean = sideLean; this.headPitch = headPitch; this.headTilt = headTilt;
             this.shoulderRaise = shoulderRaise; this.armOpen = armOpen; this.swayAmount = swayAmount; this.swaySpeed = swaySpeed; this.bounce = bounce;
+            this.armForward = armForward; this.elbowLift = elbowLift;
         }
     }
 
@@ -53,21 +58,23 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
     [Range(0.5f, 10f)] public float blendSpeed = 2.5f;
     [Tooltip("話し終えてから、ふつうの姿勢へ戻り始めるまでの秒数")]
     public float holdAfterSpeech = 2.5f;
-    [Tooltip("話している間の、うなずき・身振りの大きさ")]
+    [Tooltip("話している間の、うなずき・かしげ・手の身振りの大きさ")]
     [Range(0f, 2f)] public float speakingGesture = 1f;
     [Tooltip("プレイ中に感情を固定して見た目を確かめる（Off で通常動作）")]
     public PreviewEmotion preview = PreviewEmotion.Off;
 
     [Header("感情ごとのポーズ")]
-    public Pose joy = new Pose(-3f, 0f, -4f, 9f, 3f, 4f, 2.5f, 0.55f, 1.2f);
-    public Pose fun = new Pose(6f, 0f, -6f, -5f, 5f, 6f, 3.5f, 0.9f, 1.8f);
-    public Pose angry = new Pose(5f, 0f, 7f, 0f, 7f, -3f, 0.8f, 0.3f, 0f);
-    public Pose sorrow = new Pose(9f, 2f, 15f, 6f, -5f, -4f, 1.2f, 0.2f, 0f);
+    public Pose joy = new Pose(-3f, 0f, -4f, 9f, 3f, 4f, 2.5f, 0.55f, 1.2f, 8f, 12f);
+    public Pose fun = new Pose(6f, 0f, -6f, -5f, 5f, 6f, 3.5f, 0.9f, 1.8f, 12f, 18f);
+    public Pose angry = new Pose(5f, 0f, 7f, 0f, 7f, -6f, 0.8f, 0.3f, 0f, -2f, 8f);
+    public Pose sorrow = new Pose(9f, 2f, 15f, 6f, -5f, -4f, 1.2f, 0.2f, 0f, 3f, 0f);
     public Pose neutral = new Pose(0f, 0f, 0f, 0f, 0f, 0f, 0.6f, 0.25f, 0f);
 
     private Animator animator;
     private Transform spine, chest, upperChest, neck, head;
-    private Transform leftShoulder, rightShoulder, leftUpperArm, rightUpperArm;
+    private Transform leftShoulder, rightShoulder, leftUpperArm, rightUpperArm, leftLowerArm, rightLowerArm;
+    // 各ボーンの「キャラの正面」方向（ボーン自身の向きで表したもの）。相手の方を向いていても、その向きを基準に頷き・かしげる
+    private readonly Dictionary<Transform, Vector3> localFacing = new Dictionary<Transform, Vector3>();
 
     private readonly Pose current = new Pose(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0.3f, 0f);
     private string lastEmotion = "Neutral";
@@ -119,7 +126,12 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
         rightShoulder = animator.GetBoneTransform(HumanBodyBones.RightShoulder);
         leftUpperArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
         rightUpperArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
-        bones = new[] { spine, chest, upperChest, neck, head, leftShoulder, rightShoulder, leftUpperArm, rightUpperArm };
+        leftLowerArm = animator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+        rightLowerArm = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
+        bones = new[] { spine, chest, upperChest, neck, head, leftShoulder, rightShoulder, leftUpperArm, rightUpperArm, leftLowerArm, rightLowerArm };
+        // 起動時（基本姿勢）のキャラの正面を、各ボーンのローカル方向として覚える
+        foreach (Transform bone in new[] { spine, chest, upperChest, neck, head })
+            if (bone != null) localFacing[bone] = Quaternion.Inverse(bone.rotation) * animator.transform.forward;
         foreach (AnimatorControllerParameter parameter in animator.parameters)
             if (parameter.type == AnimatorControllerParameterType.Bool && parameter.name == "IsDancing") hasDancingParameter = true;
     }
@@ -188,34 +200,46 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
         sway = smoothSway; bounce = smoothBounce; nod = smoothNod; talkTilt = smoothTalkTilt; talkShoulder = smoothTalkShoulder;
 
         Transform root = animator.transform;
-        Vector3 right = root.right, forward = root.forward, up = root.up;
+        Vector3 up = root.up;
+        float talkHand = speaking * speakingGesture * (0.5f - 0.5f * Mathf.Cos(t * 1.9f)) * 6f;
 
-        // 体：前後の傾きを背骨・胸・上胸に分けて自然に曲げる。左右の傾きと揺れも同じように分ける
+        // 体：前後の傾きを背骨・胸・上胸に分けて自然に曲げる。左右の傾きと揺れも同じように分ける。
+        // 軸は各ボーンが今向いている方向から求める（相手の方へ体をひねっていても、その向きのまま傾く）
         float lean = (current.lean - bounce * 0.5f) * weight;
         float side = (current.sideLean + sway * 0.6f) * weight;
-        Rotate(spine, right, lean * 0.4f);
-        Rotate(chest, right, lean * 0.35f);
-        Rotate(upperChest, right, lean * 0.25f);
-        Rotate(spine, forward, side * 0.5f);
-        Rotate(chest != null ? chest : spine, forward, side * 0.5f);
+        Pitch(spine, lean * 0.4f);
+        Pitch(chest, lean * 0.35f);
+        Pitch(upperChest, lean * 0.25f);
+        Roll(spine, side * 0.5f);
+        Roll(chest != null ? chest : spine, side * 0.5f);
         Rotate(spine, up, sway * 0.4f * weight);
 
-        // 首と頭：うつむき・見上げ、かしげ。話している間は小さくうなずく
+        // 首と頭：うつむき・見上げ、かしげ。話している間は小さく頷く。
+        // 相手の方を向く処理（ConversationPartnerFacing）の後に、顔が向いている方向を基準に頷く・かしげるので、横向きは崩さない
         float pitch = (current.headPitch + nod - bounce * 0.6f) * weight;
         float tilt = (current.headTilt + talkTilt + sway * 0.5f) * weight;
-        Rotate(neck, right, pitch * 0.4f);
-        Rotate(head, right, pitch * 0.6f);
-        Rotate(neck, forward, tilt * 0.4f);
-        Rotate(head, forward, tilt * 0.6f);
+        Pitch(neck, pitch * 0.4f);
+        Pitch(head, pitch * 0.6f);
+        Roll(neck, tilt * 0.4f);
+        Roll(head, tilt * 0.6f);
 
-        // 肩と腕（左右で回す向きが逆）。スマホ待機中は 0
+        // 肩と腕。軸は上胸の向き（相手の方へひねった体）を基準にする。スマホ待機中は 0
+        Transform armBase = upperChest != null ? upperChest : (chest != null ? chest : spine);
+        Facing(armBase, out Vector3 bodyRight, out Vector3 bodyForward);
         float arms = weight * armWeight;
         float shoulder = (current.shoulderRaise + talkShoulder + bounce * 0.8f) * arms;
-        Rotate(leftShoulder, forward, -shoulder);
-        Rotate(rightShoulder, forward, shoulder);
+        Rotate(leftShoulder, bodyForward, -shoulder);
+        Rotate(rightShoulder, bodyForward, shoulder);
         float open = current.armOpen * arms;
-        Rotate(leftUpperArm, forward, -open);
-        Rotate(rightUpperArm, forward, open);
+        Rotate(leftUpperArm, bodyForward, -open);
+        Rotate(rightUpperArm, bodyForward, open);
+        // 腕を前へ出し、ひじを曲げて手を持ち上げる（話している間は手が小さく動く）
+        float forwardArm = current.armForward * arms;
+        Rotate(leftUpperArm, bodyRight, -forwardArm);
+        Rotate(rightUpperArm, bodyRight, -forwardArm);
+        float elbow = (current.elbowLift + talkHand) * arms;
+        Rotate(leftLowerArm, bodyRight, -elbow);
+        Rotate(rightLowerArm, bodyRight, -elbow * 0.85f);
 
         foreach (Transform bone in bones)
             if (bone != null) appliedPose[bone] = bone.localRotation;
@@ -257,9 +281,41 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
         current.swayAmount = Mathf.Lerp(current.swayAmount, target.swayAmount, k);
         current.swaySpeed = Mathf.Lerp(current.swaySpeed, target.swaySpeed, k);
         current.bounce = Mathf.Lerp(current.bounce, target.bounce, k);
+        current.armForward = Mathf.Lerp(current.armForward, target.armForward, k);
+        current.elbowLift = Mathf.Lerp(current.elbowLift, target.elbowLift, k);
     }
 
-    // キャラの向きを基準にした軸で、ボーンを今の姿勢から追加で回す
+    // ボーンが今向いている「正面」を水平面で求める（右方向と正面方向）
+    private void Facing(Transform bone, out Vector3 right, out Vector3 forward)
+    {
+        Transform root = animator.transform;
+        Vector3 up = root.up;
+        forward = root.forward;
+        if (bone != null && localFacing.TryGetValue(bone, out Vector3 local))
+        {
+            Vector3 f = Vector3.ProjectOnPlane(bone.rotation * local, up);
+            if (f.sqrMagnitude > 0.0001f) forward = f.normalized;
+        }
+        right = Vector3.Cross(up, forward).normalized;
+    }
+
+    // 前後に倒す（+ で前・下向き）
+    private void Pitch(Transform bone, float degrees)
+    {
+        if (bone == null) return;
+        Facing(bone, out Vector3 right, out _);
+        Rotate(bone, right, degrees);
+    }
+
+    // 左右に傾ける
+    private void Roll(Transform bone, float degrees)
+    {
+        if (bone == null) return;
+        Facing(bone, out _, out Vector3 forward);
+        Rotate(bone, forward, degrees);
+    }
+
+    // 指定した軸で、ボーンを今の姿勢から追加で回す
     private static void Rotate(Transform bone, Vector3 axis, float degrees)
     {
         if (bone == null || Mathf.Abs(degrees) < 0.0001f) return;
