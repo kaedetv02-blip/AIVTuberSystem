@@ -46,68 +46,78 @@ public static class EmotionPoseAnimatorInstaller
     {
         switch (emotion)
         {
-            case "Joy": // 少し胸を張って首をかしげ、肩を上げる。腕を前へ出して、手を胸の高さへ持ち上げる。ゆらゆら
+            case "Joy": // うれしい：胸の前で手を合わせて、首を大きくかしげる。少し胸を張る
                 return Merge(new[]
                 {
-                    new Channel("Spine Front-Back", 0.04f, 0.03f, 4f),
-                    new Channel("Chest Front-Back", 0.03f),
-                    new Channel("Spine Left-Right", 0f, 0.05f, 4f, 0.25f),
-                    new Channel("Neck Nod Down-Up", 0.05f),
-                    new Channel("Head Nod Down-Up", 0.08f, 0.03f, 2f),
-                    new Channel("Neck Tilt Left-Right", 0.08f),
-                    new Channel("Head Tilt Left-Right", 0.22f, 0.05f, 4f, 0.25f),
-                }, Arms(0.18f, 0.22f, 0.25f, 0.4f, 0.2f, 0.05f, 2f));
-            case "Fun": // 前のめりで見上げ、肩が上がる。両手を大きく持ち上げてはしゃぐ。小さく弾む
-                return Merge(new[]
-                {
-                    new Channel("Spine Front-Back", -0.07f, 0.03f, 1.4f),
-                    new Channel("Chest Front-Back", -0.03f),
-                    new Channel("Spine Left-Right", 0f, 0.06f, 2.2f),
+                    new Channel("Spine Front-Back", 0.05f, 0.02f, 4f),
+                    new Channel("Chest Front-Back", 0.04f),
+                    new Channel("Spine Left-Right", 0f, 0.04f, 4f, 0.25f),
                     new Channel("Neck Nod Down-Up", 0.06f),
-                    new Channel("Head Nod Down-Up", 0.12f, 0.04f, 1.4f, 0.5f),
-                    new Channel("Head Tilt Left-Right", -0.14f, 0.05f, 2.2f),
-                }, Arms(0.3f, 0.35f, 0.35f, 0.55f, 0.3f, 0.08f, 1.4f));
-            case "Angry": // 前かがみで少しうつむき、肩に力が入る。腕を体に引き寄せ、ひじを曲げて構える
+                    new Channel("Head Nod Down-Up", 0.1f, 0.03f, 2f),
+                    new Channel("Neck Tilt Left-Right", 0.15f),
+                    new Channel("Head Tilt Left-Right", 0.35f, 0.04f, 4f, 0.25f),
+                },
+                Arm("Left", shoulderUp: 0.2f, armUp: 0.1f, armFront: 0.55f, elbowBend: 0.75f, wristUp: 0.1f, wristIn: 0.3f),
+                Arm("Right", shoulderUp: 0.2f, armUp: 0.1f, armFront: 0.55f, elbowBend: 0.75f, wristUp: 0.1f, wristIn: 0.3f));
+            case "Fun": // 楽しい：右手を上げてはしゃぐ。前のめりで見上げ、左手は胸の前
                 return Merge(new[]
                 {
-                    new Channel("Spine Front-Back", -0.06f),
+                    new Channel("Spine Front-Back", -0.08f, 0.03f, 1.4f),
                     new Channel("Chest Front-Back", -0.03f),
-                    new Channel("Neck Nod Down-Up", -0.08f),
-                    new Channel("Head Nod Down-Up", -0.14f, 0.015f, 3f),
-                }, Arms(0.35f, -0.1f, 0.15f, 0.45f, -0.15f, 0.02f, 3f));
-            case "Sorrow": // 背中を丸めてうつむき、肩を落とす。腕は前で力なく下がる。ゆっくり揺れる
+                    new Channel("Spine Left-Right", -0.05f, 0.05f, 2.2f),
+                    new Channel("Neck Nod Down-Up", 0.08f),
+                    new Channel("Head Nod Down-Up", 0.15f, 0.04f, 1.4f, 0.5f),
+                    new Channel("Head Tilt Left-Right", -0.15f, 0.04f, 2.2f),
+                },
+                Arm("Left", shoulderUp: 0.2f, armUp: 0.15f, armFront: 0.4f, elbowBend: 0.6f, wristUp: 0.1f, wristIn: 0.15f),
+                Arm("Right", shoulderUp: 0.4f, armUp: 0.75f, armFront: 0.3f, elbowBend: 0.5f, wristUp: 0.3f, wristIn: 0f));
+            case "Angry": // 怒り：腕組み風に腕を前で寄せ、肩をいからせ、顔をぷいっと横へ。少しのけぞる
                 return Merge(new[]
                 {
-                    new Channel("Spine Front-Back", -0.14f, 0.02f, 5f),
-                    new Channel("Chest Front-Back", -0.08f),
-                    new Channel("UpperChest Front-Back", -0.05f),
-                    new Channel("Spine Left-Right", 0.04f, 0.03f, 6f),
-                    new Channel("Neck Nod Down-Up", -0.15f),
-                    new Channel("Head Nod Down-Up", -0.3f),
-                    new Channel("Head Tilt Left-Right", 0.14f),
-                }, Arms(-0.25f, -0.1f, 0.2f, 0.15f, -0.25f, 0.02f, 5f));
+                    new Channel("Spine Front-Back", 0.05f),
+                    new Channel("Chest Front-Back", 0.03f),
+                    new Channel("Neck Nod Down-Up", -0.08f),
+                    new Channel("Head Nod Down-Up", -0.15f, 0.015f, 3f),
+                    new Channel("Head Turn Left-Right", 0.3f),
+                    new Channel("Neck Turn Left-Right", 0.12f),
+                },
+                Arm("Left", shoulderUp: 0.35f, armUp: -0.15f, armFront: 0.65f, elbowBend: 0.9f, wristUp: 0f, wristIn: 0.4f),
+                Arm("Right", shoulderUp: 0.35f, armUp: -0.1f, armFront: 0.6f, elbowBend: 0.85f, wristUp: 0f, wristIn: 0.4f));
+            case "Sorrow": // 悲しい：背中を丸めて深くうつむき、肩を落とす。腕は前で力なく下がる
+                return Merge(new[]
+                {
+                    new Channel("Spine Front-Back", -0.2f, 0.02f, 5f),
+                    new Channel("Chest Front-Back", -0.1f),
+                    new Channel("UpperChest Front-Back", -0.06f),
+                    new Channel("Spine Left-Right", 0.04f, 0.02f, 6f),
+                    new Channel("Neck Nod Down-Up", -0.25f),
+                    new Channel("Head Nod Down-Up", -0.4f),
+                    new Channel("Head Tilt Left-Right", 0.12f),
+                },
+                Arm("Left", shoulderUp: -0.3f, armUp: -0.15f, armFront: 0.3f, elbowBend: 0.2f, wristUp: -0.3f, wristIn: 0f),
+                Arm("Right", shoulderUp: -0.3f, armUp: -0.15f, armFront: 0.3f, elbowBend: 0.2f, wristUp: -0.3f, wristIn: 0f));
             default: // Neutral：何も足さない
                 return new[] { new Channel("Spine Front-Back", 0f) };
         }
     }
 
-    // 左右の肩・腕・ひじ・手首。ポーズを保つだけで、腕は揺らさない（wave / period は使わない）
-    //   shoulderUp：肩を上げる、armUp：腕（肩〜ひじ）を上げる、armFront：腕を前へ出す、elbowBend：ひじを曲げる、wristUp：手首を上へ反らす
-    private static Channel[] Arms(float shoulderUp, float armUp, float armFront, float elbowBend, float wristUp, float wave, float period)
+    // 片腕のポーズ。ポーズを保つだけで、腕は揺らさない
+    //   shoulderUp：肩を上げる、armUp：腕（肩〜ひじ）を上げる、armFront：腕を前へ出す、
+    //   elbowBend：ひじを曲げる、wristUp：手首を上へ反らす、wristIn：手首を内側へ向ける
+    private static Channel[] Arm(string side, float shoulderUp, float armUp, float armFront, float elbowBend, float wristUp, float wristIn)
     {
-        var list = new List<Channel>();
-        foreach (string side in new[] { "Left", "Right" })
+        return new[]
         {
-            list.Add(new Channel($"{side} Shoulder Down-Up", shoulderUp));
-            list.Add(new Channel($"{side} Arm Down-Up", armUp));
-            list.Add(new Channel($"{side} Arm Front-Back", armFront));
-            list.Add(new Channel($"{side} Forearm Stretch", -elbowBend));
-            list.Add(new Channel($"{side} Hand Down-Up", wristUp));
-        }
-        return list.ToArray();
+            new Channel($"{side} Shoulder Down-Up", shoulderUp),
+            new Channel($"{side} Arm Down-Up", armUp),
+            new Channel($"{side} Arm Front-Back", armFront),
+            new Channel($"{side} Forearm Stretch", -elbowBend),
+            new Channel($"{side} Hand Down-Up", wristUp),
+            new Channel($"{side} Hand In-Out", wristIn),
+        };
     }
 
-    private static Channel[] Merge(Channel[] a, Channel[] b) => a.Concat(b).ToArray();
+    private static Channel[] Merge(params Channel[][] parts) => parts.SelectMany(part => part).ToArray();
 
     // 話している間だけ：小さくうなずき、ゆっくりかしげ、手首と手がわずかに動く（話し終えると止まる）
     private static Channel[] TalkChannels() => new[]
