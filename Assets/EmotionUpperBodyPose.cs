@@ -25,7 +25,7 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
     [Range(0f, 1f)] public float strength = 1f;
     [Tooltip("話している間の、うなずき・かしげ・手の動きの強さ（0〜1）")]
     [Range(0f, 1f)] public float talkGesture = 1f;
-    [Tooltip("座っている間、腕を下げる補正（0〜1）。座りモーションで腕が上がって見えるときに上げる（クロエは初期値 0.6）")]
+    [Tooltip("座っている間、腕を下げる補正（0〜1）。0 で元の座りモーションのまま。Neutral（ふつう）のときは効かない")]
     [Range(0f, 1f)] public float armLowerCorrection = 0f;
     [Tooltip("感情が切り替わるときのフェード秒数")]
     [Range(0.05f, 2f)] public float crossFadeSeconds = 0.6f;
@@ -39,7 +39,7 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
     private bool hasDancingParameter;
     private string currentState = "Neutral";
     private float lastSpeechTime = -100f;
-    private float active, armWeight = 1f, speaking;
+    private float active, armWeight = 1f, speaking, emotionWeight;
     private bool warned;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -56,8 +56,7 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
         if (target == null || target.GetComponent<EmotionUpperBodyPose>() != null) return;
         EmotionUpperBodyPose pose = target.gameObject.AddComponent<EmotionUpperBodyPose>();
         pose.isKuroe = kuroe;
-        // クロエの座りモーション（X Bot@Sitting）は腕が上がって見えるので、初期値で少し下げる
-        pose.armLowerCorrection = kuroe ? 0.6f : 0f;
+        pose.armLowerCorrection = 0f;
     }
 
     private void Awake()
@@ -135,12 +134,14 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
         armWeight = Mathf.MoveTowards(armWeight, useNoArms ? 0f : 1f, dt * 3f);
         speaking = Mathf.MoveTowards(speaking, isSpeaking ? 1f : 0f, dt * 3f);
 
-        float weight = active * strength;
+        // Neutral（ふつう）で話していないときは、追加のレイヤーをすべて 0 にして、元の座りモーションそのままにする
+        emotionWeight = Mathf.MoveTowards(emotionWeight, currentState == "Neutral" ? 0f : 1f, dt / Mathf.Max(0.05f, crossFadeSeconds));
+        float weight = active * strength * emotionWeight;
         animator.SetLayerWeight(poseLayer, weight * armWeight);
         if (poseNoArmsLayer >= 0) animator.SetLayerWeight(poseNoArmsLayer, weight * (1f - armWeight));
         if (talkLayer >= 0) animator.SetLayerWeight(talkLayer, active * speaking * talkGesture * (useNoArms ? 0f : 1f));
         // 腕の高さ補正は、スマホ待機中は効かせない（持ち物の位置がずれないように）
-        if (armCorrectionLayer >= 0) animator.SetLayerWeight(armCorrectionLayer, active * armLowerCorrection * armWeight);
+        if (armCorrectionLayer >= 0) animator.SetLayerWeight(armCorrectionLayer, active * emotionWeight * armLowerCorrection * armWeight);
     }
 
     private void OnDisable()
