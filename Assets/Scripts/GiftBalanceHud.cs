@@ -8,7 +8,6 @@ public sealed class GiftBalanceHud : MonoBehaviour
     private RectTransform kuroeFill, ruruFill;
     private Text kuroeText, ruruText, totalText;
     private Canvas hudCanvas;
-    private static Sprite roundedSprite, circleSprite;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Install()
@@ -22,6 +21,7 @@ public sealed class GiftBalanceHud : MonoBehaviour
 
     private void Awake()
     {
+        CafeUi.Mark(gameObject);
         hudCanvas = gameObject.AddComponent<Canvas>();
         hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
         hudCanvas.overrideSorting = true;
@@ -30,31 +30,32 @@ public sealed class GiftBalanceHud : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
 
-        RectTransform panel = ImageRect("Gift Totals", transform, new Color(0.035f, 0.045f, 0.075f, 0.96f));
+        // クリーム色の紙にキャラメル色の縁。コードで描いた板を使う
+        RectTransform panel = ImageRect("Gift Totals", transform, Color.white);
         panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 1f);
         panel.pivot = new Vector2(0.5f, 1f);
         // 右側のチャット欄を除いた、キャラクター表示領域の中央に合わせる。
         panel.anchoredPosition = new Vector2(-320f, -20f);
         panel.sizeDelta = new Vector2(Width, 116f);
-        panel.GetComponent<Image>().sprite = RoundedSprite();
+        panel.GetComponent<Image>().sprite = CafeUi.Panel(CafeUi.WithAlpha(CafeUi.Cream, 0.97f), CafeUi.Caramel, 22, 4f);
         panel.GetComponent<Image>().type = Image.Type.Sliced;
-        Outline panelOutline = panel.gameObject.AddComponent<Outline>();
-        panelOutline.effectColor = new Color(0.48f, 0.55f, 0.95f, 0.72f);
-        panelOutline.effectDistance = new Vector2(2f, -2f);
+        Shadow panelShadow = panel.gameObject.AddComponent<Shadow>();
+        panelShadow.effectColor = new Color(0.1f, 0.06f, 0.03f, 0.3f);
+        panelShadow.effectDistance = new Vector2(0f, -6f);
 
         totalText = Label("Total", panel, 18, TextAnchor.MiddleCenter);
-        totalText.color = new Color(0.86f, 0.89f, 1f);
+        totalText.color = CafeUi.Mocha;
         Place(totalText.rectTransform, new Vector2(210f, -1f), new Vector2(340f, 24f));
 
-        CreatePortrait("Ruru Icon", panel, Resources.Load<Texture2D>("SubtitleIcons/KuroeSubtitleIcon"), new Vector2(29f, -29f), new Color(1f, 0.25f, 0.65f));
-        CreatePortrait("Kuroe Icon", panel, Resources.Load<Texture2D>("SubtitleIcons/RuruSubtitleIcon"), new Vector2(673f, -29f), new Color(0.12f, 0.78f, 1f));
+        CreatePortrait("Ruru Icon", panel, CafeUi.FromTexture(Resources.Load<Texture2D>("SubtitleIcons/KuroeSubtitleIcon")) ?? CafeUi.CharacterIcon(false), new Vector2(29f, -29f), CafeUi.Ruru);
+        CreatePortrait("Kuroe Icon", panel, CafeUi.FromTexture(Resources.Load<Texture2D>("SubtitleIcons/RuruSubtitleIcon")) ?? CafeUi.CharacterIcon(true), new Vector2(673f, -29f), CafeUi.Kuroe);
 
-        RectTransform track = ImageRect("Balance Bar", panel, new Color(0.015f, 0.02f, 0.035f, 1f));
+        RectTransform track = ImageRect("Balance Bar", panel, CafeUi.Espresso);
         Place(track, new Vector2(110f, -43f), new Vector2(Width - 220f, 34f));
         track.GetComponent<Image>().sprite = RoundedSprite();
         track.GetComponent<Image>().type = Image.Type.Sliced;
         Outline trackOutline = track.gameObject.AddComponent<Outline>();
-        trackOutline.effectColor = new Color(0.7f, 0.75f, 1f, 0.38f);
+        trackOutline.effectColor = CafeUi.WithAlpha(CafeUi.Caramel, 0.6f);
         trackOutline.effectDistance = new Vector2(1f, -1f);
         Mask roundedMask = track.gameObject.AddComponent<Mask>();
         roundedMask.showMaskGraphic = true;
@@ -63,23 +64,27 @@ public sealed class GiftBalanceHud : MonoBehaviour
         Stretch(ruruFill);
         ruruFill.anchorMax = new Vector2(0.5f, 1f);
         ruruFill.gameObject.AddComponent<HorizontalUiGradient>().SetColors(
-            new Color(0.72f, 0.08f, 0.48f), new Color(1f, 0.42f, 0.76f));
+            new Color(0.52f, 0.38f, 0.82f), CafeUi.Ruru);
         kuroeFill = ImageRect("Kuroe Share", track, Color.white);
         Stretch(kuroeFill);
         kuroeFill.anchorMin = new Vector2(0.5f, 0f);
         kuroeFill.gameObject.AddComponent<HorizontalUiGradient>().SetColors(
-            new Color(0.34f, 0.9f, 1f), new Color(0.05f, 0.38f, 0.94f));
+            CafeUi.Kuroe, new Color(0.3f, 0.6f, 0.36f));
 
         Text versus = Label("Versus", panel, 17, TextAnchor.MiddleCenter);
         versus.text = "VS";
-        versus.color = new Color(1f, 0.91f, 0.48f);
+        versus.color = CafeUi.Honey;
+        CafeSway versusSway = versus.gameObject.AddComponent<CafeSway>();
+        versusSway.angle = 8f;
+        versusSway.scale = 0.08f;
+        versusSway.period = 1.6f;
         Place(versus.rectTransform, new Vector2(355f, -40f), new Vector2(50f, 38f));
 
         ruruText = Label("Ruru Total", panel, 20, TextAnchor.MiddleRight);
-        ruruText.color = new Color(1f, 0.52f, 0.78f);
+        ruruText.color = CafeUi.Cream;
         Place(ruruText.rectTransform, new Vector2(116f, -46f), new Vector2(245f, 27f));
         kuroeText = Label("Kuroe Total", panel, 20, TextAnchor.MiddleLeft);
-        kuroeText.color = new Color(0.42f, 0.87f, 1f);
+        kuroeText.color = CafeUi.Cream;
         Place(kuroeText.rectTransform, new Vector2(399f, -46f), new Vector2(245f, 27f));
 
         AIManager manager = AIManager.Instance ?? FindFirstObjectByType<AIManager>();
@@ -130,8 +135,7 @@ public sealed class GiftBalanceHud : MonoBehaviour
     {
         Text text = new GameObject(name, typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
         text.transform.SetParent(parent, false);
-        text.font = RetroGameFontRuntime.LegacyFont ??
-            Font.CreateDynamicFontFromOSFont(new[] { "Yu Gothic", "Meiryo", "Arial" }, size);
+        text.font = CafeUi.UiFont();
         text.fontSize = size;
         text.fontStyle = FontStyle.Bold;
         text.alignment = alignment;
@@ -139,7 +143,7 @@ public sealed class GiftBalanceHud : MonoBehaviour
         text.verticalOverflow = VerticalWrapMode.Overflow;
         text.color = Color.white;
         text.raycastTarget = false;
-        text.GetComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
+        text.GetComponent<Outline>().effectColor = CafeUi.WithAlpha(CafeUi.EspressoDeep, 0.6f);
         return text;
     }
 
@@ -152,10 +156,14 @@ public sealed class GiftBalanceHud : MonoBehaviour
         return image.rectTransform;
     }
 
-    private static void CreatePortrait(string name, Transform parent, Texture2D texture, Vector2 position, Color borderColor)
+    private static void CreatePortrait(string name, Transform parent, Sprite icon, Vector2 position, Color borderColor)
     {
         RectTransform frame = ImageRect(name + " Frame", parent, borderColor);
         Place(frame, position, new Vector2(58f, 58f));
+        CafeSway sway = frame.gameObject.AddComponent<CafeSway>();
+        sway.angle = 5f;
+        sway.period = 2.8f;
+        sway.phase = name.StartsWith("Kuroe") ? 0.5f : 0f;
         frame.GetComponent<Image>().sprite = CircleSprite();
 
         RectTransform maskRect = ImageRect(name + " Mask", frame, Color.white);
@@ -166,10 +174,10 @@ public sealed class GiftBalanceHud : MonoBehaviour
         Mask mask = maskRect.gameObject.AddComponent<Mask>();
         mask.showMaskGraphic = true;
 
-        if (texture == null) return;
+        if (icon == null) return;
         Image portrait = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
         portrait.transform.SetParent(maskRect, false);
-        portrait.sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), Vector2.one * 0.5f, 100f);
+        portrait.sprite = icon;
         portrait.preserveAspect = false;
         portrait.raycastTarget = false;
         Stretch(portrait.rectTransform);
@@ -190,43 +198,9 @@ public sealed class GiftBalanceHud : MonoBehaviour
         rect.offsetMin = rect.offsetMax = Vector2.zero;
     }
 
-    private static Sprite RoundedSprite()
-    {
-        if (roundedSprite != null) return roundedSprite;
-        const int size = 64;
-        const float radius = 16f;
-        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        Color[] pixels = new Color[size * size];
-        for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
-        {
-            float dx = Mathf.Max(0f, Mathf.Abs(x - 31.5f) - (31.5f - radius));
-            float dy = Mathf.Max(0f, Mathf.Abs(y - 31.5f) - (31.5f - radius));
-            float alpha = Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f);
-            pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
-        }
-        texture.SetPixels(pixels);
-        texture.Apply();
-        roundedSprite = Sprite.Create(texture, new Rect(0f, 0f, size, size), Vector2.one * 0.5f, 100f, 0, SpriteMeshType.FullRect, Vector4.one * radius);
-        return roundedSprite;
-    }
+    private static Sprite RoundedSprite() => CafeUi.Rounded(16);
 
-    private static Sprite CircleSprite()
-    {
-        if (circleSprite != null) return circleSprite;
-        const int size = 64;
-        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        Color[] pixels = new Color[size * size];
-        for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
-        {
-            float distance = Vector2.Distance(new Vector2(x, y), new Vector2(31.5f, 31.5f));
-            pixels[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(32f - distance));
-        }
-        texture.SetPixels(pixels);
-        texture.Apply();
-        circleSprite = Sprite.Create(texture, new Rect(0f, 0f, size, size), Vector2.one * 0.5f, 100f);
-        return circleSprite;
-    }
-
+    private static Sprite CircleSprite() => CafeUi.Circle();
 }
 
 internal sealed class HorizontalUiGradient : BaseMeshEffect

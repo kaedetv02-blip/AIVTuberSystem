@@ -38,20 +38,37 @@ UpgradeLog*.htm
 *.key
 *.pfx
 *.mobileprovision
-Tools/TikTokLiveBridge/.venv/
+Tools/**/.venv/
 Tools/TikTokLiveBridge/__pycache__/
 Tools/TrendIdleScriptGenerator/__pycache__/
 Tools/TikTokLiveBridge/config.json
 Tools/TrendIdleScriptGenerator/config.json
 Tools/**/*.log
 Tools/**/*.log.*
+Tools/**/*.egg-info/
 **/__pycache__/
 *.pyc
 
-# Local output / backups
+# Local output / backups / artifacts
 Backups/
 GeneratedAssets/
+Artifacts/
 temp_procs.csv
+
+# One-off debug / inspection scripts and dumps (root level)
+/inspect_*.py
+/apply_*.py
+/verify_*.py
+/glb_utils.py
+/list_mats.py
+/*Dump_*.txt
+/*Audit_*.txt
+/all_*.txt
+/aivtuber-trend-idle-scripts*.txt
+
+# Test audio files
+Tools/**/*-test.wav
+Tools/**/connection-test.wav
 
 # Imported package archives are installation sources, not project sources.
 *.unitypackage

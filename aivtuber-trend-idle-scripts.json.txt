@@ -1,6 +1,0 @@
-=== FILE: aivtuber-trend-idle-scripts.json (schemaVersion: 13, count: 1) ===
-[01] Trend: ファッションショーの日 | Topic: Getting distracted by a solo fashion show while cleaning the closet | Keyword: wardrobe clothes | Lines: 30
-     Line1: R:[Fun]あのさ、クローゼットの整理を始めると一人ファッションショーにならない？
-     Line2: K:[Neutral]ならない。服を分類して不要な物を捨てるだけの作業だよ。
-     Line3: R:[Angry]えっ、鏡の前でポーズを決めるまでが服の整理でしょ！
-     Line4: K:[Fun]ポーズを決めてる間に床が脱ぎ散らかした服で埋まるんだよ。

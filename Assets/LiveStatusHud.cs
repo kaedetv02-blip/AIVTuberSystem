@@ -65,8 +65,6 @@ public sealed class LiveStatusHud : MonoBehaviour
     private Text clockLabel;
     private Text timezoneLabel;
 
-    private static Sprite cachedPillSprite;
-    private static Sprite cachedCircleSprite;
     private string lastClockString = string.Empty;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -129,7 +127,7 @@ public sealed class LiveStatusHud : MonoBehaviour
         {
             float t = (Mathf.Sin(Time.unscaledTime * Mathf.PI * blinkSpeed) + 1f) * 0.5f;
             float alpha = Mathf.Lerp(0.25f, 1.0f, t);
-            liveDotImage.color = new Color(1f, 0.23f, 0.36f, alpha); // TikTok Live Red (#FF3B5C)
+            liveDotImage.color = CafeUi.WithAlpha(CafeUi.Strawberry, alpha);
         }
 
         // 位置とスケールの更新
@@ -194,6 +192,7 @@ public sealed class LiveStatusHud : MonoBehaviour
         GameObject canvasObj = new GameObject("LiveStatus_Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvasObj.transform.SetParent(transform, false);
 
+        CafeUi.Mark(canvasObj);
         hudCanvas = canvasObj.GetComponent<Canvas>();
         hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
         hudCanvas.overrideSorting = true;
@@ -217,10 +216,10 @@ public sealed class LiveStatusHud : MonoBehaviour
         panelBackground = panelObj.GetComponent<Image>();
         panelBackground.type = Image.Type.Sliced;
         panelBackground.sprite = GetOrCreatePillSprite();
-        panelBackground.color = new Color(0.06f, 0.08f, 0.12f, 0.82f); // ダークスレート半透明
+        panelBackground.color = CafeUi.WithAlpha(CafeUi.Espresso, 0.9f);
 
         Outline outline = panelObj.GetComponent<Outline>();
-        outline.effectColor = new Color(1f, 1f, 1f, 0.15f);
+        outline.effectColor = CafeUi.WithAlpha(CafeUi.Caramel, 0.8f);
         outline.effectDistance = new Vector2(1f, -1f);
 
         HorizontalLayoutGroup layout = panelObj.GetComponent<HorizontalLayoutGroup>();
@@ -245,7 +244,7 @@ public sealed class LiveStatusHud : MonoBehaviour
         dotRect.sizeDelta = new Vector2(11f, 11f);
         liveDotImage = dotObj.GetComponent<Image>();
         liveDotImage.sprite = GetOrCreateCircleSprite();
-        liveDotImage.color = StreamPalette.LiveRed;
+        liveDotImage.color = CafeUi.Strawberry;
         liveDotImage.raycastTarget = false;
 
         // 4. "LIVE" ラベル
@@ -257,7 +256,7 @@ public sealed class LiveStatusHud : MonoBehaviour
         liveLabel.fontStyle = FontStyle.Bold;
         liveLabel.text = "LIVE";
         liveLabel.alignment = TextAnchor.MiddleCenter;
-        liveLabel.color = Color.white;
+        liveLabel.color = CafeUi.Cream;
         liveLabel.raycastTarget = false;
         SetTextSize(liveTextObj.GetComponent<RectTransform>(), 40f, 22f);
 
@@ -267,7 +266,7 @@ public sealed class LiveStatusHud : MonoBehaviour
         RectTransform divRect = dividerObject.GetComponent<RectTransform>();
         divRect.sizeDelta = new Vector2(1.5f, 15f);
         Image divImage = dividerObject.GetComponent<Image>();
-        divImage.color = new Color(1f, 1f, 1f, 0.25f);
+        divImage.color = CafeUi.WithAlpha(CafeUi.Latte, 0.4f);
         divImage.raycastTarget = false;
 
         // 6. リアルタイム時計
@@ -279,7 +278,7 @@ public sealed class LiveStatusHud : MonoBehaviour
         clockLabel.fontStyle = FontStyle.Bold;
         clockLabel.text = DateTime.UtcNow.AddHours(9).ToString("HH:mm:ss");
         clockLabel.alignment = TextAnchor.MiddleCenter;
-        clockLabel.color = new Color(0.95f, 0.98f, 1f);
+        clockLabel.color = CafeUi.Cream;
         clockLabel.raycastTarget = false;
         SetTextSize(clockObj.GetComponent<RectTransform>(), 90f, 22f);
 
@@ -292,7 +291,7 @@ public sealed class LiveStatusHud : MonoBehaviour
         timezoneLabel.fontStyle = FontStyle.Bold;
         timezoneLabel.text = "JST";
         timezoneLabel.alignment = TextAnchor.MiddleCenter;
-        timezoneLabel.color = new Color(0.62f, 0.72f, 0.88f);
+        timezoneLabel.color = CafeUi.Latte;
         timezoneLabel.raycastTarget = false;
         SetTextSize(tzObj.GetComponent<RectTransform>(), 28f, 22f);
 
@@ -304,78 +303,9 @@ public sealed class LiveStatusHud : MonoBehaviour
         rect.sizeDelta = new Vector2(width, height);
     }
 
-    private static Font ResolveFont()
-    {
-        Font retroFont = RetroGameFontRuntime.LegacyFont;
-        if (retroFont != null) return retroFont;
+    private static Font ResolveFont() => CafeUi.UiFont();
 
-        Font font = Resources.Load<Font>("Fonts/Keifont");
-        if (font != null) return font;
+    private static Sprite GetOrCreatePillSprite() => CafeUi.Rounded(28);
 
-        string[] osFonts = { "Yu Gothic UI", "Segoe UI", "Meiryo UI", "Arial" };
-        foreach (string fontName in osFonts)
-        {
-            try
-            {
-                var f = Font.CreateDynamicFontFromOSFont(fontName, 20);
-                if (f != null) return f;
-            }
-            catch { }
-        }
-        return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-    }
-
-    private static Sprite GetOrCreatePillSprite()
-    {
-        if (cachedPillSprite != null) return cachedPillSprite;
-
-        int size = 64;
-        int radius = 28;
-        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        tex.filterMode = FilterMode.Bilinear;
-        Color[] pixels = new Color[size * size];
-
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float dx = Mathf.Max(0, Mathf.Abs(x - 31.5f) - 3.5f);
-                float dy = Mathf.Max(0, Mathf.Abs(y - 31.5f) - 3.5f);
-                float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                float alpha = Mathf.Clamp01(28f - dist + 0.5f);
-                pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
-            }
-        }
-
-        tex.SetPixels(pixels);
-        tex.Apply();
-        cachedPillSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
-        return cachedPillSprite;
-    }
-
-    private static Sprite GetOrCreateCircleSprite()
-    {
-        if (cachedCircleSprite != null) return cachedCircleSprite;
-
-        int size = 64;
-        float radius = size * 0.5f;
-        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        tex.filterMode = FilterMode.Bilinear;
-        Color[] pixels = new Color[size * size];
-
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float dist = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(radius, radius));
-                float alpha = Mathf.Clamp01(radius - dist + 0.5f);
-                pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
-            }
-        }
-
-        tex.SetPixels(pixels);
-        tex.Apply();
-        cachedCircleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-        return cachedCircleSprite;
-    }
+    private static Sprite GetOrCreateCircleSprite() => CafeUi.Circle();
 }

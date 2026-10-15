@@ -1659,25 +1659,16 @@ public class AIManager : MonoBehaviour
         if (kuroeLogoTexture == null)
             Debug.LogWarning("クロエ用の頭上ロゴを読み込めません。Assets/Resources/ChatGPTBadgeKuroe.png を確認してください。");
         else
-            OverheadCharacterBadge.Create("Kuroe ChatGPT Badge", kuroeAnim, CreateOverheadBadgeSprite(kuroeLogoTexture),
+            OverheadCharacterBadge.Create("Kuroe ChatGPT Badge", kuroeAnim, CafeUi.FromTexture(kuroeLogoTexture),
                 overheadChatGptBadgeHeight, overheadChatGptBadgeUiWidth, overheadChatGptBadgeWorldScale,
-                overheadChatGptBadgeBrightness, danceFocusCamera, "KUROE", StreamPalette.Kuroe, kuroeAudio, 0f);
+                overheadChatGptBadgeBrightness, danceFocusCamera, "KUROE", CafeUi.Kuroe, kuroeAudio, 0f);
 
         if (ruruLogoTexture == null)
             Debug.LogWarning("ルル用の頭上ロゴを読み込めません。Assets/Resources/ChatGPTBadgeRuru.png を確認してください。");
         else
-            OverheadCharacterBadge.Create("Ruru ChatGPT Badge", ruruAnim, CreateOverheadBadgeSprite(ruruLogoTexture),
+            OverheadCharacterBadge.Create("Ruru ChatGPT Badge", ruruAnim, CafeUi.FromTexture(ruruLogoTexture),
                 overheadChatGptBadgeHeight, overheadChatGptBadgeUiWidth, overheadChatGptBadgeWorldScale,
-                overheadChatGptBadgeBrightness, danceFocusCamera, "RURU", StreamPalette.Ruru, ruruAudio, 0.5f);
-    }
-
-    private static Sprite CreateOverheadBadgeSprite(Texture2D texture)
-    {
-        return Sprite.Create(
-            texture,
-            new Rect(0f, 0f, texture.width, texture.height),
-            new Vector2(0.5f, 0.5f),
-            100f);
+                overheadChatGptBadgeBrightness, danceFocusCamera, "RURU", CafeUi.Ruru, ruruAudio, 0.5f);
     }
 
     private void SetupJapaneseSubtitleUi()
@@ -1691,6 +1682,7 @@ public class AIManager : MonoBehaviour
             typeof(RectTransform),
             typeof(Canvas),
             typeof(CanvasScaler));
+        CafeUi.Mark(canvasObject);
         Canvas canvas = canvasObject.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.overrideSorting = true;
@@ -1716,11 +1708,14 @@ public class AIManager : MonoBehaviour
 
         subtitleCard = japaneseSubtitlePanel.GetComponent<SubtitleCardGraphic>();
         subtitleCard.color = Color.white;
-        subtitleCard.top.a = Mathf.Max(0.97f, japaneseSubtitleBackgroundOpacity);
-        subtitleCard.bottom.a = Mathf.Max(0.97f, japaneseSubtitleBackgroundOpacity);
+        // エスプレッソ色の板（上がやや明るいミルクチョコ色）
+        float cardAlpha = Mathf.Max(0.97f, japaneseSubtitleBackgroundOpacity);
+        subtitleCard.top = new Color(0.29f, 0.2f, 0.15f, cardAlpha);
+        subtitleCard.bottom = new Color(0.17f, 0.11f, 0.08f, cardAlpha);
+        subtitleCard.border = CafeUi.WithAlpha(CafeUi.Caramel, 0.8f);
         subtitleCard.raycastTarget = false;
         Shadow cardShadow = japaneseSubtitlePanel.GetComponent<Shadow>();
-        cardShadow.effectColor = new Color(0f, 0f, 0f, 0.3f);
+        cardShadow.effectColor = new Color(0.1f, 0.06f, 0.03f, 0.3f);
         cardShadow.effectDistance = new Vector2(0f, -7f);
 
         GameObject accentObject = new GameObject("Speaker Accent", typeof(RectTransform), typeof(Image));
@@ -1730,12 +1725,34 @@ public class AIManager : MonoBehaviour
         subtitleAccent.raycastTarget = false;
         subtitleAccent.enabled = false;
 
-        subtitleSpeakerName = CreateSubtitleLabel("Speaker Name", japaneseSubtitlePanel.transform, 25, new Color(0.6f, 0.84f, 1f));
+        // 右下に、うっすら肉球の足あと（本文の後ろ）。右から順に一つずつ浮かび上がる
+        Vector2[] pawSteps = { new Vector2(-98f, 14f), new Vector2(-62f, 34f), new Vector2(-26f, 14f) };
+        Graphic[] pawGraphics = new Graphic[pawSteps.Length];
+        for (int i = 0; i < pawSteps.Length; i++)
+        {
+            Image paw = new GameObject("Paw Mark", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            paw.transform.SetParent(japaneseSubtitlePanel.transform, false);
+            RectTransform pawRect = paw.rectTransform;
+            pawRect.anchorMin = pawRect.anchorMax = new Vector2(1f, 0f);
+            pawRect.pivot = new Vector2(1f, 0f);
+            pawRect.anchoredPosition = pawSteps[i];
+            pawRect.sizeDelta = new Vector2(26f, 26f);
+            pawRect.localRotation = Quaternion.Euler(0f, 0f, 12f - i * 6f);
+            paw.sprite = CafeUi.PawIcon();
+            paw.color = CafeUi.WithAlpha(CafeUi.Latte, 0.14f);
+            paw.raycastTarget = false;
+            pawGraphics[i] = paw;
+        }
+        CafePawWalk pawWalk = japaneseSubtitlePanel.AddComponent<CafePawWalk>();
+        pawWalk.steps = pawGraphics;
+        pawWalk.color = CafeUi.WithAlpha(CafeUi.Latte, 0.2f);
+
+        subtitleSpeakerName = CreateSubtitleLabel("Speaker Name", japaneseSubtitlePanel.transform, 25, CafeUi.Latte);
         subtitleSpeakerName.verticalOverflow = VerticalWrapMode.Overflow;
         subtitleSpeakerName.horizontalOverflow = HorizontalWrapMode.Overflow;
         SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 82f, 16f, subtitleLayoutWidth - 108f, 42f);
         Outline speakerOutline = subtitleSpeakerName.gameObject.AddComponent<Outline>();
-        speakerOutline.effectColor = new Color(0.01f, 0.015f, 0.035f, 0.95f);
+        speakerOutline.effectColor = CafeUi.WithAlpha(CafeUi.EspressoDeep, 0.95f);
         speakerOutline.effectDistance = new Vector2(1f, -1f);
 
         GameObject iconObject = new GameObject("Speaker Icon Circle", typeof(RectTransform), typeof(SubtitleCircularImage));
@@ -1746,6 +1763,11 @@ public class AIManager : MonoBehaviour
         japaneseSubtitleIcon = iconObject.GetComponent<SubtitleCircularImage>();
         japaneseSubtitleIcon.color = Color.white;
         japaneseSubtitleIcon.enabled = false;
+        // 話者アイコンはゆっくり首をかしげるように揺れる
+        CafeSway iconSway = iconObject.AddComponent<CafeSway>();
+        iconSway.angle = 5f;
+        iconSway.scale = 0.04f;
+        iconSway.period = 2.6f;
         japaneseSubtitleIcon.raycastTarget = false;
 
         GameObject textObject = new GameObject(
@@ -1776,7 +1798,7 @@ public class AIManager : MonoBehaviour
         japaneseSubtitleGradient = textObject.GetComponent<SubtitlePerGlyphGradientEffect>();
 
         Outline outline = textObject.GetComponent<Outline>();
-        outline.effectColor = new Color(0.015f, 0.02f, 0.04f, 0.98f);
+        outline.effectColor = new Color(0.1f, 0.06f, 0.04f, 0.98f);
         outline.effectDistance = new Vector2(0.8f, -0.8f);
 
         // 本文より後に描画し、小さい名前欄がフォント変更時にも隠れないようにする。
@@ -1788,20 +1810,10 @@ public class AIManager : MonoBehaviour
         RectTransform topicRect = conversationTopicPanel.GetComponent<RectTransform>();
         SetSubtitleElementRect(topicRect, 0f, 0f, subtitleLayoutWidth, SubtitleTopicHeight);
         Image topicBackground = conversationTopicPanel.GetComponent<Image>();
-        Texture2D topicTexture = Resources.Load<Texture2D>("StreamUI/TopicCatPanel");
-        if (topicTexture != null)
-        {
-            // ImageGen画像の透明余白を除き、一体型TOPICタブ＋本体だけをUIへ表示する。
-            Rect topicArtworkRect = new Rect(9f, 165f, 2156f, 469f);
-            topicBackground.sprite = Sprite.Create(
-                topicTexture,
-                topicArtworkRect,
-                new Vector2(0.5f, 0.5f),
-                100f);
-        }
-        topicBackground.color = Color.white;
-        topicBackground.preserveAspect = false;
+        // 外枠そのものは透明にし、中にクリーム色の札と「TOPIC」タブをコードで組み立てる（画像ファイル不要）
+        topicBackground.color = Color.clear;
         topicBackground.raycastTarget = false;
+        BuildCafeTopicCard(conversationTopicPanel.transform);
         GameObject topicLabel = new GameObject("Topic", typeof(RectTransform), typeof(Text));
         topicLabel.transform.SetParent(conversationTopicPanel.transform, false);
         RectTransform labelRect = topicLabel.GetComponent<RectTransform>();
@@ -1814,7 +1826,7 @@ public class AIManager : MonoBehaviour
         conversationTopicText.resizeTextMinSize = 32;
         conversationTopicText.resizeTextMaxSize = 34;
         conversationTopicText.alignment = TextAnchor.MiddleLeft;
-        conversationTopicText.color = new Color(0.91f, 0.96f, 1f);
+        conversationTopicText.color = CafeUi.Espresso;
         // 話題が変わる・表示されるたびに左からスライド登場し、待機中はゆっくり浮遊する。
         StreamUiMotion topicMotion = StreamUiMotion.Attach(conversationTopicPanel, 2f, 5f, 0.1f);
         topicMotion.watchText = conversationTopicText;
@@ -1825,6 +1837,80 @@ public class AIManager : MonoBehaviour
         japaneseSubtitlePanel.SetActive(false);
         lastSubtitleLayoutWidth = -1f;
         UpdateSubtitleLayout();
+    }
+
+    // TOPIC 札：上辺に重なるエスプレッソ色のタブ（カップのアイコン＋TOPIC）と、猫耳・肉球つきのクリーム色の紙
+    private static void BuildCafeTopicCard(Transform panel)
+    {
+        Image card = new GameObject("Topic Card", typeof(RectTransform), typeof(Image), typeof(Shadow)).GetComponent<Image>();
+        card.transform.SetParent(panel, false);
+        RectTransform cardRect = card.rectTransform;
+        cardRect.anchorMin = Vector2.zero;
+        cardRect.anchorMax = Vector2.one;
+        cardRect.offsetMin = Vector2.zero;
+        cardRect.offsetMax = new Vector2(0f, -22f);
+        card.sprite = CafeUi.Panel(CafeUi.WithAlpha(CafeUi.Cream, 0.97f), CafeUi.Caramel, 20, 4f);
+        card.type = Image.Type.Sliced;
+        card.raycastTarget = false;
+        Shadow cardShadow = card.GetComponent<Shadow>();
+        cardShadow.effectColor = new Color(0.1f, 0.06f, 0.03f, 0.28f);
+        cardShadow.effectDistance = new Vector2(0f, -5f);
+
+        Image paw = new GameObject("Topic Paw", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        paw.transform.SetParent(card.transform, false);
+        RectTransform pawRect = paw.rectTransform;
+        pawRect.anchorMin = pawRect.anchorMax = new Vector2(1f, 0f);
+        pawRect.pivot = new Vector2(1f, 0f);
+        pawRect.anchoredPosition = new Vector2(-16f, 12f);
+        pawRect.sizeDelta = new Vector2(30f, 30f);
+        pawRect.localRotation = Quaternion.Euler(0f, 0f, 14f);
+        paw.sprite = CafeUi.PawIcon();
+        paw.color = CafeUi.WithAlpha(CafeUi.Caramel, 0.45f);
+        paw.raycastTarget = false;
+        CafeSway pawSway = paw.gameObject.AddComponent<CafeSway>();
+        pawSway.angle = 10f;
+        pawSway.period = 3.4f;
+
+        Image tab = new GameObject("Topic Tab", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        tab.transform.SetParent(panel, false);
+        RectTransform tabRect = tab.rectTransform;
+        tabRect.anchorMin = tabRect.anchorMax = new Vector2(0f, 1f);
+        tabRect.pivot = new Vector2(0f, 1f);
+        tabRect.anchoredPosition = new Vector2(22f, 0f);
+        tabRect.sizeDelta = new Vector2(150f, 42f);
+        tab.sprite = CafeUi.Panel(CafeUi.Espresso, CafeUi.Caramel, 20, 3f);
+        tab.type = Image.Type.Sliced;
+        tab.raycastTarget = false;
+
+        Image cup = new GameObject("Topic Cup", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        cup.transform.SetParent(tab.transform, false);
+        RectTransform cupRect = cup.rectTransform;
+        cupRect.anchorMin = cupRect.anchorMax = new Vector2(0f, 0.5f);
+        cupRect.pivot = new Vector2(0f, 0.5f);
+        cupRect.anchoredPosition = new Vector2(14f, 1f);
+        cupRect.sizeDelta = new Vector2(28f, 28f);
+        cup.sprite = CafeUi.CupIcon();
+        cup.color = CafeUi.Honey;
+        cup.raycastTarget = false;
+        cup.gameObject.AddComponent<CafeSteam>().rise = 26f;
+        CafeSway cupSway = cup.gameObject.AddComponent<CafeSway>();
+        cupSway.angle = 6f;
+        cupSway.period = 2.2f;
+
+        Text label = new GameObject("Topic Tab Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        label.transform.SetParent(tab.transform, false);
+        RectTransform labelRect = label.rectTransform;
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = new Vector2(48f, 0f);
+        labelRect.offsetMax = new Vector2(-10f, 0f);
+        label.font = CafeUi.UiFont();
+        label.fontSize = 22;
+        label.fontStyle = FontStyle.Bold;
+        label.alignment = TextAnchor.MiddleLeft;
+        label.color = CafeUi.Cream;
+        label.text = "TOPIC";
+        label.raycastTarget = false;
     }
 
     private static void SetSubtitleElementRect(RectTransform rect, float x, float top, float width, float height)
@@ -1975,20 +2061,11 @@ public class AIManager : MonoBehaviour
 
     private void LoadJapaneseSubtitleIcons()
     {
+        // いつものキャラクターアイコン画像を使う（見つからないときだけ、コードで描いた猫アイコンで代用）
         if (kuroeSubtitleIcon == null)
-            kuroeSubtitleIcon = CreateJapaneseSubtitleIcon(Resources.Load<Texture2D>("SubtitleIcons/RuruSubtitleIcon"));
+            kuroeSubtitleIcon = CafeUi.FromTexture(Resources.Load<Texture2D>("SubtitleIcons/RuruSubtitleIcon")) ?? CafeUi.CharacterIcon(true);
         if (ruruSubtitleIcon == null)
-            ruruSubtitleIcon = CreateJapaneseSubtitleIcon(Resources.Load<Texture2D>("SubtitleIcons/KuroeSubtitleIcon"));
-    }
-
-    private static Sprite CreateJapaneseSubtitleIcon(Texture2D texture)
-    {
-        if (texture == null) return null;
-        return Sprite.Create(
-            texture,
-            new Rect(0f, 0f, texture.width, texture.height),
-            new Vector2(0.5f, 0.5f),
-            100f);
+            ruruSubtitleIcon = CafeUi.FromTexture(Resources.Load<Texture2D>("SubtitleIcons/KuroeSubtitleIcon")) ?? CafeUi.CharacterIcon(false);
     }
 
     private static Font GetJapaneseSubtitleFont(int fontSize)
@@ -2213,17 +2290,18 @@ public class AIManager : MonoBehaviour
 
         string safeLine = string.IsNullOrWhiteSpace(line) ? "" : line.Trim();
         japaneseSubtitleText.text = safeLine;
-        Color accent = isKuroeSpeaker ? new Color(0.3f, 0.82f, 1f) : new Color(1f, 0.3f, 0.4f);
+        // 話者の色：クロエ＝抹茶、ルル＝ラベンダー。本文はクリーム色にほんのり話者の色を混ぜる
+        Color accent = CafeUi.Character(isKuroeSpeaker);
         subtitleSpeakerName.text = isKuroeSpeaker ? "クロエ" : "ルル";
-        subtitleSpeakerName.color = accent;
+        subtitleSpeakerName.color = CafeUi.CharacterLight(isKuroeSpeaker);
         subtitleAccent.color = accent;
-        subtitleCard.border = new Color(accent.r, accent.g, accent.b, 0.5f);
+        subtitleCard.border = new Color(accent.r, accent.g, accent.b, 0.85f);
         subtitleCard.SetVerticesDirty();
         if (japaneseSubtitleGradient != null)
         {
-            japaneseSubtitleGradient.SetColors(
-                isKuroeSpeaker ? kuroeSubtitleGradientTop : ruruSubtitleGradientTop,
-                isKuroeSpeaker ? kuroeSubtitleGradientBottom : ruruSubtitleGradientBottom);
+            Color textTop = CafeUi.Cream;
+            Color textBottom = Color.Lerp(CafeUi.Cream, CafeUi.CharacterLight(isKuroeSpeaker), 0.75f);
+            japaneseSubtitleGradient.SetColors(textTop, textBottom);
         }
         if (japaneseSubtitleIcon != null)
         {
@@ -5600,6 +5678,21 @@ public class AIManager : MonoBehaviour
         ApplyDynamicExpression(ruruFace, currentRuruSpeaking, ruruEmotion, ruruFaceExpressionState);
     }
 
+    /// <summary>今その子の顔に出している感情（Joy / Fun / Angry / Sorrow / Neutral）。上半身ポーズ（EmotionUpperBodyPose）が使う</summary>
+    public string GetDisplayedEmotion(bool kuroe)
+    {
+        if (Time.unscaledTime < faceExpressionPreviewUntil) return faceExpressionPreviewEmotion;
+        return kuroe ? currentKuroeEmotion : currentRuruEmotion;
+    }
+
+    /// <summary>その子が話している（音声再生中、またはストリーミングで話し始める直前）か</summary>
+    public bool IsCharacterSpeaking(bool kuroe)
+    {
+        return kuroe
+            ? (kuroeAudio != null && kuroeAudio.isPlaying) || kuroeStreamingExpressionPrimed
+            : (ruruAudio != null && ruruAudio.isPlaying) || ruruStreamingExpressionPrimed;
+    }
+
     public void PreviewFaceExpression(string emotion)
     {
         faceExpressionPreviewEmotion = emotion;
@@ -6125,6 +6218,7 @@ public class OverheadCharacterBadge : MonoBehaviour
         float plateWidth = 128f + label.Length * 48f;
 
         var badgeObject = new GameObject(badgeName, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+        CafeUi.Mark(badgeObject);
         var badge = badgeObject.AddComponent<OverheadCharacterBadge>();
         var root = badgeObject.GetComponent<RectTransform>();
         root.sizeDelta = new Vector2(plateWidth, PlateHeight);
@@ -6153,7 +6247,8 @@ public class OverheadCharacterBadge : MonoBehaviour
         var plateImage = plateObject.GetComponent<Image>();
         plateImage.sprite = GetPlateSprite();
         plateImage.type = Image.Type.Sliced;
-        plateImage.color = StreamPalette.WithAlpha(StreamPalette.Ink, 0.84f);
+        // エスプレッソ色の名札。縁はキャラクター色で、話している間だけ強く光る
+        plateImage.color = CafeUi.WithAlpha(CafeUi.Espresso, 0.9f);
         plateImage.raycastTarget = false;
         badge.glow = plateObject.GetComponent<Outline>();
         badge.glow.effectDistance = new Vector2(3f, -3f);
@@ -6190,10 +6285,10 @@ public class OverheadCharacterBadge : MonoBehaviour
         nameText.fontSize = 52;
         nameText.alignment = TextAnchor.MiddleCenter;
         nameText.horizontalOverflow = HorizontalWrapMode.Overflow;
-        nameText.color = Color.Lerp(Color.white, badge.accent, 0.18f);
+        nameText.color = Color.Lerp(CafeUi.Cream, badge.accent, 0.25f);
         nameText.raycastTarget = false;
         var nameOutline = nameObject.GetComponent<Outline>();
-        nameOutline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+        nameOutline.effectColor = CafeUi.WithAlpha(CafeUi.EspressoDeep, 0.85f);
         nameOutline.effectDistance = new Vector2(2f, -2f);
 
         badge.head = FindHead(characterAnimator);

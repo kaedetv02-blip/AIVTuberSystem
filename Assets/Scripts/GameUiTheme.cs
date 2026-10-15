@@ -7,9 +7,10 @@ using UnityEngine.UI;
 [DefaultExecutionOrder(9000)]
 public sealed class GameUiTheme : MonoBehaviour
 {
-    private static readonly Color Blurple = new Color(0.345f, 0.396f, 0.949f, 1f);
-    private static readonly Color Lavender = new Color(0.68f, 0.7f, 1f, 1f);
-    private static readonly Color Ink = new Color(0.118f, 0.122f, 0.133f, 0.96f);
+    // 猫カフェ背景に合わせた配色（CafeUi と共通）。CafeUi で仕上げたUI（CafeUiTag の下）には手を付けない。
+    private static readonly Color Accent = CafeUi.Caramel;
+    private static readonly Color SoftAccent = CafeUi.Ruru;
+    private static readonly Color Ink = new Color(CafeUi.Espresso.r, CafeUi.Espresso.g, CafeUi.Espresso.b, 0.96f);
     private readonly HashSet<int> styled = new HashSet<int>();
     private float nextRefresh;
     private static Sprite roundedPanelSprite;
@@ -51,6 +52,7 @@ public sealed class GameUiTheme : MonoBehaviour
     {
         foreach (Canvas canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
+            if (canvas.GetComponentInParent<CafeUiTag>(true) != null) continue;
             StyleTexts(canvas);
             StyleControls(canvas);
             StylePanels(canvas);
@@ -62,9 +64,10 @@ public sealed class GameUiTheme : MonoBehaviour
         foreach (TMP_Text text in canvas.GetComponentsInChildren<TMP_Text>(true))
         {
             if (!styled.Add(text.GetInstanceID())) continue;
+            if (text.GetComponentInParent<CafeUiTag>(true) != null) continue;
             if (RetroGameFontRuntime.TmpFont != null) text.font = RetroGameFontRuntime.TmpFont;
             text.fontStyle |= FontStyles.Bold;
-            text.outlineColor = new Color32(12, 13, 16, 230);
+            text.outlineColor = new Color32(38, 26, 19, 230);
             text.outlineWidth = Mathf.Max(text.outlineWidth, 0.13f);
             text.enableWordWrapping = true;
         }
@@ -72,11 +75,12 @@ public sealed class GameUiTheme : MonoBehaviour
         foreach (Text text in canvas.GetComponentsInChildren<Text>(true))
         {
             if (!styled.Add(text.GetInstanceID())) continue;
+            if (text.GetComponentInParent<CafeUiTag>(true) != null) continue;
             if (RetroGameFontRuntime.LegacyFont != null) text.font = RetroGameFontRuntime.LegacyFont;
             text.fontStyle = FontStyle.Bold;
             Shadow shadow = text.GetComponent<Shadow>();
             if (shadow == null) shadow = text.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0.03f, 0.03f, 0.04f, 0.92f);
+            shadow.effectColor = new Color(0.1f, 0.06f, 0.04f, 0.85f);
             shadow.effectDistance = new Vector2(2f, -2f);
         }
     }
@@ -86,10 +90,11 @@ public sealed class GameUiTheme : MonoBehaviour
         foreach (Selectable selectable in canvas.GetComponentsInChildren<Selectable>(true))
         {
             if (!styled.Add(selectable.GetInstanceID())) continue;
+            if (selectable.GetComponentInParent<CafeUiTag>(true) != null) continue;
             ColorBlock colors = selectable.colors;
-            colors.normalColor = new Color(0.17f, 0.18f, 0.2f, 0.97f);
-            colors.highlightedColor = new Color(0.345f, 0.396f, 0.949f, 1f);
-            colors.pressedColor = new Color(0.27f, 0.31f, 0.78f, 1f);
+            colors.normalColor = new Color(CafeUi.Mocha.r, CafeUi.Mocha.g, CafeUi.Mocha.b, 0.97f);
+            colors.highlightedColor = CafeUi.Caramel;
+            colors.pressedColor = Color.Lerp(CafeUi.Caramel, CafeUi.Espresso, 0.35f);
             colors.selectedColor = colors.highlightedColor;
             colors.fadeDuration = 0.08f;
             selectable.colors = colors;
@@ -98,7 +103,7 @@ public sealed class GameUiTheme : MonoBehaviour
             {
                 Outline outline = graphic.GetComponent<Outline>();
                 if (outline == null) outline = graphic.gameObject.AddComponent<Outline>();
-                outline.effectColor = new Color(Blurple.r, Blurple.g, Blurple.b, 0.72f);
+                outline.effectColor = new Color(Accent.r, Accent.g, Accent.b, 0.72f);
                 outline.effectDistance = new Vector2(2f, -2f);
             }
         }
@@ -109,6 +114,7 @@ public sealed class GameUiTheme : MonoBehaviour
         foreach (Image image in canvas.GetComponentsInChildren<Image>(true))
         {
             if (!IsPanel(image.name) || !styled.Add(image.GetInstanceID())) continue;
+            if (image.GetComponentInParent<CafeUiTag>(true) != null) continue;
             if (image.sprite == null && image.color.a > 0.25f)
             {
                 image.color = new Color(Ink.r, Ink.g, Ink.b, image.color.a);
@@ -118,7 +124,7 @@ public sealed class GameUiTheme : MonoBehaviour
             Outline outline = image.GetComponent<Outline>();
             if (outline == null) outline = image.gameObject.AddComponent<Outline>();
             bool soft = image.name.ToLowerInvariant().Contains("ruru") || image.name.ToLowerInvariant().Contains("pink");
-            Color accent = soft ? Lavender : Blurple;
+            Color accent = soft ? SoftAccent : Accent;
             outline.effectColor = new Color(accent.r, accent.g, accent.b, 0.38f);
             outline.effectDistance = new Vector2(1.5f, -1.5f);
         }
