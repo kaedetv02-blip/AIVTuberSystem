@@ -47,9 +47,9 @@ public sealed class LiveStudioBackground : MonoBehaviour
     [Tooltip("すべてのライトにまとめて掛ける倍率。眩しければ 0.5 など、暗ければ 1.5 など")]
     [Range(0f, 3f)] public float lightingScale = 1f;
     [Tooltip("画面全体の明るさ（露出）。キャラや壁が白く飛ぶときは下げる（-1 で約半分の明るさ）")]
-    [Range(-3f, 2f)] public float exposure = -0.25f;
+    [Range(-3f, 2f)] public float exposure = -0.31f;
     [Tooltip("配信システム（AIManager）がキャラに当てる強いライトの倍率。明るいカフェでは小さめに")]
-    [Range(0f, 1f)] public float characterLightScale = 0.5f;
+    [Range(0f, 1f)] public float characterLightScale = 1f;
     [Tooltip("部屋全体の環境光。白っぽく飛ぶときは暗めに")]
     public Color ambientColor = new Color(0.46f, 0.44f, 0.42f);
     [Tooltip("ペンダントライト1灯あたりの明るさ")]
