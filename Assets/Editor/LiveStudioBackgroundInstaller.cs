@@ -207,6 +207,28 @@ public static class LiveStudioBackgroundInstaller
             }
         }
 
+        // 旧 Room 2 用の強いスポットライト（暗い部屋向けの 400〜1150）は、明るいカフェでは白飛びの原因になるので消す
+        GameObject oldRig = FindInScene("Room 2 Lighting Rig");
+        if (oldRig != null)
+        {
+            foreach (Light light in oldRig.GetComponentsInChildren<Light>(true))
+            {
+                if (!light.enabled) continue;
+                Undo.RecordObject(light, "Hide old lighting");
+                light.enabled = false;
+                studio.disabledLights.Add(light);
+            }
+        }
+
+        // ほかに残っているライトを一覧にする（明るすぎる・暗すぎるときの手がかり）
+        var report = new System.Text.StringBuilder();
+        foreach (Light light in Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        {
+            if (!light.enabled || light.transform.IsChildOf(studio.transform)) continue;
+            report.AppendLine($"  {light.name}（{light.type}） 明るさ {light.intensity:0.##}");
+        }
+        if (report.Length > 0) Debug.Log("猫カフェ以外で点いているライト:\n" + report);
+
         EditorUtility.SetDirty(studio);
     }
 

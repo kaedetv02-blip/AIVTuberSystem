@@ -40,15 +40,21 @@ public sealed class LiveStudioBackground : MonoBehaviour
     public Material sunbeamMaterial;
     public Material[] posterMaterials = new Material[0];
 
-    [Header("明るさ")]
-    [Tooltip("部屋全体の環境光。暗い場合は明るくしてください。")]
-    public Color ambientColor = new Color(0.66f, 0.62f, 0.58f);
+    [Header("明るさ（眩しいときは下げる。変更はプレイ中でもすぐ反映）")]
+    [Tooltip("すべてのライトにまとめて掛ける倍率。眩しければ 0.5 など、暗ければ 1.5 など")]
+    [Range(0f, 3f)] public float lightingScale = 1f;
+    [Tooltip("部屋全体の環境光。白っぽく飛ぶときは暗めに")]
+    public Color ambientColor = new Color(0.46f, 0.43f, 0.4f);
     [Tooltip("ペンダントライト1灯あたりの明るさ")]
-    public float pendantIntensity = 14f;
+    public float pendantIntensity = 1.2f;
     [Tooltip("窓から差しこむ光の明るさ")]
-    public float windowLightIntensity = 55f;
+    public float windowLightIntensity = 3f;
+    [Tooltip("キャラを正面から照らすやわらかい光の明るさ")]
+    public float keyLightIntensity = 2f;
+    [Tooltip("電球の光り方（2 を超えるとブルームで光がにじむ）")]
+    public float bulbGlow = 1.6f;
     [Tooltip("光の筋の濃さ。0 で非表示")]
-    public float sunbeamIntensity = 0.1f;
+    public float sunbeamIntensity = 0.06f;
     public Color bulbColor = new Color(1f, 0.82f, 0.6f);
 
     // インストーラーが隠したもの。撤去時に元へ戻す。
@@ -85,6 +91,43 @@ public sealed class LiveStudioBackground : MonoBehaviour
     {
         CollectRuntimeObjects();
         ambientFramesLeft = 3;
+    }
+
+    // Inspector で明るさを変えたら、作り直さなくてもすぐ反映する
+    private void OnValidate()
+    {
+        ApplyLighting();
+    }
+
+    private void ApplyLighting()
+    {
+        foreach (Light light in GetComponentsInChildren<Light>(true))
+        {
+            switch (light.name)
+            {
+                case "Pendant Light": light.intensity = pendantIntensity * lightingScale; break;
+                case "Window Light": light.intensity = windowLightIntensity * lightingScale; break;
+                case "Cafe Key Light": light.intensity = keyLightIntensity * lightingScale; break;
+            }
+        }
+
+        foreach (CafeTint tint in GetComponentsInChildren<CafeTint>(true))
+        {
+            if (tint.floatNames == null) continue;
+            for (int i = 0; i < tint.floatNames.Length && i < tint.floatValues.Length; i++)
+            {
+                if (tint.floatNames[i] != "_Intensity") continue;
+                if (tint.name == "Bulb") tint.floatValues[i] = bulbGlow;
+                else if (tint.name == "Sunbeam") tint.floatValues[i] = sunbeamIntensity;
+            }
+            tint.Apply();
+        }
+
+        if (Application.isPlaying)
+        {
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = ambientColor;
+        }
     }
 
     private void Start()
@@ -248,9 +291,23 @@ public sealed class LiveStudioBackground : MonoBehaviour
         sun.spotAngle = 115f;
         sun.innerSpotAngle = 55f;
         sun.range = length;
-        sun.intensity = windowLightIntensity;
+        sun.intensity = windowLightIntensity * lightingScale;
         sun.shadows = LightShadows.None;
         sun.color = new Color(1f, 0.96f, 0.88f);
+
+        // キャラを正面上からやわらかく照らす光（旧 Room 2 の強いライトの代わり）
+        GameObject keyObject = new GameObject("Cafe Key Light");
+        keyObject.transform.SetParent(transform, false);
+        keyObject.transform.localPosition = new Vector3(0.6f, 2.6f, -2.4f);
+        keyObject.transform.LookAt(transform.TransformPoint(new Vector3(0f, 0.9f, 0.2f)));
+        Light key = keyObject.AddComponent<Light>();
+        key.type = LightType.Spot;
+        key.spotAngle = 70f;
+        key.innerSpotAngle = 35f;
+        key.range = 7f;
+        key.intensity = keyLightIntensity * lightingScale;
+        key.shadows = LightShadows.None;
+        key.color = new Color(1f, 0.96f, 0.9f);
 
         // 光の筋（窓から斜め下へ）
         if (sunbeamMaterial != null && sunbeamIntensity > 0f)
@@ -468,16 +525,16 @@ public sealed class LiveStudioBackground : MonoBehaviour
         }
 
         Renderer bulb = Primitive(PrimitiveType.Sphere, dome, "Bulb", glowMaterial, new Vector3(0, -0.08f, 0), Vector3.one * 0.1f, null, Quaternion.identity);
-        SetGlow(bulb, bulbColor, 2.6f);
+        SetGlow(bulb, bulbColor, bulbGlow);
 
-        GameObject lightObject = new GameObject("Light");
+        GameObject lightObject = new GameObject("Pendant Light");
         lightObject.transform.SetParent(dome, false);
         lightObject.transform.localPosition = new Vector3(0, -0.14f, 0);
         Light light = lightObject.AddComponent<Light>();
         light.type = LightType.Point;
         light.color = bulbColor;
-        light.intensity = pendantIntensity;
-        light.range = 4.5f;
+        light.intensity = pendantIntensity * lightingScale;
+        light.range = 4f;
         light.shadows = LightShadows.None;
     }
 
