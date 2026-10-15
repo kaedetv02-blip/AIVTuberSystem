@@ -184,6 +184,14 @@ public static class EmotionPoseAnimatorInstaller
             AddPoseLayer(controller, PoseLayer, upperBody, poseClips);
             AddPoseLayer(controller, PoseNoArmsLayer, upperBodyNoArms, poseClips);
             AddLoopLayer(controller, TalkLayer, upperBody, talk, "Talk");
+            // 座っている間に手を膝へ置く IK（SeatedHandsOnKnees）のため、Base Layer の IK Pass をオンにする。
+            // IK の重みは座っている間だけ上がるので、ダンスなど他のモーションには影響しない。
+            AnimatorControllerLayer[] layers = controller.layers;
+            if (layers.Length > 0 && !layers[0].iKPass)
+            {
+                layers[0].iKPass = true;
+                controller.layers = layers;
+            }
             EditorUtility.SetDirty(controller);
             Debug.Log($"{controller.name} に感情ポーズのレイヤーを追加しました。");
         }
