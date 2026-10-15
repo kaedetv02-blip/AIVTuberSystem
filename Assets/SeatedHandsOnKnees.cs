@@ -18,11 +18,11 @@ public sealed class SeatedHandsOnKnees : MonoBehaviour
     [Tooltip("太ももの付け根(0)〜膝(1)のどこに手を置くか")]
     [Range(0f, 1.2f)] public float alongThigh = 0.82f;
     [Tooltip("太ももの上面からの高さ（m）。手が脚にめり込むときは上げる")]
-    public float heightAboveThigh = 0.07f;
+    public float heightAboveThigh = -24.83f;
     [Tooltip("内側へ寄せる量（m）。+ で脚の内側、- で外側")]
-    public float inward = 0.02f;
+    public float inward = -6.11f;
     [Tooltip("前後のずらし（m）。+ で膝の先へ")]
-    public float forward = 0f;
+    public float forward = -2.12f;
     [Tooltip("ひじの曲がる向きの誘導の強さ（0〜1）")]
     [Range(0f, 1f)] public float elbowHintWeight = 0.6f;
     [Tooltip("重みが切り替わる速さ")]
