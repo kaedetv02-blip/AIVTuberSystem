@@ -250,6 +250,79 @@ public static class CafeUi
         return Store("clock", canvas.ToSprite(Vector4.zero));
     }
 
+    /// <summary>ハート（白一色。Image.color で色付け）</summary>
+    public static Sprite HeartIcon()
+    {
+        if (cache.TryGetValue("heart", out Sprite cached) && cached != null) return cached;
+        var canvas = new PixelCanvas(64, 64);
+        canvas.Paint(p => Mathf.Min(
+            Mathf.Min(Sdf.Circle(p, new Vector2(22f, 40f), 14f), Sdf.Circle(p, new Vector2(42f, 40f), 14f)),
+            Sdf.Triangle(p, new Vector2(9.5f, 34f), new Vector2(54.5f, 34f), new Vector2(32f, 8f)) - 1f), Color.white);
+        return Store("heart", canvas.ToSprite(Vector4.zero));
+    }
+
+    /// <summary>キラッと光る四方向の星（白一色）</summary>
+    public static Sprite SparkleIcon()
+    {
+        if (cache.TryGetValue("sparkle", out Sprite cached) && cached != null) return cached;
+        var canvas = new PixelCanvas(64, 64);
+        Vector2 c = new Vector2(32f, 32f);
+        canvas.Paint(p =>
+        {
+            Vector2 d = p - c;
+            float ax = Mathf.Abs(d.x), ay = Mathf.Abs(d.y);
+            // 縦長と横長のひし形を重ねた、四方向に尖った星
+            return (Mathf.Min(ax / 6f + ay / 28f, ax / 28f + ay / 6f) - 1f) * 5f;
+        }, Color.white);
+        return Store("sparkle", canvas.ToSprite(Vector4.zero));
+    }
+
+    /// <summary>Texture2D を Sprite にする（読み込めなければ null）</summary>
+    public static Sprite FromTexture(Texture2D texture)
+    {
+        if (texture == null) return null;
+        return Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
+    }
+
+    /// <summary>StreamingAssets の画像を Sprite にする（無ければ null）</summary>
+    public static Sprite FromStreamingAssets(string relativePath)
+    {
+        try
+        {
+            string fullPath = System.IO.Path.Combine(Application.streamingAssetsPath, relativePath);
+            if (!System.IO.File.Exists(fullPath)) return null;
+            Texture2D texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            return texture.LoadImage(System.IO.File.ReadAllBytes(fullPath)) ? FromTexture(texture) : null;
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[CafeUi] 画像を読み込めませんでした: {relativePath} - {ex.Message}");
+            return null;
+        }
+    }
+
+    // ---- アニメーション用の小物 ----
+
+    /// <summary>小さな画像をパッと出して、ふわっと飛ばして消す（ギフト到着時のハートなど）</summary>
+    public static void Burst(RectTransform origin, Sprite sprite, Color color, int count, float size = 26f, float spread = 120f)
+    {
+        if (origin == null || sprite == null) return;
+        for (int i = 0; i < count; i++)
+        {
+            Image particle = new GameObject("Cafe Burst", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            particle.transform.SetParent(origin, false);
+            particle.sprite = sprite;
+            particle.color = color;
+            particle.raycastTarget = false;
+            RectTransform rect = particle.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = Vector2.one * size * UnityEngine.Random.Range(0.75f, 1.2f);
+            float angle = UnityEngine.Random.Range(100f, 260f) * Mathf.Deg2Rad;
+            Vector2 velocity = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * 0.6f + 0.9f) * spread * UnityEngine.Random.Range(0.7f, 1.2f);
+            particle.gameObject.AddComponent<CafeBurstParticle>().Launch(velocity, UnityEngine.Random.Range(1.1f, 1.6f), i * 0.04f);
+        }
+    }
+
     private static void DrawPaw(PixelCanvas canvas, Vector2 center, float scale, Color color)
     {
         canvas.Paint(p => Sdf.Ellipse(p, center, new Vector2(20f, 16f) * scale), color);
@@ -370,4 +443,192 @@ public static class CafeUi
 /// <summary>CafeUi で仕上げたUIの目印。GameUiTheme はこの下の要素を作り変えない。</summary>
 public sealed class CafeUiTag : MonoBehaviour
 {
+}
+
+/// <summary>ゆらゆら：位置は動かさず、拡大縮小と傾きだけをゆっくり揺らす（レイアウトと競合しない）</summary>
+public sealed class CafeSway : MonoBehaviour
+{
+    public float angle = 4f;
+    public float scale = 0.03f;
+    public float period = 3f;
+    public float phase;
+
+    private void Update()
+    {
+        // 回転・拡大の中心を要素の真ん中にする（見た目の位置は変えない）。
+        // レイアウト側が軸を左上などに戻しても、次のフレームでまた真ん中へ直す。
+        if (transform is RectTransform rect && rect.pivot != new Vector2(0.5f, 0.5f))
+        {
+            Vector2 size = rect.rect.size;
+            Vector2 shift = new Vector2((0.5f - rect.pivot.x) * size.x, (0.5f - rect.pivot.y) * size.y);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition += shift;
+        }
+
+        float t = (Time.unscaledTime / Mathf.Max(0.1f, period) + phase) * Mathf.PI * 2f;
+        transform.localRotation = Quaternion.Euler(0f, 0f, angle * Mathf.Sin(t));
+        float s = 1f + scale * Mathf.Sin(t * 2f);
+        transform.localScale = new Vector3(s, s, 1f);
+    }
+}
+
+/// <summary>カップから湯気が立ちのぼる（小さな丸がゆらぎながら上へ消える）</summary>
+public sealed class CafeSteam : MonoBehaviour
+{
+    public Color color = new Color(1f, 0.97f, 0.91f, 0.55f);
+    public float interval = 0.45f;
+    public float rise = 34f;
+    private float next;
+
+    private void Update()
+    {
+        if (Time.unscaledTime < next) return;
+        next = Time.unscaledTime + interval * UnityEngine.Random.Range(0.8f, 1.3f);
+        Image puff = new GameObject("Steam", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        puff.transform.SetParent(transform, false);
+        puff.sprite = CafeUi.Circle();
+        puff.color = color;
+        puff.raycastTarget = false;
+        RectTransform rect = puff.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = new Vector2(UnityEngine.Random.Range(-6f, 6f), -4f);
+        rect.sizeDelta = Vector2.one * UnityEngine.Random.Range(5f, 8f);
+        puff.gameObject.AddComponent<CafeBurstParticle>().Float(rise, UnityEngine.Random.Range(1.4f, 2f));
+    }
+}
+
+/// <summary>ポンッと出てくる（0 から少し大きくなって元の大きさへ）</summary>
+public sealed class CafePop : MonoBehaviour
+{
+    public float duration = 0.45f;
+    public float delay;
+    public float spin = 20f;
+    private float started = -1f;
+
+    private void OnEnable()
+    {
+        started = Time.unscaledTime + delay;
+        transform.localScale = Vector3.zero;
+    }
+
+    private void Update()
+    {
+        if (started < 0f) return;
+        float t = Mathf.Clamp01((Time.unscaledTime - started) / duration);
+        if (Time.unscaledTime < started) return;
+        float u = t - 1f;
+        float back = 1f + 2.6f * u * u * u + 1.6f * u * u;
+        transform.localScale = Vector3.one * back;
+        transform.localRotation = Quaternion.Euler(0f, 0f, spin * (1f - t));
+        if (t >= 1f)
+        {
+            transform.localScale = Vector3.one;
+            transform.localRotation = Quaternion.identity;
+            enabled = false;
+        }
+    }
+
+    public void Replay()
+    {
+        enabled = true;
+        OnEnable();
+    }
+}
+
+/// <summary>足あとが一つずつ順番に浮かび上がって、また消える（てくてく歩く）</summary>
+public sealed class CafePawWalk : MonoBehaviour
+{
+    public Graphic[] steps;
+    public Color color = new Color(0.91f, 0.81f, 0.68f, 0.16f);
+    public float stepSeconds = 0.55f;
+    public float restSeconds = 2.5f;
+
+    private void Update()
+    {
+        if (steps == null || steps.Length == 0) return;
+        float cycle = steps.Length * stepSeconds + restSeconds;
+        float t = Mathf.Repeat(Time.unscaledTime, cycle);
+        for (int i = 0; i < steps.Length; i++)
+        {
+            if (steps[i] == null) continue;
+            float local = t - i * stepSeconds;
+            float alpha = Mathf.Clamp01(local / 0.25f) * (1f - Mathf.Clamp01((local - steps.Length * stepSeconds) / 0.8f));
+            steps[i].color = new Color(color.r, color.g, color.b, color.a * alpha);
+        }
+    }
+}
+
+/// <summary>Burst・湯気の1粒。飛んで（または浮かんで）、回って、薄くなって消える</summary>
+public sealed class CafeBurstParticle : MonoBehaviour
+{
+    private RectTransform rect;
+    private Graphic graphic;
+    private Vector2 start;
+    private Vector2 velocity;
+    private float life = 1.2f;
+    private float age;
+    private float delay;
+    private float spin;
+    private float baseAlpha = 1f;
+    private bool floating;
+    private float wobble;
+
+    public void Launch(Vector2 initialVelocity, float lifeSeconds, float startDelay)
+    {
+        Setup(lifeSeconds);
+        velocity = initialVelocity;
+        delay = startDelay;
+        spin = UnityEngine.Random.Range(-160f, 160f);
+        transform.localScale = Vector3.zero;
+    }
+
+    public void Float(float riseDistance, float lifeSeconds)
+    {
+        Setup(lifeSeconds);
+        floating = true;
+        velocity = new Vector2(0f, riseDistance / lifeSeconds);
+        wobble = UnityEngine.Random.Range(0f, 6.28f);
+    }
+
+    private void Setup(float lifeSeconds)
+    {
+        rect = (RectTransform)transform;
+        graphic = GetComponent<Graphic>();
+        start = rect.anchoredPosition;
+        life = lifeSeconds;
+        if (graphic != null) baseAlpha = graphic.color.a;
+    }
+
+    private void Update()
+    {
+        if (rect == null) return;
+        if (delay > 0f) { delay -= Time.unscaledDeltaTime; return; }
+        age += Time.unscaledDeltaTime;
+        float t = Mathf.Clamp01(age / life);
+        Vector2 offset;
+        if (floating)
+        {
+            offset = new Vector2(Mathf.Sin(age * 3f + wobble) * 4f, velocity.y * age);
+            float grow = 1f + t * 1.4f;
+            transform.localScale = new Vector3(grow, grow, 1f);
+        }
+        else
+        {
+            // 放物線：上に飛んで、ゆっくり落ちる
+            offset = velocity * age + new Vector2(0f, -90f * age * age);
+            float pop = t < 0.15f ? t / 0.15f : 1f;
+            transform.localScale = Vector3.one * pop;
+            transform.localRotation = Quaternion.Euler(0f, 0f, spin * age);
+        }
+
+        rect.anchoredPosition = start + offset;
+        if (graphic != null)
+        {
+            Color c = graphic.color;
+            c.a = baseAlpha * (1f - t * t);
+            graphic.color = c;
+        }
+
+        if (t >= 1f) Destroy(gameObject);
+    }
 }

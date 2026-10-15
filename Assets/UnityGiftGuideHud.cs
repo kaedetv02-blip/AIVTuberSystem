@@ -47,6 +47,8 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
 
     private void OnEnable()
     {
+        AIManager.OnGiftTotalsChanged -= OnGiftReceived;
+        AIManager.OnGiftTotalsChanged += OnGiftReceived;
         // Play Mode 中のリロード時にも確実に反映されるよう再初期化
         InitHud();
     }
@@ -67,11 +69,11 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
 
     private void LoadIcons()
     {
-        // キャラクターとギフトのアイコンはすべてコードで描く（画像ファイル不要）
-        kuroeIcon = CafeUi.CharacterIcon(true);
-        ruruIcon = CafeUi.CharacterIcon(false);
-        roseGiftIcon = CafeUi.RoseIcon();
-        tiktokGiftIcon = CafeUi.GiftBoxIcon();
+        // いつものキャラクターアイコンとギフト画像を使う（見つからないときだけ、コードで描いた絵で代用）
+        kuroeIcon = CafeUi.FromTexture(Resources.Load<Texture2D>("SubtitleIcons/RuruSubtitleIcon")) ?? CafeUi.CharacterIcon(true);
+        ruruIcon = CafeUi.FromTexture(Resources.Load<Texture2D>("SubtitleIcons/KuroeSubtitleIcon")) ?? CafeUi.CharacterIcon(false);
+        roseGiftIcon = CafeUi.FromStreamingAssets("TikTokOverlay/images/gift-rose.png") ?? CafeUi.RoseIcon();
+        tiktokGiftIcon = CafeUi.FromStreamingAssets("TikTokOverlay/images/gift-tiktok.png") ?? CafeUi.GiftBoxIcon();
     }
 
     private static Font GetBestAvailableFont()
@@ -82,6 +84,44 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
     private void OnDestroy()
     {
         if (instance == this) instance = null;
+        AIManager.OnGiftTotalsChanged -= OnGiftReceived;
+    }
+
+    private void OnDisable()
+    {
+        AIManager.OnGiftTotalsChanged -= OnGiftReceived;
+    }
+
+    // ギフトが届いたら、そのキャラのカードが弾んで、ハート（ルル）や肉球（クロエ）とキラキラが飛び出す
+    private void OnGiftReceived(int kuroeTotal, int ruruTotal, bool kuroeTarget, bool ruruTarget)
+    {
+        if (guideRoot == null) return;
+        if (ruruTarget) CelebrateCard("RuruCard", CafeUi.HeartIcon(), CafeUi.Strawberry, CafeUi.Ruru);
+        if (kuroeTarget) CelebrateCard("KuroeCard", CafeUi.PawIcon(), CafeUi.Kuroe, CafeUi.Honey);
+    }
+
+    private void CelebrateCard(string cardName, Sprite mainShape, Color mainColor, Color sparkleColor)
+    {
+        RectTransform card = guideRoot.transform.Find(cardName) as RectTransform;
+        if (card == null) return;
+        CafeUi.Burst(card, mainShape, mainColor, 7, 26f, 130f);
+        CafeUi.Burst(card, CafeUi.SparkleIcon(), sparkleColor, 5, 20f, 110f);
+        StartCoroutine(Bump(card));
+    }
+
+    private static IEnumerator Bump(RectTransform card)
+    {
+        const float duration = 0.5f;
+        float elapsed = 0f;
+        while (elapsed < duration && card != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            float s = 1f + 0.12f * Mathf.Sin(t * Mathf.PI) * (1f - t * 0.5f);
+            card.localScale = new Vector3(s, s, 1f);
+            yield return null;
+        }
+        if (card != null) card.localScale = Vector3.one;
     }
 
     private void Update()
@@ -357,6 +397,12 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
         avatarImg.sprite = avatarSprite;
         avatarImg.preserveAspect = true;
         avatarImg.raycastTarget = false;
+        // アイコンは丸い枠ごと、ゆっくり首をかしげるように揺れる
+        CafeSway avatarSway = iconFrameObj.AddComponent<CafeSway>();
+        avatarSway.angle = 4f;
+        avatarSway.scale = 0.03f;
+        avatarSway.period = 3.2f;
+        avatarSway.phase = isKuroe ? 0.5f : 0f;
 
         // 4. 中央：テキスト情報（名前 & DANCE）
         Text nameLabel = Label(bgObj.transform, "CharacterName", new Vector2(0f, 16f), new Vector2(118f, 27f), 22, CafeUi.CharacterInk(isKuroe), TextAnchor.MiddleLeft);

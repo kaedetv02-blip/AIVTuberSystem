@@ -47,8 +47,8 @@ public sealed class GiftBalanceHud : MonoBehaviour
         totalText.color = CafeUi.Mocha;
         Place(totalText.rectTransform, new Vector2(210f, -1f), new Vector2(340f, 24f));
 
-        CreatePortrait("Ruru Icon", panel, CafeUi.CharacterIcon(false), new Vector2(29f, -29f), CafeUi.Ruru);
-        CreatePortrait("Kuroe Icon", panel, CafeUi.CharacterIcon(true), new Vector2(673f, -29f), CafeUi.Kuroe);
+        CreatePortrait("Ruru Icon", panel, CafeUi.FromTexture(Resources.Load<Texture2D>("SubtitleIcons/KuroeSubtitleIcon")) ?? CafeUi.CharacterIcon(false), new Vector2(29f, -29f), CafeUi.Ruru);
+        CreatePortrait("Kuroe Icon", panel, CafeUi.FromTexture(Resources.Load<Texture2D>("SubtitleIcons/RuruSubtitleIcon")) ?? CafeUi.CharacterIcon(true), new Vector2(673f, -29f), CafeUi.Kuroe);
 
         RectTransform track = ImageRect("Balance Bar", panel, CafeUi.Espresso);
         Place(track, new Vector2(110f, -43f), new Vector2(Width - 220f, 34f));
@@ -74,6 +74,10 @@ public sealed class GiftBalanceHud : MonoBehaviour
         Text versus = Label("Versus", panel, 17, TextAnchor.MiddleCenter);
         versus.text = "VS";
         versus.color = CafeUi.Honey;
+        CafeSway versusSway = versus.gameObject.AddComponent<CafeSway>();
+        versusSway.angle = 8f;
+        versusSway.scale = 0.08f;
+        versusSway.period = 1.6f;
         Place(versus.rectTransform, new Vector2(355f, -40f), new Vector2(50f, 38f));
 
         ruruText = Label("Ruru Total", panel, 20, TextAnchor.MiddleRight);
@@ -156,6 +160,10 @@ public sealed class GiftBalanceHud : MonoBehaviour
     {
         RectTransform frame = ImageRect(name + " Frame", parent, borderColor);
         Place(frame, position, new Vector2(58f, 58f));
+        CafeSway sway = frame.gameObject.AddComponent<CafeSway>();
+        sway.angle = 5f;
+        sway.period = 2.8f;
+        sway.phase = name.StartsWith("Kuroe") ? 0.5f : 0f;
         frame.GetComponent<Image>().sprite = CircleSprite();
 
         RectTransform maskRect = ImageRect(name + " Mask", frame, Color.white);

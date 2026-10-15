@@ -80,6 +80,11 @@ public sealed class StreamChatHud : MonoBehaviour
         Image cup = CreateImage("Title Icon", panel, CafeUi.Honey).GetComponent<Image>();
         cup.sprite = CafeUi.CupIcon();
         cup.raycastTarget = false;
+        // カップから湯気が立ちのぼり、カップ自体もゆらゆら
+        cup.gameObject.AddComponent<CafeSteam>();
+        CafeSway cupSway = cup.gameObject.AddComponent<CafeSway>();
+        cupSway.angle = 6f;
+        cupSway.period = 2.4f;
         SetRect(cup.rectTransform, new Vector2(118f, -66f), new Vector2(40f, 40f));
         Text title = CreateText("Title", panel, 32, FontStyle.Bold, TextAnchor.MiddleLeft);
         SetRect(title.rectTransform, new Vector2(166f, -60f), new Vector2(280f, 52f));
@@ -192,6 +197,19 @@ public sealed class StreamChatHud : MonoBehaviour
         body.color = CafeUi.Cream;
         float lines = Mathf.Max(1f, Mathf.Ceil(body.preferredWidth / 292f));
         rowLayout.minHeight = Mathf.Max(86f, 62f + lines * 25f);
+
+        // 新着コメントの右上に、肉球のスタンプがポンッと押される
+        Image stamp = CreateImage("Paw Stamp", row.transform, CafeUi.WithAlpha(CafeUi.Caramel, 0.85f)).GetComponent<Image>();
+        stamp.sprite = CafeUi.PawIcon();
+        stamp.raycastTarget = false;
+        RectTransform stampRect = stamp.rectTransform;
+        stampRect.anchorMin = stampRect.anchorMax = new Vector2(1f, 1f);
+        stampRect.pivot = new Vector2(0.5f, 0.5f);
+        stampRect.anchoredPosition = new Vector2(-18f, -18f);
+        stampRect.sizeDelta = new Vector2(22f, 22f);
+        CafePop stampPop = stamp.gameObject.AddComponent<CafePop>();
+        stampPop.delay = 0.25f;
+        stampPop.spin = -35f;
 
         rows.Enqueue(row);
         while (rows.Count > MaxMessages)
