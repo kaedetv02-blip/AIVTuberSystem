@@ -61,6 +61,10 @@ public sealed class LiveStudioBackground : MonoBehaviour
     [HideInInspector] public List<GameObject> deactivatedObjects = new List<GameObject>();
     [HideInInspector] public List<Renderer> disabledRenderers = new List<Renderer>();
     [HideInInspector] public List<Light> disabledLights = new List<Light>();
+    [HideInInspector] public List<Behaviour> disabledBehaviours = new List<Behaviour>();
+
+    /// <summary>インストーラーが付けるカフェ用ポストエフェクトの名前（作り直しても消さない）</summary>
+    public const string PostProcessingName = "Cafe Post Processing";
 
     // パステルの配色
     private static readonly Color White = new Color(0.97f, 0.96f, 0.94f);
@@ -148,7 +152,11 @@ public sealed class LiveStudioBackground : MonoBehaviour
 
     public void Build()
     {
-        for (int i = transform.childCount - 1; i >= 0; i--) SafeDestroy(transform.GetChild(i).gameObject);
+        for (int i = transform.childCount - 1; i >= 0; i--)
+        {
+            GameObject child = transform.GetChild(i).gameObject;
+            if (child.name != PostProcessingName) SafeDestroy(child);
+        }
 
         float W = wallDistance;
         float center = (roomFront + W) * 0.5f;

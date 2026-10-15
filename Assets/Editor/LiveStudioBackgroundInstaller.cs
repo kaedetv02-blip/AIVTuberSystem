@@ -3,6 +3,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 /// <summary>
 /// 猫カフェ背景（LiveStudioBackground）をシーンへ設置・撤去するエディター拡張。
@@ -121,6 +122,7 @@ public static class LiveStudioBackgroundInstaller
         studio.Build();
 
         HideEnvironments(studio, sofa);
+        SetupCafeVolume(studio);
 
         Undo.RecordObject(camera, "Live Studio camera background");
         camera.clearFlags = CameraClearFlags.SolidColor;
@@ -159,6 +161,13 @@ public static class LiveStudioBackgroundInstaller
                 if (renderer == null) continue;
                 Undo.RecordObject(renderer, "Restore background");
                 renderer.enabled = true;
+            }
+
+            foreach (Behaviour behaviour in studio.disabledBehaviours)
+            {
+                if (behaviour == null) continue;
+                Undo.RecordObject(behaviour, "Restore background");
+                behaviour.enabled = true;
             }
 
             foreach (Light light in studio.disabledLights)
@@ -204,6 +213,15 @@ public static class LiveStudioBackgroundInstaller
                 Undo.RecordObject(light, "Hide background");
                 light.enabled = false;
                 studio.disabledLights.Add(light);
+            }
+
+            // 旧背景のポストエフェクト（暗い部屋のネオン用の強いブルームなど）も止める
+            foreach (Volume volume in environment.GetComponentsInChildren<Volume>(true))
+            {
+                if (!volume.enabled) continue;
+                Undo.RecordObject(volume, "Hide background");
+                volume.enabled = false;
+                studio.disabledBehaviours.Add(volume);
             }
         }
 
@@ -332,6 +350,50 @@ public static class LiveStudioBackgroundInstaller
         material.SetFloat("_EnvironmentReflections", 0f);
         material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
         EditorUtility.SetDirty(material);
+    }
+
+    // 明るいカフェ用のポストエフェクト：ブルームは控えめ（明るい壁が白く飛ばない）、露出は標準。
+    // シーンの他の Volume より優先度を高くして上書きする。
+    private static void SetupCafeVolume(LiveStudioBackground studio)
+    {
+        string path = MaterialFolder + "/Cafe Volume.asset";
+        VolumeProfile profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+        if (profile == null)
+        {
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, path);
+        }
+
+        Bloom bloom = GetOrAddVolumeComponent<Bloom>(profile);
+        bloom.threshold.Override(1.3f);
+        bloom.intensity.Override(0.2f);
+        bloom.scatter.Override(0.6f);
+        Tonemapping tonemapping = GetOrAddVolumeComponent<Tonemapping>(profile);
+        tonemapping.mode.Override(TonemappingMode.Neutral);
+        ColorAdjustments color = GetOrAddVolumeComponent<ColorAdjustments>(profile);
+        color.postExposure.Override(0f);
+        color.contrast.Override(0f);
+        color.saturation.Override(0f);
+        Vignette vignette = GetOrAddVolumeComponent<Vignette>(profile);
+        vignette.intensity.Override(0.12f);
+        EditorUtility.SetDirty(profile);
+        AssetDatabase.SaveAssets();
+
+        GameObject host = new GameObject(LiveStudioBackground.PostProcessingName);
+        host.transform.SetParent(studio.transform, false);
+        Volume volume = host.AddComponent<Volume>();
+        volume.isGlobal = true;
+        volume.priority = 100f;
+        volume.sharedProfile = profile;
+    }
+
+    private static T GetOrAddVolumeComponent<T>(VolumeProfile profile) where T : VolumeComponent
+    {
+        if (profile.TryGet(out T existing)) return existing;
+        T component = profile.Add<T>(true);
+        component.name = typeof(T).Name;
+        AssetDatabase.AddObjectToAsset(component, profile);
+        return component;
     }
 
     private static Material PosterMaterial(string fileName, Shader litShader, Texture2D texture)
