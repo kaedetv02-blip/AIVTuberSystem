@@ -45,8 +45,8 @@ public static class EmotionPoseAnimatorInstaller
     {
         switch (emotion)
         {
-            case "Joy": // 少し胸を張って首をかしげ、肩を上げて、手を軽く持ち上げる。ゆらゆら
-                return new[]
+            case "Joy": // 少し胸を張って首をかしげ、肩を上げる。腕を前へ出して、手を胸の高さへ持ち上げる。ゆらゆら
+                return Merge(new[]
                 {
                     new Channel("Spine Front-Back", 0.04f, 0.03f, 4f),
                     new Channel("Chest Front-Back", 0.03f),
@@ -55,12 +55,9 @@ public static class EmotionPoseAnimatorInstaller
                     new Channel("Head Nod Down-Up", 0.08f, 0.03f, 2f),
                     new Channel("Neck Tilt Left-Right", 0.08f),
                     new Channel("Head Tilt Left-Right", 0.22f, 0.05f, 4f, 0.25f),
-                    new Channel("Left Shoulder Down-Up", 0.15f), new Channel("Right Shoulder Down-Up", 0.15f),
-                    new Channel("Left Arm Down-Up", 0.06f), new Channel("Right Arm Down-Up", 0.06f),
-                    new Channel("Left Forearm Stretch", -0.12f), new Channel("Right Forearm Stretch", -0.12f),
-                };
-            case "Fun": // 前のめりで見上げ、肩が上がって手を持ち上げる。小さく弾む
-                return new[]
+                }, Arms(0.18f, 0.22f, 0.25f, 0.4f, 0.2f, 0.05f, 2f));
+            case "Fun": // 前のめりで見上げ、肩が上がる。両手を大きく持ち上げてはしゃぐ。小さく弾む
+                return Merge(new[]
                 {
                     new Channel("Spine Front-Back", -0.07f, 0.03f, 1.4f),
                     new Channel("Chest Front-Back", -0.03f),
@@ -68,23 +65,17 @@ public static class EmotionPoseAnimatorInstaller
                     new Channel("Neck Nod Down-Up", 0.06f),
                     new Channel("Head Nod Down-Up", 0.12f, 0.04f, 1.4f, 0.5f),
                     new Channel("Head Tilt Left-Right", -0.14f, 0.05f, 2.2f),
-                    new Channel("Left Shoulder Down-Up", 0.25f, 0.05f, 1.4f), new Channel("Right Shoulder Down-Up", 0.25f, 0.05f, 1.4f),
-                    new Channel("Left Arm Down-Up", 0.1f), new Channel("Right Arm Down-Up", 0.1f),
-                    new Channel("Left Forearm Stretch", -0.22f), new Channel("Right Forearm Stretch", -0.22f),
-                };
-            case "Angry": // 前かがみで少しうつむき、肩に力が入る。腕を体に寄せる
-                return new[]
+                }, Arms(0.3f, 0.35f, 0.35f, 0.55f, 0.3f, 0.08f, 1.4f));
+            case "Angry": // 前かがみで少しうつむき、肩に力が入る。腕を体に引き寄せ、ひじを曲げて構える
+                return Merge(new[]
                 {
                     new Channel("Spine Front-Back", -0.06f),
                     new Channel("Chest Front-Back", -0.03f),
                     new Channel("Neck Nod Down-Up", -0.08f),
                     new Channel("Head Nod Down-Up", -0.14f, 0.015f, 3f),
-                    new Channel("Left Shoulder Down-Up", 0.3f), new Channel("Right Shoulder Down-Up", 0.3f),
-                    new Channel("Left Arm Down-Up", -0.06f), new Channel("Right Arm Down-Up", -0.06f),
-                    new Channel("Left Forearm Stretch", -0.08f), new Channel("Right Forearm Stretch", -0.08f),
-                };
-            case "Sorrow": // 背中を丸めてうつむき、肩を落とす。ゆっくり揺れる
-                return new[]
+                }, Arms(0.35f, -0.1f, 0.15f, 0.45f, -0.15f, 0.02f, 3f));
+            case "Sorrow": // 背中を丸めてうつむき、肩を落とす。腕は前で力なく下がる。ゆっくり揺れる
+                return Merge(new[]
                 {
                     new Channel("Spine Front-Back", -0.14f, 0.02f, 5f),
                     new Channel("Chest Front-Back", -0.08f),
@@ -93,23 +84,46 @@ public static class EmotionPoseAnimatorInstaller
                     new Channel("Neck Nod Down-Up", -0.15f),
                     new Channel("Head Nod Down-Up", -0.3f),
                     new Channel("Head Tilt Left-Right", 0.14f),
-                    new Channel("Left Shoulder Down-Up", -0.2f), new Channel("Right Shoulder Down-Up", -0.2f),
-                    new Channel("Left Arm Down-Up", -0.04f), new Channel("Right Arm Down-Up", -0.04f),
-                };
+                }, Arms(-0.25f, -0.1f, 0.2f, 0.15f, -0.25f, 0.02f, 5f));
             default: // Neutral：何も足さない
                 return new[] { new Channel("Spine Front-Back", 0f) };
         }
     }
 
-    // 話している間：小さくうなずき、ゆっくりかしげ、手がわずかに上下する
+    // 左右の肩・腕・ひじ・手首。左右で揺れのタイミングを少しずらす
+    //   shoulderUp：肩を上げる、armUp：腕（肩〜ひじ）を上げる、armFront：腕を前へ出す、elbowBend：ひじを曲げる、wristUp：手首を上へ反らす
+    private static Channel[] Arms(float shoulderUp, float armUp, float armFront, float elbowBend, float wristUp, float wave, float period)
+    {
+        var list = new List<Channel>();
+        foreach (string side in new[] { "Left", "Right" })
+        {
+            float phase = side == "Left" ? 0f : 0.35f;
+            list.Add(new Channel($"{side} Shoulder Down-Up", shoulderUp));
+            list.Add(new Channel($"{side} Arm Down-Up", armUp, wave, period, phase));
+            list.Add(new Channel($"{side} Arm Front-Back", armFront));
+            list.Add(new Channel($"{side} Forearm Stretch", -elbowBend, wave * 1.5f, period, phase + 0.1f));
+            list.Add(new Channel($"{side} Hand Down-Up", wristUp, wave, period, phase + 0.2f));
+        }
+        return list.ToArray();
+    }
+
+    private static Channel[] Merge(Channel[] a, Channel[] b) => a.Concat(b).ToArray();
+
+    // 話している間：小さくうなずき、ゆっくりかしげ、左右の手が交互に動く（身振り）
     private static Channel[] TalkChannels() => new[]
     {
         new Channel("Head Nod Down-Up", 0f, 0.07f, 1.2f),
         new Channel("Neck Nod Down-Up", 0f, 0.035f, 2.4f, 0.3f),
         new Channel("Head Tilt Left-Right", 0f, 0.06f, 4.8f),
         new Channel("Spine Left-Right", 0f, 0.025f, 4.8f, 0.5f),
-        new Channel("Left Forearm Stretch", -0.04f, 0.04f, 2.4f),
-        new Channel("Right Forearm Stretch", -0.04f, 0.04f, 2.4f, 0.4f),
+        new Channel("Left Arm Down-Up", 0.04f, 0.06f, 2.4f),
+        new Channel("Right Arm Down-Up", 0.04f, 0.06f, 2.4f, 0.5f),
+        new Channel("Left Forearm Stretch", -0.12f, 0.12f, 2.4f, 0.1f),
+        new Channel("Right Forearm Stretch", -0.12f, 0.12f, 2.4f, 0.6f),
+        new Channel("Left Hand Down-Up", 0f, 0.12f, 1.6f),
+        new Channel("Right Hand Down-Up", 0f, 0.12f, 1.6f, 0.5f),
+        new Channel("Left Hand In-Out", 0f, 0.08f, 3.2f),
+        new Channel("Right Hand In-Out", 0f, 0.08f, 3.2f, 0.5f),
     };
 
     [MenuItem("AIVTuber/キャラ/感情ポーズを Animator に追加（クロエ・ルル）")]
