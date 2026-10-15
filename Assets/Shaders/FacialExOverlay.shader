@@ -4,6 +4,9 @@ Shader "AIVTuber/FacialEx Overlay"
     {
         _MainTex ("Expression texture", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
+        // 顔の肌が書き込んだステンシルと一致する所だけ描く（顔の輪郭からのはみ出し防止）。8=Always, 3=Equal
+        [IntRange] _StencilRef ("Stencil Ref", Range(0, 255)) = 0
+        [Enum(UnityEngine.Rendering.CompareFunction)] _StencilComp ("Stencil Comp", Float) = 8
     }
     SubShader
     {
@@ -17,6 +20,12 @@ Shader "AIVTuber/FacialEx Overlay"
             ZTest LEqual
             Cull Off
             Offset -1, -1
+            Stencil
+            {
+                Ref [_StencilRef]
+                Comp [_StencilComp]
+                Pass Keep
+            }
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag

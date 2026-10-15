@@ -1,0 +1,393 @@
+# Kuroe springs=73
+[earL] center=head colliderGroups=0
+  ear.L: stiffness=1.3 drag=0.45 gravity=0 radius=0.008
+  ear.L_end: stiffness=1.3 drag=0.45 gravity=0 radius=0.008
+[earR] center=head colliderGroups=0
+  ear.R: stiffness=1.3 drag=0.45 gravity=0 radius=0.008
+  ear.R_end: stiffness=1.3 drag=0.45 gravity=0 radius=0.008
+[tail] center=hips colliderGroups=1
+  tail1: stiffness=2.6 drag=0.62 gravity=0.03 radius=0.014
+  tail1_mid: stiffness=2.483 drag=0.61 gravity=0.03 radius=0.014
+  tail2: stiffness=2.367 drag=0.6 gravity=0.03 radius=0.014
+  tail2_mid: stiffness=2.25 drag=0.59 gravity=0.03 radius=0.014
+  tail3: stiffness=2.133 drag=0.58 gravity=0.03 radius=0.014
+  tail3_mid: stiffness=2.017 drag=0.57 gravity=0.03 radius=0.014
+  tail4: stiffness=1.9 drag=0.56 gravity=0.03 radius=0.014
+  tail4_mid: stiffness=1.783 drag=0.55 gravity=0.03 radius=0.014
+  tail5: stiffness=1.667 drag=0.54 gravity=0.03 radius=0.014
+  tail5_mid: stiffness=1.55 drag=0.53 gravity=0.03 radius=0.014
+  tail6: stiffness=1.433 drag=0.52 gravity=0.03 radius=0.014
+  tail6_mid: stiffness=1.317 drag=0.51 gravity=0.03 radius=0.014
+  tail6_end: stiffness=1.2 drag=0.5 gravity=0.03 radius=0.014
+[vialL] center=hips colliderGroups=1
+  vial.L: stiffness=2.2 drag=0.62 gravity=0.35 radius=0.014
+  vial.L_end: stiffness=2.2 drag=0.62 gravity=0.35 radius=0.014
+[cL045] center=hips colliderGroups=2
+  cL045_1: stiffness=0.5 drag=0.3 gravity=0.35 radius=0.03
+  cL045_2: stiffness=0.424 drag=0.272 gravity=0.44 radius=0.03
+  cL045_3: stiffness=0.348 drag=0.244 gravity=0.53 radius=0.03
+  cL045_4: stiffness=0.272 drag=0.216 gravity=0.62 radius=0.03
+  cL045_5: stiffness=0.196 drag=0.188 gravity=0.71 radius=0.03
+  cL045_5_end: stiffness=0.12 drag=0.16 gravity=0.8 radius=0.03
+[cL070] center=hips colliderGroups=2
+  cL070_1: stiffness=0.5 drag=0.3 gravity=0.35 radius=0.03
+  cL070_2: stiffness=0.424 drag=0.272 gravity=0.44 radius=0.03
+  cL070_3: stiffness=0.348 drag=0.244 gravity=0.53 radius=0.03
+  cL070_4: stiffness=0.272 drag=0.216 gravity=0.62 radius=0.03
+  cL070_5: stiffness=0.196 drag=0.188 gravity=0.71 radius=0.03
+  cL070_5_end: stiffness=0.12 drag=0.16 gravity=0.8 radius=0.03
+[cL095] center=hips colliderGroups=2
+  cL095_1: stiffness=0.5 drag=0.3 gravity=0.35 radius=0.03
+  cL095_2: stiffness=0.424 drag=0.272 gravity=0.44 radius=0.03
+  cL095_3: stiffness=0.348 drag=0.244 gravity=0.53 radius=0.03
+  cL095_4: stiffness=0.272 drag=0.216 gravity=0.62 radius=0.03
+  cL095_5: stiffness=0.196 drag=0.188 gravity=0.71 radius=0.03
+  cL095_5_end: stiffness=0.12 drag=0.16 gravity=0.8 radius=0.03
+[cL120] center=hips colliderGroups=2
+  cL120_1: stiffness=0.5 drag=0.3 gravity=0.35 radius=0.03
+  cL120_2: stiffness=0.424 drag=0.272 gravity=0.44 radius=0.03
+  cL120_3: stiffness=0.348 drag=0.244 gravity=0.53 radius=0.03
+  cL120_4: stiffness=0.272 drag=0.216 gravity=0.62 radius=0.03
+  cL120_5: stiffness=0.196 drag=0.188 gravity=0.71 radius=0.03
+  cL120_5_end: stiffness=0.12 drag=0.16 gravity=0.8 radius=0.03
+[cL145] center=hips colliderGroups=2
+  cL145_1: stiffness=0.5 drag=0.3 gravity=0.35 radius=0.03
+  cL145_2: stiffness=0.424 drag=0.272 gravity=0.44 radius=0.03
+  cL145_3: stiffness=0.348 drag=0.244 gravity=0.53 radius=0.03
+  cL145_4: stiffness=0.272 drag=0.216 gravity=0.62 radius=0.03
+  cL145_5: stiffness=0.196 drag=0.188 gravity=0.71 radius=0.03
+  cL145_5_end: stiffness=0.12 drag=0.16 gravity=0.8 radius=0.03
+[cL170] center=hips colliderGroups=2
+  cL170_1: stiffness=0.5 drag=0.3 gravity=0.35 radius=0.03
+  cL170_2: stiffness=0.424 drag=0.272 gravity=0.44 radius=0.03
+  cL170_3: stiffness=0.348 drag=0.244 gravity=0.53 radius=0.03
+  cL170_4: stiffness=0.272 drag=0.216 gravity=0.62 radius=0.03
+  cL170_5: stiffness=0.196 drag=0.188 gravity=0.71 radius=0.03
+  cL170_5_end: stiffness=0.12 drag=0.16 gravity=0.8 radius=0.03
+[cR170] center=hips colliderGroups=2
+  cR170_1: stiffness=0.5 drag=0.3 gravity=0.35 radius=0.03
+  cR170_2: stiffness=0.424 drag=0.272 gravity=0.44 radius=0.03
+  cR170_3: stiffness=0.348 drag=0.244 gravity=0.53 radius=0.03
+  cR170_4: stiffness=0.272 drag=0.216 gravity=0.62 radius=0.03
+  cR170_5: stiffness=0.196 drag=0.188 gravity=0.71 radius=0.03
+  cR170_5_end: stiffness=0.12 drag=0.16 gravity=0.8 radius=0.03
+[cR145] center=hips colliderGroups=2
+  cR145_1: stiffness=0.5 drag=0.3 gravity=0.35 radius=0.03
+  cR145_2: stiffness=0.424 drag=0.272 gravity=0.44 radius=0.03
+  cR145_3: stiffness=0.348 drag=0.244 gravity=0.53 radius=0.03
+  cR145_4: stiffness=0.272 drag=0.216 gravity=0.62 radius=0.03
+  cR145_5: stiffness=0.196 drag=0.188 gravity=0.71 radius=0.03
+  cR145_5_end: stiffness=0.12 drag=0.16 gravity=0.8 radius=0.03
+[cR120] center=hips colliderGroups=2
+  cR120_1: stiffness=0.5 drag=0.3 gravity=0.35 radius=0.03
+  cR120_2: stiffness=0.424 drag=0.272 gravity=0.44 radius=0.03
+  cR120_3: stiffness=0.348 drag=0.244 gravity=0.53 radius=0.03
+  cR120_4: stiffness=0.272 drag=0.216 gravity=0.62 radius=0.03
+  cR120_5: stiffness=0.196 drag=0.188 gravity=0.71 radius=0.03
+  cR120_5_end: stiffness=0.12 drag=0.16 gravity=0.8 radius=0.03
+[cR095] center=hips colliderGroups=2
+  cR095_1: stiffness=0.5 drag=0.3 gravity=0.35 radius=0.03
+  cR095_2: stiffness=0.424 drag=0.272 gravity=0.44 radius=0.03
+  cR095_3: stiffness=0.348 drag=0.244 gravity=0.53 radius=0.03
+  cR095_4: stiffness=0.272 drag=0.216 gravity=0.62 radius=0.03
+  cR095_5: stiffness=0.196 drag=0.188 gravity=0.71 radius=0.03
+  cR095_5_end: stiffness=0.12 drag=0.16 gravity=0.8 radius=0.03
+[cR070] center=hips colliderGroups=2
+  cR070_1: stiffness=0.5 drag=0.3 gravity=0.35 radius=0.03
+  cR070_2: stiffness=0.424 drag=0.272 gravity=0.44 radius=0.03
+  cR070_3: stiffness=0.348 drag=0.244 gravity=0.53 radius=0.03
+  cR070_4: stiffness=0.272 drag=0.216 gravity=0.62 radius=0.03
+  cR070_5: stiffness=0.196 drag=0.188 gravity=0.71 radius=0.03
+  cR070_5_end: stiffness=0.12 drag=0.16 gravity=0.8 radius=0.03
+[cR045] center=hips colliderGroups=2
+  cR045_1: stiffness=0.5 drag=0.3 gravity=0.35 radius=0.03
+  cR045_2: stiffness=0.424 drag=0.272 gravity=0.44 radius=0.03
+  cR045_3: stiffness=0.348 drag=0.244 gravity=0.53 radius=0.03
+  cR045_4: stiffness=0.272 drag=0.216 gravity=0.62 radius=0.03
+  cR045_5: stiffness=0.196 drag=0.188 gravity=0.71 radius=0.03
+  cR045_5_end: stiffness=0.12 drag=0.16 gravity=0.8 radius=0.03
+[lk01] center=head colliderGroups=3
+  lk01_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk01_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk01_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk01_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk02] center=head colliderGroups=3
+  lk02_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk02_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk02_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk02_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk03] center=head colliderGroups=3
+  lk03_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk03_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk03_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk03_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk04] center=head colliderGroups=3
+  lk04_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk04_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk04_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk04_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk05] center=head colliderGroups=3
+  lk05_1: stiffness=0.55 drag=0.4 gravity=0.1 radius=0.012
+  lk05_2: stiffness=0.493 drag=0.383 gravity=0.12 radius=0.012
+  lk05_3: stiffness=0.437 drag=0.367 gravity=0.14 radius=0.012
+  lk05_3_end: stiffness=0.38 drag=0.35 gravity=0.16 radius=0.012
+[lk06] center=head colliderGroups=3
+  lk06_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk06_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk06_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk06_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk07] center=head colliderGroups=3
+  lk07_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk07_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk07_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk07_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk08] center=head colliderGroups=3
+  lk08_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk08_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk08_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk08_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk09] center=head colliderGroups=3
+  lk09_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk09_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk09_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk09_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk10] center=head colliderGroups=3
+  lk10_1: stiffness=0.55 drag=0.4 gravity=0.1 radius=0.012
+  lk10_2: stiffness=0.493 drag=0.383 gravity=0.12 radius=0.012
+  lk10_3: stiffness=0.437 drag=0.367 gravity=0.14 radius=0.012
+  lk10_3_end: stiffness=0.38 drag=0.35 gravity=0.16 radius=0.012
+[lk11] center=head colliderGroups=3
+  lk11_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk11_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk11_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk11_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk13] center=head colliderGroups=3
+  lk13_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk13_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk13_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk13_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk15] center=head colliderGroups=3
+  lk15_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk15_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk15_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk15_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk17] center=head colliderGroups=3
+  lk17_1: stiffness=0.55 drag=0.4 gravity=0.1 radius=0.012
+  lk17_2: stiffness=0.493 drag=0.383 gravity=0.12 radius=0.012
+  lk17_3: stiffness=0.437 drag=0.367 gravity=0.14 radius=0.012
+  lk17_3_end: stiffness=0.38 drag=0.35 gravity=0.16 radius=0.012
+[lk18] center=head colliderGroups=3
+  lk18_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk18_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk18_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk18_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk20] center=head colliderGroups=3
+  lk20_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk20_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk20_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk20_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk21] center=head colliderGroups=3
+  lk21_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk21_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk21_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk21_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk22] center=head colliderGroups=3
+  lk22_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk22_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk22_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk22_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk23] center=head colliderGroups=3
+  lk23_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk23_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk23_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk23_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk24] center=head colliderGroups=3
+  lk24_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk24_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk24_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk24_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk25] center=head colliderGroups=3
+  lk25_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk25_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk25_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk25_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk26] center=head colliderGroups=3
+  lk26_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk26_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk26_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk26_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk27] center=head colliderGroups=3
+  lk27_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk27_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk27_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk27_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk28] center=head colliderGroups=3
+  lk28_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk28_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk28_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk28_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk30] center=head colliderGroups=3
+  lk30_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk30_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk30_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk30_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk31] center=head colliderGroups=3
+  lk31_1: stiffness=0.55 drag=0.4 gravity=0.1 radius=0.012
+  lk31_2: stiffness=0.493 drag=0.383 gravity=0.12 radius=0.012
+  lk31_3: stiffness=0.437 drag=0.367 gravity=0.14 radius=0.012
+  lk31_3_end: stiffness=0.38 drag=0.35 gravity=0.16 radius=0.012
+[lk33] center=head colliderGroups=3
+  lk33_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk33_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk33_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk33_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk34] center=head colliderGroups=3
+  lk34_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk34_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk34_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk34_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk36] center=head colliderGroups=3
+  lk36_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk36_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk36_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk36_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk37] center=head colliderGroups=3
+  lk37_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk37_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk37_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk37_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk38] center=head colliderGroups=3
+  lk38_1: stiffness=0.55 drag=0.4 gravity=0.1 radius=0.012
+  lk38_2: stiffness=0.493 drag=0.383 gravity=0.12 radius=0.012
+  lk38_3: stiffness=0.437 drag=0.367 gravity=0.14 radius=0.012
+  lk38_3_end: stiffness=0.38 drag=0.35 gravity=0.16 radius=0.012
+[lk39] center=head colliderGroups=3
+  lk39_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk39_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk39_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk39_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk41] center=head colliderGroups=3
+  lk41_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk41_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk41_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk41_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk42] center=head colliderGroups=3
+  lk42_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk42_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk42_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk42_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk43] center=head colliderGroups=3
+  lk43_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk43_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk43_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk43_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk44] center=head colliderGroups=3
+  lk44_1: stiffness=0.55 drag=0.4 gravity=0.1 radius=0.012
+  lk44_2: stiffness=0.493 drag=0.383 gravity=0.12 radius=0.012
+  lk44_3: stiffness=0.437 drag=0.367 gravity=0.14 radius=0.012
+  lk44_3_end: stiffness=0.38 drag=0.35 gravity=0.16 radius=0.012
+[lk45] center=head colliderGroups=3
+  lk45_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk45_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk45_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk45_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk46] center=head colliderGroups=3
+  lk46_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk46_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk46_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk46_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk47] center=head colliderGroups=3
+  lk47_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk47_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk47_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk47_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk48] center=head colliderGroups=3
+  lk48_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk48_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk48_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk48_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[lk50] center=head colliderGroups=3
+  lk50_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  lk50_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  lk50_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  lk50_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st00] center=head colliderGroups=3
+  st00_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st00_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st00_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st00_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st02] center=head colliderGroups=3
+  st02_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st02_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st02_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st02_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st03] center=head colliderGroups=3
+  st03_1: stiffness=0.55 drag=0.4 gravity=0.1 radius=0.012
+  st03_2: stiffness=0.493 drag=0.383 gravity=0.12 radius=0.012
+  st03_3: stiffness=0.437 drag=0.367 gravity=0.14 radius=0.012
+  st03_3_end: stiffness=0.38 drag=0.35 gravity=0.16 radius=0.012
+[st09] center=head colliderGroups=3
+  st09_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st09_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st09_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st09_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st10] center=head colliderGroups=3
+  st10_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st10_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st10_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st10_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st11] center=head colliderGroups=3
+  st11_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st11_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st11_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st11_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st13] center=head colliderGroups=3
+  st13_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st13_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st13_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st13_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st16] center=head colliderGroups=3
+  st16_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st16_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st16_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st16_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st17] center=head colliderGroups=3
+  st17_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st17_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st17_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st17_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st19] center=head colliderGroups=3
+  st19_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st19_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st19_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st19_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st20] center=head colliderGroups=3
+  st20_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st20_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st20_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st20_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st21] center=head colliderGroups=3
+  st21_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st21_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st21_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st21_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st23] center=head colliderGroups=3
+  st23_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st23_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st23_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st23_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st24] center=head colliderGroups=3
+  st24_1: stiffness=0.55 drag=0.4 gravity=0.1 radius=0.012
+  st24_2: stiffness=0.493 drag=0.383 gravity=0.12 radius=0.012
+  st24_3: stiffness=0.437 drag=0.367 gravity=0.14 radius=0.012
+  st24_3_end: stiffness=0.38 drag=0.35 gravity=0.16 radius=0.012
+[st25] center=head colliderGroups=3
+  st25_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st25_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st25_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st25_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014
+[st28] center=head colliderGroups=3
+  st28_1: stiffness=0.48 drag=0.4 gravity=0.15 radius=0.014
+  st28_2: stiffness=0.427 drag=0.38 gravity=0.173 radius=0.014
+  st28_3: stiffness=0.373 drag=0.36 gravity=0.197 radius=0.014
+  st28_3_end: stiffness=0.32 drag=0.34 gravity=0.22 radius=0.014

@@ -198,6 +198,17 @@ public static class UnityDancePackSynchronizer
             ruruBgms.RemoveAt(i);
         }
 
+        // 名前配列に残っていなくても、Controller側に補助Stateが残ると Walking からの遷移
+        // (DanceType==32 等)が先に補助Stateへ入り、本体のダンスStateに入れずBGMも鳴らない。
+        foreach (string helperName in new[] { "IntroOnly_LoveIt Dance", "Loop_LoveIt Dance", "pHM_Proxy_Standing" })
+        {
+            foreach (string helperState in new[] { StatePrefix + helperName, helperName })
+            {
+                RemoveHelperState(kuroeController, helperState);
+                RemoveHelperState(ruruController, helperState);
+            }
+        }
+
         // 既に手動で作成されているStateは、同じモーションクリップを手掛かりに名前を引き継ぐ。
         // DancePack_接頭辞の重複StateやDanceTypeのずれを作らないため。
         ResolveExistingDanceStateNames(entries, kuroeController, ruruController, danceNames);

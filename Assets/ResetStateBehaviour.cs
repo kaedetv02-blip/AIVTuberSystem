@@ -1,5 +1,5 @@
 using UnityEngine;
-using VRM; // VRMの表情機能を使うため
+ // VRMの表情機能を使うため
 
 // 通常の MonoBehaviour ではなく StateMachineBehaviour にします
 public class ResetStateBehaviour : StateMachineBehaviour
@@ -13,11 +13,11 @@ public class ResetStateBehaviour : StateMachineBehaviour
         animator.SetBool("IsDancing", false);
 
         // 2. このアニメーターが付いているキャラクターの表情コンポーネントを取得
-        VRMBlendShapeProxy face = animator.GetComponent<VRMBlendShapeProxy>();
+        AvatarFace face = animator.GetComponent<AvatarFace>();
         if (face != null)
         {
             // 笑顔(Joy)を0%にして真顔に戻す
-            face.ImmediatelySetValue(BlendShapeKey.CreateFromPreset(BlendShapePreset.Joy), 0.0f);
+            face.ResetEmotions();
         }
     }
 }

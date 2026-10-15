@@ -24,6 +24,16 @@ public sealed class FacialExConversationExpression : MonoBehaviour
     public int sorrowShape = 2;
     [Min(0f)] public float releaseDelay = 0.2f;
 
+    [Header("斜めから見たときの対策")]
+    [Tooltip("表情パーツ表示中はまぶたを閉じ、奥に隠した元の白目を肌で覆う（斜めから白目が見えるのを防ぐ）。")]
+    public bool coverEyesWithEyelids = true;
+    [Tooltip("表情パーツを顔の肌の範囲だけに描く（lilToonのステンシルを使用）。顔の輪郭からのはみ出しを防ぐ。")]
+    public bool clipOverlayToFace = true;
+    [Tooltip("配信カメラが顔の正面からこの角度以上ずれたら、表情パーツをやめて通常の目に戻す。0で無効。")]
+    [Range(0f, 90f)] public float maxViewAngle = 60f;
+    [Tooltip("表情パーツを顔の正面方向へ浮かせる距離（m）。閉じたまぶたや頬が表情パーツに食い込む場合に増やす。")]
+    [Range(0f, 0.03f)] public float overlayForwardOffset = 0.005f;
+
     public int ActiveShape { get; private set; } = -1;
     private float releaseAt;
     private int eyeCloseIndex = -1;
@@ -31,6 +41,21 @@ public sealed class FacialExConversationExpression : MonoBehaviour
     private int irisHideIndex = -1;
     private int highlightHideIndex = -1;
     private bool blendShapeIndicesCached = false;
+
+    private static int nextStencilRef = 64;
+    private int stencilRef;
+    private bool stencilReady;
+    private Material[] overlayMaterials;
+    private int requestedShape = -1;
+    private bool hiddenByAngle;
+    private Transform headBone;
+    private Vector3 headLocalForward = Vector3.forward;
+    private Vector3 overlayBaseLocalPosition;
+    private bool overlayBaseCached;
+    // FacialExInstaller は肌からの距離をクロエ 8mm / ルル 3mm で配置している。ルルをクロエに合わせる差分。
+    private const float KuroeClearance = 0.008f;
+    private const float RuruClearance = 0.003f;
+    private float clearanceAdjust;
 
     private void CacheBlendShapeIndices()
     {
@@ -73,6 +98,7 @@ public sealed class FacialExConversationExpression : MonoBehaviour
 
         if (needRebuild)
         {
+            stencilReady = false;
             maskedFaceMaterials = (Material[])normalFaceMaterials.Clone();
             for (int i = 0; i < maskedFaceMaterials.Length; i++)
             {
@@ -92,6 +118,63 @@ public sealed class FacialExConversationExpression : MonoBehaviour
                 }
             }
         }
+        EnsureStencilMaterials();
+    }
+
+    /// <summary>
+    /// 顔の肌マテリアル（実行時コピー）にステンシルを書かせ、表情パーツはその範囲だけに描く。
+    /// lilToon以外（ステンシル設定がない）の場合はクリップせず従来どおり表示する。
+    /// </summary>
+    private void EnsureStencilMaterials()
+    {
+        if (stencilReady || maskedFaceMaterials == null || eyeMaterials == null) return;
+        stencilReady = true;
+
+        bool clipped = false;
+        if (clipOverlayToFace)
+        {
+            if (stencilRef == 0)
+            {
+                stencilRef = nextStencilRef;
+                nextStencilRef = nextStencilRef >= 250 ? 64 : nextStencilRef + 1;
+            }
+            for (int i = 0; i < maskedFaceMaterials.Length; i++)
+            {
+                Material mat = maskedFaceMaterials[i];
+                if (mat == null || mat == invisibleMaterial || !IsFaceSkin(mat.name) || !mat.HasProperty("_StencilRef")) continue;
+                Material stencilSkin = new Material(mat) { name = mat.name + " (FacialEx Stencil)" };
+                stencilSkin.SetFloat("_StencilRef", stencilRef);
+                SetIfExists(stencilSkin, "_StencilComp", (float)UnityEngine.Rendering.CompareFunction.Always);
+                SetIfExists(stencilSkin, "_StencilPass", (float)UnityEngine.Rendering.StencilOp.Replace);
+                SetIfExists(stencilSkin, "_StencilReadMask", 255f);
+                SetIfExists(stencilSkin, "_StencilWriteMask", 255f);
+                maskedFaceMaterials[i] = stencilSkin;
+                clipped = true;
+            }
+        }
+
+        overlayMaterials = new Material[eyeMaterials.Length];
+        for (int i = 0; i < eyeMaterials.Length; i++)
+        {
+            if (eyeMaterials[i] == null) continue;
+            Material overlay = new Material(eyeMaterials[i]) { name = eyeMaterials[i].name + " (Runtime)" };
+            SetIfExists(overlay, "_StencilRef", stencilRef);
+            SetIfExists(overlay, "_StencilComp", clipped
+                ? (float)UnityEngine.Rendering.CompareFunction.Equal
+                : (float)UnityEngine.Rendering.CompareFunction.Always);
+            overlayMaterials[i] = overlay;
+        }
+    }
+
+    private static bool IsFaceSkin(string materialName)
+    {
+        return materialName.Contains("SKIN") && materialName.Contains("Face") &&
+               !materialName.Contains("Eye") && !materialName.Contains("Brow") && !materialName.Contains("Mouth");
+    }
+
+    private static void SetIfExists(Material material, string property, float value)
+    {
+        if (material.HasProperty(property)) material.SetFloat(property, value);
     }
 
     public int ShapeForEmotion(string emotion)
@@ -134,11 +217,24 @@ public sealed class FacialExConversationExpression : MonoBehaviour
             ClearExpression();
             return;
         }
+        requestedShape = shape;
+        ActiveShape = shape;
+        if (hiddenByAngle)
+        {
+            // 横向きすぎる間は通常の目のまま。正面へ戻ったら LateUpdate で表示する。
+            expressionEyes.enabled = false;
+            RestoreFace();
+            return;
+        }
+        ApplyShape(shape);
+    }
+
+    private void ApplyShape(int shape)
+    {
         CacheBlendShapeIndices();
         SetupMaterialsIfNeeded();
-
-        // 目は閉じず（Fcl_EYE_Closeは0のまま）、瞳とハイライトのみ隠す
-        if (eyeCloseIndex >= 0) face.SetBlendShapeWeight(eyeCloseIndex, 0f);
+        // まぶたを閉じて、奥へ引っ込めた元の白目を肌で覆う（斜めからのぞき込まれても見えない）。
+        if (eyeCloseIndex >= 0) face.SetBlendShapeWeight(eyeCloseIndex, coverEyesWithEyelids ? 100f : 0f);
         // 配布元の手順どおり、表情パーツを使う間だけ元の目を Eye Extra で隠す。
         if (eyeExtraIndex >= 0) face.SetBlendShapeWeight(eyeExtraIndex, 100f);
         if (irisHideIndex >= 0) face.SetBlendShapeWeight(irisHideIndex, 100f);
@@ -150,8 +246,11 @@ public sealed class FacialExConversationExpression : MonoBehaviour
             face.sharedMaterials = maskedFaceMaterials;
         }
 
+        ApplyOverlayOffset();
         expressionMesh.sharedMesh = eyeShapes[shape];
-        expressionEyes.sharedMaterial = eyeMaterials[shape];
+        expressionEyes.sharedMaterial = overlayMaterials != null && shape < overlayMaterials.Length && overlayMaterials[shape] != null
+            ? overlayMaterials[shape]
+            : eyeMaterials[shape];
         expressionEyes.enabled = true;
         ActiveShape = shape;
     }
@@ -162,6 +261,14 @@ public sealed class FacialExConversationExpression : MonoBehaviour
         {
             expressionEyes.enabled = false;
         }
+        RestoreFace();
+        requestedShape = -1;
+        ActiveShape = -1;
+        releaseAt = 0f;
+    }
+
+    private void RestoreFace()
+    {
         if (face != null && face.sharedMesh != null)
         {
             CacheBlendShapeIndices();
@@ -176,13 +283,68 @@ public sealed class FacialExConversationExpression : MonoBehaviour
                 face.sharedMaterials = normalFaceMaterials;
             }
         }
-        ActiveShape = -1;
-        releaseAt = 0f;
     }
 
     private void Awake()
     {
         SetupMaterialsIfNeeded();
+        CacheHeadForward();
+    }
+
+    // 元の取り付け位置を基準に、顔の正面方向へ overlayForwardOffset だけずらす（頭の子なので以後も追従する）。
+    private void ApplyOverlayOffset()
+    {
+        if (expressionEyes == null) return;
+        Transform eyes = expressionEyes.transform;
+        if (!overlayBaseCached)
+        {
+            overlayBaseLocalPosition = eyes.localPosition;
+            overlayBaseCached = true;
+        }
+        eyes.localPosition = overlayBaseLocalPosition;
+        float offset = overlayForwardOffset + clearanceAdjust;
+        if (headBone == null || offset <= 0f) return;
+        eyes.position += (headBone.rotation * headLocalForward).normalized * offset;
+    }
+
+    private void CacheHeadForward()
+    {
+        Animator animator = GetComponentInParent<Animator>();
+        if (animator == null) return;
+        if (animator.name.Contains("Ruru")) clearanceAdjust = KuroeClearance - RuruClearance;
+        headBone = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
+        // 起動時（ほぼ基本姿勢）のキャラクター正面を頭ボーンのローカル方向として覚える。
+        if (headBone != null) headLocalForward = Quaternion.Inverse(headBone.rotation) * animator.transform.forward;
+    }
+
+    private void LateUpdate()
+    {
+        if (requestedShape < 0 || maxViewAngle <= 0f || headBone == null)
+        {
+            if (requestedShape < 0) hiddenByAngle = false;
+            return;
+        }
+
+        Camera viewCamera = Camera.main;
+        if (viewCamera == null) return;
+
+        Vector3 faceForward = headBone.rotation * headLocalForward;
+        Vector3 toCamera = viewCamera.transform.position - headBone.position;
+        float angle = Vector3.Angle(faceForward, toCamera);
+        // 境界付近で点滅しないよう、戻すときは少し内側でヒステリシスをかける。
+        bool tooSteep = hiddenByAngle ? angle > maxViewAngle - 6f : angle > maxViewAngle;
+        if (tooSteep == hiddenByAngle) return;
+
+        hiddenByAngle = tooSteep;
+        if (hiddenByAngle)
+        {
+            if (expressionEyes != null) expressionEyes.enabled = false;
+            RestoreFace();
+        }
+        else
+        {
+            ApplyShape(requestedShape);
+        }
     }
 
     private void OnEnable() { ClearExpression(); }

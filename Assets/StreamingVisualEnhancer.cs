@@ -1,15 +1,23 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 /// <summary>
 /// 配信画面向けに、キャラクターを見せる三点照明とネオン室内向けのURPポスト処理を追加します。
 /// 既存の部屋・家具・マテリアルの配置は変更しません。
+/// リムライトはライトを増やさず、キャラクターのマテリアル（lilToon / MToon）のリム機能で付けます（GPU負荷ほぼゼロ）。
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class StreamingVisualEnhancer : MonoBehaviour
 {
-    private const float DefaultBloomIntensity = 1.05f;
+    private const float DefaultBloomIntensity = 0.35f;
+    // 顔の白飛び対策：旧 520 / 220。キー:フィル ≒ 2:1 を維持しつつ全体を下げる。
+    private const float KeyIntensity = 150f;
+    private const float FillIntensity = 70f;
+
+    [Header("キャラクター別リム（マテリアル）")]
+    [Range(0f, 1.5f)] public float rimStrength = 0.85f;
+    private bool rimApplied;
 
     private Animator kuroeAnimator;
     private Animator ruruAnimator;
@@ -20,7 +28,6 @@ public sealed class StreamingVisualEnhancer : MonoBehaviour
     private Transform rig;
     private Light keyLight;
     private Light fillLight;
-    private Light rimLight;
     private VolumeProfile profile;
 
     public void Configure(Animator kuroe, Animator ruru, Camera camera, float bloom, float lighting)
@@ -36,6 +43,12 @@ public sealed class StreamingVisualEnhancer : MonoBehaviour
         ConfigureCharacterRenderers(kuroeAnimator);
         ConfigureCharacterRenderers(ruruAnimator);
         ConfigureQuality();
+        if (!rimApplied)
+        {
+            ApplyCharacterRim(kuroeAnimator, StreamPalette.Kuroe, rimStrength);
+            ApplyCharacterRim(ruruAnimator, StreamPalette.Ruru, rimStrength);
+            rimApplied = true;
+        }
         UpdateLighting();
     }
 
@@ -66,7 +79,6 @@ public sealed class StreamingVisualEnhancer : MonoBehaviour
 
         keyLight = CreateSpotLight("Character Key Softbox", new Color(1f, 0.82f, 0.92f), true);
         fillLight = CreateSpotLight("Character Lavender Fill", new Color(0.48f, 0.50f, 1f), false);
-        rimLight = CreateSpotLight("Character Cyan Rim", new Color(0.20f, 0.92f, 1f), false);
         ConfigurePostProcessing();
     }
 
@@ -97,19 +109,21 @@ public sealed class StreamingVisualEnhancer : MonoBehaviour
             profile = ScriptableObject.CreateInstance<VolumeProfile>();
 
             Bloom bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(1.05f);
+            bloom.threshold.Override(1.3f);
             bloom.scatter.Override(0.68f);
-            bloom.highQualityFiltering.Override(true);
+            // GTX1060向け：高品質フィルタは負荷の割に見た目の差が小さいのでオフ。
+            bloom.highQualityFiltering.Override(false);
             bloom.tint.Override(new Color(0.88f, 0.83f, 1f));
 
             ColorAdjustments colors = profile.Add<ColorAdjustments>(true);
-            colors.postExposure.Override(0.08f);
+            colors.postExposure.Override(0f);
             colors.contrast.Override(10f);
             colors.saturation.Override(5f);
             colors.colorFilter.Override(new Color(0.97f, 0.94f, 1f));
 
             Tonemapping tonemapping = profile.Add<Tonemapping>(true);
-            tonemapping.mode.Override(TonemappingMode.ACES);
+            // ACESはトゥーン肌をくすませ色相もずらすため、Neutralで原色を保つ。
+            tonemapping.mode.Override(TonemappingMode.Neutral);
 
             Vignette vignette = profile.Add<Vignette>(true);
             vignette.color.Override(new Color(0.025f, 0.012f, 0.06f));
@@ -145,7 +159,7 @@ public sealed class StreamingVisualEnhancer : MonoBehaviour
     private static void ConfigureQuality()
     {
         QualitySettings.shadows = UnityEngine.ShadowQuality.All;
-        QualitySettings.shadowDistance = Mathf.Max(QualitySettings.shadowDistance, 28f);
+        // 影の距離はURPアセット(PC_RPAsset)側で設定する（URPではQualitySettings.shadowDistanceは使われない）。
         QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
     }
 
@@ -164,18 +178,78 @@ public sealed class StreamingVisualEnhancer : MonoBehaviour
 
     private void UpdateLighting()
     {
-        if (streamCamera == null || keyLight == null || fillLight == null || rimLight == null) return;
+        if (streamCamera == null || keyLight == null || fillLight == null) return;
 
         Vector3 target = GetCharacterTarget();
         Vector3 forward = streamCamera.transform.forward.normalized;
         Vector3 right = streamCamera.transform.right.normalized;
 
         PlaceLight(keyLight, target - forward * 2.4f - right * 1.15f + Vector3.up * 2.25f,
-            target + Vector3.up * 0.95f, 520f * lightingStrength);
+            target + Vector3.up * 0.95f, KeyIntensity * lightingStrength);
         PlaceLight(fillLight, target - forward * 1.25f + right * 2.35f + Vector3.up * 1.25f,
-            target + Vector3.up * 1.05f, 220f * lightingStrength);
-        PlaceLight(rimLight, target + forward * 2.1f - right * 0.65f + Vector3.up * 2.0f,
-            target + Vector3.up * 1.2f, 300f * lightingStrength);
+            target + Vector3.up * 1.05f, FillIntensity * lightingStrength);
+    }
+
+    /// <summary>髪・服のマテリアルにキャラ色のリムを付け、暗い背景からシルエットを分離する。顔・目は対象外。</summary>
+    private static void ApplyCharacterRim(Animator character, Color color, float strength)
+    {
+        if (character == null || strength <= 0f) return;
+
+        foreach (Renderer renderer in character.GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer is ParticleSystemRenderer) continue;
+            if (!NeedsRim(renderer.sharedMaterials)) continue;
+
+            Material[] materials = renderer.materials; // 実行時インスタンス（元アセットは変更しない）
+            foreach (Material material in materials)
+            {
+                if (material == null || IsFaceMaterial(material.name)) continue;
+
+                if (material.HasProperty("_UseRim"))
+                {
+                    // lilToon
+                    material.SetFloat("_UseRim", 1f);
+                    material.SetColor("_RimColor", new Color(color.r * 1.2f, color.g * 1.2f, color.b * 1.2f, strength));
+                    SetIfExists(material, "_RimBorder", 0.55f);
+                    SetIfExists(material, "_RimBlur", 0.35f);
+                    SetIfExists(material, "_RimFresnelPower", 3f);
+                    SetIfExists(material, "_RimEnableLighting", 0.15f);
+                    SetIfExists(material, "_RimShadowMask", 0f);
+                    SetIfExists(material, "_RimBackfaceMask", 1f);
+                }
+                else if (material.HasProperty("_RimColor"))
+                {
+                    // MToon (0.x / 1.0)
+                    material.SetColor("_RimColor", color * strength);
+                    SetIfExists(material, "_RimLightingMix", 0.2f);
+                    SetIfExists(material, "_RimLightingMixFactor", 0.2f);
+                    SetIfExists(material, "_RimFresnelPower", 3.5f);
+                    SetIfExists(material, "_RimLift", 0.05f);
+                }
+            }
+        }
+    }
+
+    private static bool NeedsRim(Material[] materials)
+    {
+        foreach (Material material in materials)
+        {
+            if (material == null || IsFaceMaterial(material.name)) continue;
+            if (material.HasProperty("_UseRim") || material.HasProperty("_RimColor")) return true;
+        }
+        return false;
+    }
+
+    private static bool IsFaceMaterial(string materialName)
+    {
+        string name = materialName.ToLowerInvariant();
+        return name.Contains("face") || name.Contains("eye") || name.Contains("brow") ||
+               name.Contains("mouth") || name.Contains("teeth") || name.Contains("skin");
+    }
+
+    private static void SetIfExists(Material material, string property, float value)
+    {
+        if (material.HasProperty(property)) material.SetFloat(property, value);
     }
 
     private Vector3 GetCharacterTarget()

@@ -1,0 +1,154 @@
+# Ruru springs=33
+[BackBow.L] center=(none) colliderGroups=1
+  BackBow.L.1: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+  BackBow.L.2: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+  BackBow.L.3: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+[BackBow.R] center=(none) colliderGroups=1
+  BackBow.R.1: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+  BackBow.R.2: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+  BackBow.R.3: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+[Chain.1] center=(none) colliderGroups=2
+  Chain.1.1: stiffness=0.5 drag=0.4 gravity=0.3 radius=0.01
+  Chain.1.2: stiffness=0.5 drag=0.4 gravity=0.3 radius=0.01
+  Chain.1.3: stiffness=0.5 drag=0.4 gravity=0.3 radius=0.01
+  Chain.1.4: stiffness=0.5 drag=0.4 gravity=0.3 radius=0.01
+[Chain.2] center=(none) colliderGroups=2
+  Chain.2.1: stiffness=0.5 drag=0.4 gravity=0.3 radius=0.01
+  Chain.2.2: stiffness=0.5 drag=0.4 gravity=0.3 radius=0.01
+  Chain.2.3: stiffness=0.5 drag=0.4 gravity=0.3 radius=0.01
+  Chain.2.4: stiffness=0.5 drag=0.4 gravity=0.3 radius=0.01
+[Chain.3] center=(none) colliderGroups=2
+  Chain.3.1: stiffness=0.5 drag=0.4 gravity=0.3 radius=0.01
+  Chain.3.2: stiffness=0.5 drag=0.4 gravity=0.3 radius=0.01
+  Chain.3.3: stiffness=0.5 drag=0.4 gravity=0.3 radius=0.01
+  Chain.3.4: stiffness=0.5 drag=0.4 gravity=0.3 radius=0.01
+[ChestRibbon.L] center=(none) colliderGroups=1
+  ChestRibbon.L.1: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+  ChestRibbon.L.2: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+  ChestRibbon.L.3: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+  ChestRibbon.L.4: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+[ChestRibbon.R] center=(none) colliderGroups=1
+  ChestRibbon.R.1: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+  ChestRibbon.R.2: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+  ChestRibbon.R.3: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+  ChestRibbon.R.4: stiffness=0.5 drag=0.4 gravity=0.2 radius=0.01
+[Ear.L] center=(none) colliderGroups=1
+  Ear.L.1: stiffness=1.35 drag=0.55 gravity=0 radius=0.012
+  Ear.L.2: stiffness=1.35 drag=0.55 gravity=0 radius=0.012
+  Ear.L.3: stiffness=1.35 drag=0.55 gravity=0 radius=0.012
+[Ear.R] center=(none) colliderGroups=1
+  Ear.R.1: stiffness=1.35 drag=0.55 gravity=0 radius=0.012
+  Ear.R.2: stiffness=1.35 drag=0.55 gravity=0 radius=0.012
+  Ear.R.3: stiffness=1.35 drag=0.55 gravity=0 radius=0.012
+[Frill.L] center=(none) colliderGroups=0
+  Frill.L.1: stiffness=0.55 drag=0.35 gravity=0.15 radius=0.015
+  Frill.L.2: stiffness=0.55 drag=0.35 gravity=0.15 radius=0.015
+  Frill.L.3: stiffness=0.55 drag=0.35 gravity=0.15 radius=0.015
+[Frill.R] center=(none) colliderGroups=0
+  Frill.R.1: stiffness=0.55 drag=0.35 gravity=0.15 radius=0.015
+  Frill.R.2: stiffness=0.55 drag=0.35 gravity=0.15 radius=0.015
+  Frill.R.3: stiffness=0.55 drag=0.35 gravity=0.15 radius=0.015
+[FrontHair.1] center=(none) colliderGroups=1
+  FrontHair.1.1: stiffness=0.55 drag=0.4 gravity=0.12 radius=0.006
+  FrontHair.1.2: stiffness=0.55 drag=0.4 gravity=0.12 radius=0.01
+  FrontHair.1.3: stiffness=0.55 drag=0.4 gravity=0.12 radius=0.012
+  FrontHair.1.4: stiffness=0.55 drag=0.4 gravity=0.12 radius=0.014
+[FrontHair.2] center=(none) colliderGroups=1
+  FrontHair.2.1: stiffness=0.55 drag=0.4 gravity=0.12 radius=0.006
+  FrontHair.2.2: stiffness=0.55 drag=0.4 gravity=0.12 radius=0.01
+  FrontHair.2.3: stiffness=0.55 drag=0.4 gravity=0.12 radius=0.012
+  FrontHair.2.4: stiffness=0.55 drag=0.4 gravity=0.12 radius=0.014
+[FrontHair.3] center=(none) colliderGroups=1
+  FrontHair.3.1: stiffness=0.55 drag=0.4 gravity=0.12 radius=0.006
+  FrontHair.3.2: stiffness=0.55 drag=0.4 gravity=0.12 radius=0.01
+  FrontHair.3.3: stiffness=0.55 drag=0.4 gravity=0.12 radius=0.012
+  FrontHair.3.4: stiffness=0.55 drag=0.4 gravity=0.12 radius=0.014
+[HairRibbon.L] center=(none) colliderGroups=0
+  HairRibbon.L.1: stiffness=0.6 drag=0.4 gravity=0.2 radius=0.01
+  HairRibbon.L.2: stiffness=0.6 drag=0.4 gravity=0.2 radius=0.01
+  HairRibbon.L.3: stiffness=0.6 drag=0.4 gravity=0.2 radius=0.01
+[HairRibbon.R] center=(none) colliderGroups=0
+  HairRibbon.R.1: stiffness=0.6 drag=0.4 gravity=0.2 radius=0.01
+  HairRibbon.R.2: stiffness=0.6 drag=0.4 gravity=0.2 radius=0.01
+  HairRibbon.R.3: stiffness=0.6 drag=0.4 gravity=0.2 radius=0.01
+[ShoeRibbon.L] center=(none) colliderGroups=0
+  ShoeRibbon.L.1: stiffness=0.6 drag=0.4 gravity=0.2 radius=0.01
+  ShoeRibbon.L.2: stiffness=0.6 drag=0.4 gravity=0.2 radius=0.01
+  ShoeRibbon.L.3: stiffness=0.6 drag=0.4 gravity=0.2 radius=0.01
+[ShoeRibbon.R] center=(none) colliderGroups=0
+  ShoeRibbon.R.1: stiffness=0.6 drag=0.4 gravity=0.2 radius=0.01
+  ShoeRibbon.R.2: stiffness=0.6 drag=0.4 gravity=0.2 radius=0.01
+  ShoeRibbon.R.3: stiffness=0.6 drag=0.4 gravity=0.2 radius=0.01
+[SideHair.L] center=(none) colliderGroups=2
+  SideHair.L.1: stiffness=0.45 drag=0.4 gravity=0.2 radius=0.008
+  SideHair.L.2: stiffness=0.45 drag=0.4 gravity=0.2 radius=0.008
+  SideHair.L.3: stiffness=0.45 drag=0.4 gravity=0.2 radius=0.008
+  SideHair.L.4: stiffness=0.45 drag=0.4 gravity=0.2 radius=0.008
+[SideHair.R] center=(none) colliderGroups=2
+  SideHair.R.1: stiffness=0.45 drag=0.4 gravity=0.2 radius=0.008
+  SideHair.R.2: stiffness=0.45 drag=0.4 gravity=0.2 radius=0.008
+  SideHair.R.3: stiffness=0.45 drag=0.4 gravity=0.2 radius=0.008
+  SideHair.R.4: stiffness=0.45 drag=0.4 gravity=0.2 radius=0.008
+[Skirt.0] center=(none) colliderGroups=2
+  Skirt.0.1: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.0.2: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.0.3: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+[Skirt.1] center=(none) colliderGroups=2
+  Skirt.1.1: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.1.2: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.1.3: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+[Skirt.2] center=(none) colliderGroups=2
+  Skirt.2.1: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.2.2: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.2.3: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+[Skirt.3] center=(none) colliderGroups=2
+  Skirt.3.1: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.3.2: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.3.3: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+[Skirt.4] center=(none) colliderGroups=2
+  Skirt.4.1: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.4.2: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.4.3: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+[Skirt.5] center=(none) colliderGroups=2
+  Skirt.5.1: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.5.2: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.5.3: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+[Skirt.6] center=(none) colliderGroups=2
+  Skirt.6.1: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.6.2: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.6.3: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+[Skirt.7] center=(none) colliderGroups=2
+  Skirt.7.1: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.7.2: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+  Skirt.7.3: stiffness=0.3 drag=0.3 gravity=0.08 radius=0.03
+[Sleeve.L] center=(none) colliderGroups=0
+  Sleeve.L.1: stiffness=0.55 drag=0.35 gravity=0.15 radius=0.015
+  Sleeve.L.2: stiffness=0.55 drag=0.35 gravity=0.15 radius=0.015
+  Sleeve.L.3: stiffness=0.55 drag=0.35 gravity=0.15 radius=0.015
+[Sleeve.R] center=(none) colliderGroups=0
+  Sleeve.R.1: stiffness=0.55 drag=0.35 gravity=0.15 radius=0.015
+  Sleeve.R.2: stiffness=0.55 drag=0.35 gravity=0.15 radius=0.015
+  Sleeve.R.3: stiffness=0.55 drag=0.35 gravity=0.15 radius=0.015
+[Tail] center=(none) colliderGroups=2
+  Tail.1: stiffness=0.5 drag=0.35 gravity=0.2 radius=0.02
+  Tail.2: stiffness=0.5 drag=0.35 gravity=0.2 radius=0.02
+  Tail.3: stiffness=0.5 drag=0.35 gravity=0.2 radius=0.02
+  Tail.4: stiffness=0.5 drag=0.35 gravity=0.2 radius=0.02
+  Tail.5: stiffness=0.5 drag=0.35 gravity=0.2 radius=0.02
+  Tail.6: stiffness=0.5 drag=0.35 gravity=0.2 radius=0.02
+[TwinTail.L] center=(none) colliderGroups=2
+  TwinTail.L.1: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+  TwinTail.L.2: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+  TwinTail.L.3: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+  TwinTail.L.4: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+  TwinTail.L.5: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+  TwinTail.L.6: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+  TwinTail.L.7: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+[TwinTail.R] center=(none) colliderGroups=2
+  TwinTail.R.1: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+  TwinTail.R.2: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+  TwinTail.R.3: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+  TwinTail.R.4: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+  TwinTail.R.5: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+  TwinTail.R.6: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015
+  TwinTail.R.7: stiffness=0.4 drag=0.35 gravity=0.25 radius=0.015

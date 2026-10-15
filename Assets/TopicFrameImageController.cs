@@ -31,7 +31,10 @@ public sealed class TopicFrameImageController : MonoBehaviour
     private const int MinimumScoreThreshold = 20;
 
     private static readonly Color DisplayBaseColor = new Color(0.12f, 0.12f, 0.12f, 1f);
-    private static readonly Color DisplayEmissionColor = new Color(1.18f, 1.18f, 1.22f, 1f);
+    // 旧 1.18：Bloomのしきい値を超えて画面で一番明るい要素になっていたため、キャラより一段暗く抑える。
+    private static readonly Color DisplayEmissionColor = new Color(0.8f, 0.8f, 0.83f, 1f);
+    private const float DisplayFadeSeconds = 0.45f;
+    private float displayFade = 1f;
 
     // Highly vetted visual search concepts for the 11 local conversation topics.
     // These queries are specifically chosen to yield clean, high-quality, non-controversial
@@ -185,6 +188,7 @@ public sealed class TopicFrameImageController : MonoBehaviour
 
     private void Update()
     {
+        UpdateDisplayFade();
         if (targetRenderer != null) return;
         ReleaseRuntimeMaterial(false);
         if (Time.unscaledTime < nextTargetSearchTime) return;
@@ -588,9 +592,21 @@ public sealed class TopicFrameImageController : MonoBehaviour
         SetDisplayTexture(originalTexture);
     }
 
+    // 話題画像が切り替わるとき、モニターの電源が入るように暗→明でフェードさせる（途中参加者の目を引く）。
+    private void UpdateDisplayFade()
+    {
+        if (displayFade >= 1f || runtimeMaterial == null) return;
+        displayFade = Mathf.Min(1f, displayFade + Time.unscaledDeltaTime / DisplayFadeSeconds);
+        float eased = displayFade * displayFade * (3f - 2f * displayFade);
+        if (runtimeMaterial.HasProperty("_EmissionColor"))
+            runtimeMaterial.SetColor("_EmissionColor", DisplayEmissionColor * eased);
+    }
+
     private void SetDisplayTexture(Texture texture)
     {
         if (runtimeMaterial == null || texture == null) return;
+        displayFade = 0f;
+        if (runtimeMaterial.HasProperty("_EmissionColor")) runtimeMaterial.SetColor("_EmissionColor", Color.black);
         if (runtimeMaterial.HasProperty("_BaseMap")) runtimeMaterial.SetTexture("_BaseMap", texture);
         else runtimeMaterial.mainTexture = texture;
         if (runtimeMaterial.HasProperty("_EmissionMap")) runtimeMaterial.SetTexture("_EmissionMap", texture);

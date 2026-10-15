@@ -19,6 +19,10 @@ public sealed class RuruPhoneDrinkAfk : MonoBehaviour
     public GameObject drinkPrefab;
     public RuruPhoneDrinkAfkPoseSettings persistentPoseSettings;
 
+    [Header("On / Off")]
+    [Tooltip("オフの間はスマホ＋ドリンクのAFKモーションを自動再生しない（再開したい時はオンにする）。")]
+    public bool enableAfk = false;
+
     [Header("Random timing (seconds)")]
     [Min(1f)] public float minimumInterval = 45f;
     [Min(1f)] public float maximumInterval = 90f;
@@ -108,6 +112,13 @@ public sealed class RuruPhoneDrinkAfk : MonoBehaviour
         // The editor adjustment preview deliberately owns this state until its
         // operator closes it. Do not let normal AFK timing hide the props.
         if (poseAdjustmentPreview) return;
+
+        // AFKモーション無効時は自動開始しない。再生中にオフにされた場合も着席へ戻す。
+        if (!enableAfk)
+        {
+            if (isAfkActive) FinishAfk();
+            return;
+        }
 
         // A dance always has precedence. Dialogue can optionally play over this
         // seated ambient motion, so Ruru may naturally keep checking her phone

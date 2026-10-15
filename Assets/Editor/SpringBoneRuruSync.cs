@@ -32,7 +32,8 @@ public static class SpringBoneRuruSync
     private const float EarStiffness = 0.5f, EarDrag = 0.4f, EarGravity = 0.05f;
     // 尻尾は根元から先端へ向けて直線的に stiffness を下げる。0.5 だと揺れすぎ、1.4→0.8 だと揺れないため、その中間。
     private const float TailStiffnessRoot = 0.95f, TailStiffnessTip = 0.65f, TailDrag = 0.375f, TailGravity = 0.15f;
-    private const float HairStiffness = 0.3f, HairDrag = 0.3f, HairGravity = 0.15f;
+    private const float BangStiffnessRoot = 0.3f, BangStiffnessTip = 0.2f, BangDrag = 0.3f; // 2026-10-13 16:55: 前髪（24本）。2.5/1.8 では頂点が中央値 3mm しか動かず揺れが見えなかったため下げた（中央値 15mm）
+    private const float HairStiffnessRoot = 3.0f, HairStiffnessTip = 2.0f, HairDrag = 0.7f, HairGravity = 0.05f; // 2026-10-13 15:50: ジョイントを髪の長さに均等配置したうえで、揺れすぎ対策（先端のずれ 平均 92mm → 21mm）。旧 0.08/0.12/0.12
 
     [MenuItem("AIVTuber/揺れ/クロエの耳・尻尾・髪の揺れをルル基準にする")]
     public static void ApplyRuruStyleToKuroe()
@@ -89,7 +90,14 @@ public static class SpringBoneRuruSync
                     drag = TailDrag;
                     gravity = TailGravity;
                 }
-                else { stiffness = HairStiffness; drag = HairDrag; gravity = HairGravity; }
+                else
+                {
+                    float t = count > 2 ? Mathf.Min(1f, jointIndex / (float)(count - 2)) : 0f;
+                    bool isBang = System.Text.RegularExpressions.Regex.IsMatch(lower, @"^(lk(00|12|14|16|19|29|32|35|40|49)|st(01|04|05|06|07|08|12|14|15|18|22|26|27|29))$");
+                    stiffness = isBang ? Mathf.Lerp(BangStiffnessRoot, BangStiffnessTip, t) : Mathf.Lerp(HairStiffnessRoot, HairStiffnessTip, t);
+                    drag = isBang ? BangDrag : HairDrag;
+                    gravity = HairGravity;
+                }
 
                 Undo.RecordObject(joint, "Apply Ruru-style spring settings");
                 SerializedObject jointObject = new SerializedObject(joint);
