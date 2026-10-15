@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 /// <summary>
 /// 明るい昼の「猫カフェ」背景。ソファだけ残して、まわりをプログラムで組み立てる。
@@ -14,6 +16,7 @@ using UnityEngine;
 /// （クラス名は以前のライブスタジオ版と同じ。シーンに置いたものをそのまま作り直せるように残している）
 /// </summary>
 [DisallowMultipleComponent]
+[DefaultExecutionOrder(10000)] // AIManager のキャラ用ライト（StreamingVisualEnhancer）より後に明るさを調整する
 public sealed class LiveStudioBackground : MonoBehaviour
 {
     [Header("寸法（m）。z は奥行き方向（+z が奥、0 がソファの位置）")]
@@ -43,14 +46,18 @@ public sealed class LiveStudioBackground : MonoBehaviour
     [Header("明るさ（眩しいときは下げる。変更はプレイ中でもすぐ反映）")]
     [Tooltip("すべてのライトにまとめて掛ける倍率。眩しければ 0.5 など、暗ければ 1.5 など")]
     [Range(0f, 3f)] public float lightingScale = 1f;
+    [Tooltip("画面全体の明るさ（露出）。キャラや壁が白く飛ぶときは下げる（-1 で約半分の明るさ）")]
+    [Range(-3f, 2f)] public float exposure = -0.7f;
+    [Tooltip("配信システム（AIManager）がキャラに当てる強いライトの倍率。明るいカフェでは小さめに")]
+    [Range(0f, 1f)] public float characterLightScale = 0.25f;
     [Tooltip("部屋全体の環境光。白っぽく飛ぶときは暗めに")]
-    public Color ambientColor = new Color(0.46f, 0.43f, 0.4f);
+    public Color ambientColor = new Color(0.4f, 0.38f, 0.36f);
     [Tooltip("ペンダントライト1灯あたりの明るさ")]
     public float pendantIntensity = 1.2f;
     [Tooltip("窓から差しこむ光の明るさ")]
     public float windowLightIntensity = 3f;
     [Tooltip("キャラを正面から照らすやわらかい光の明るさ")]
-    public float keyLightIntensity = 2f;
+    public float keyLightIntensity = 0f;
     [Tooltip("電球の光り方（2 を超えるとブルームで光がにじむ）")]
     public float bulbGlow = 1.6f;
     [Tooltip("光の筋の濃さ。0 で非表示")]
@@ -95,6 +102,7 @@ public sealed class LiveStudioBackground : MonoBehaviour
     {
         CollectRuntimeObjects();
         ambientFramesLeft = 3;
+        ApplyExposure();
     }
 
     // Inspector で明るさを変えたら、作り直さなくてもすぐ反映する
@@ -127,10 +135,53 @@ public sealed class LiveStudioBackground : MonoBehaviour
             tint.Apply();
         }
 
+        ApplyExposure();
         if (Application.isPlaying)
         {
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = ambientColor;
+        }
+    }
+
+    // カフェ用ポストエフェクト（インストーラーが付ける）の露出を合わせる
+    private void ApplyExposure()
+    {
+        Transform host = transform.Find(PostProcessingName);
+        Volume volume = host != null ? host.GetComponent<Volume>() : null;
+        if (volume == null || volume.sharedProfile == null) return;
+        if (volume.sharedProfile.TryGet(out ColorAdjustments color))
+        {
+            color.postExposure.overrideState = true;
+            color.postExposure.value = exposure;
+        }
+    }
+
+    private void LateUpdate()
+    {
+        // AIManager が毎フレーム設定するキャラ用ライト（暗い部屋向けの強さ）を、明るいカフェ向けに弱める
+        foreach (Light light in characterLights)
+        {
+            if (light == null) continue;
+            // AIManager がこのフレームで値を入れ直したときだけ掛ける（掛け算が積み重ならないように）
+            if (lastCharacterIntensity.TryGetValue(light, out float last) && Mathf.Approximately(light.intensity, last)) continue;
+            light.intensity *= characterLightScale;
+            lastCharacterIntensity[light] = light.intensity;
+        }
+    }
+
+    private readonly List<Light> characterLights = new List<Light>();
+    private readonly Dictionary<Light, float> lastCharacterIntensity = new Dictionary<Light, float>();
+    private float nextCharacterLightSearch;
+
+    private void FindCharacterLights()
+    {
+        if (Time.unscaledTime < nextCharacterLightSearch) return;
+        nextCharacterLightSearch = Time.unscaledTime + 2f;
+        characterLights.Clear();
+        foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
+        {
+            if (light.name == "Character Key Softbox" || light.name == "Character Lavender Fill")
+                characterLights.Add(light);
         }
     }
 
@@ -374,6 +425,7 @@ public sealed class LiveStudioBackground : MonoBehaviour
             RenderSettings.ambientLight = ambientColor;
         }
 
+        FindCharacterLights();
         float t = Time.time;
         for (int i = 0; i < catBodies.Count; i++)
         {

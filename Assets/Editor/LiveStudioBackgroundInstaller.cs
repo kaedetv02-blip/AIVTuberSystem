@@ -371,7 +371,7 @@ public static class LiveStudioBackgroundInstaller
         Tonemapping tonemapping = GetOrAddVolumeComponent<Tonemapping>(profile);
         tonemapping.mode.Override(TonemappingMode.Neutral);
         ColorAdjustments color = GetOrAddVolumeComponent<ColorAdjustments>(profile);
-        color.postExposure.Override(0f);
+        color.postExposure.Override(studio.exposure);
         color.contrast.Override(0f);
         color.saturation.Override(0f);
         Vignette vignette = GetOrAddVolumeComponent<Vignette>(profile);
