@@ -60,8 +60,8 @@ public sealed class LiveStudioBackground : MonoBehaviour
     public float keyLightIntensity = 0f;
     [Tooltip("電球の光り方（2 を超えるとブルームで光がにじむ）")]
     public float bulbGlow = 1.6f;
-    [Tooltip("光の筋の濃さ。0 で非表示")]
-    public float sunbeamIntensity = 0.06f;
+    [Tooltip("窓ぎわに落ちる光の筋の濃さ。0 で非表示（キャラの前には伸びない）")]
+    public float sunbeamIntensity = 0.03f;
     public Color bulbColor = new Color(1f, 0.82f, 0.6f);
 
     // インストーラーが隠したもの。撤去時に元へ戻す。
@@ -375,9 +375,10 @@ public sealed class LiveStudioBackground : MonoBehaviour
             for (int i = 0; i < 3; i++)
             {
                 float x = (i - 1) * windowWidth * 0.3f;
+                // 窓から窓ぎわの床へ急角度で落とし、ソファ（キャラ）より手前には伸ばさない
                 Vector3 from = new Vector3(x, springY - 0.2f, W - 0.08f);
-                Vector3 to = new Vector3(x * 1.3f - 0.4f, 0.02f, W - 2.4f);
-                Sunbeam(beams, from, to, 0.55f - Mathf.Abs(i - 1) * 0.1f);
+                Vector3 to = new Vector3(x * 1.1f - 0.2f, 0.02f, W - 0.9f);
+                Sunbeam(beams, from, to, 0.45f - Mathf.Abs(i - 1) * 0.08f);
             }
         }
 
@@ -951,10 +952,12 @@ public sealed class LiveStudioBackground : MonoBehaviour
     private static Mesh FlagMesh()
     {
         if (flagMesh != null) return flagMesh;
+        // 表と裏で頂点を分ける（共有すると法線が打ち消し合って黒くなる）
         flagMesh = new Mesh { name = "Bunting Flag" };
-        flagMesh.vertices = new[] { new Vector3(-0.1f, 0f, 0f), new Vector3(0.1f, 0f, 0f), new Vector3(0f, -0.24f, 0f) };
-        flagMesh.triangles = new[] { 0, 1, 2, 0, 2, 1 };
-        flagMesh.RecalculateNormals();
+        Vector3 a = new Vector3(-0.1f, 0f, 0f), b = new Vector3(0.1f, 0f, 0f), c = new Vector3(0f, -0.24f, 0f);
+        flagMesh.vertices = new[] { a, b, c, a, b, c };
+        flagMesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.forward, Vector3.forward, Vector3.forward };
+        flagMesh.triangles = new[] { 0, 1, 2, 3, 5, 4 };
         flagMesh.RecalculateBounds();
         return flagMesh;
     }
