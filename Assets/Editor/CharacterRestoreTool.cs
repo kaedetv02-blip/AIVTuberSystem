@@ -10,6 +10,7 @@ using UnityEngine;
 /// ・Animator に KuroeAnim / RuruAnim を割り当てる（T ポーズの原因）
 /// ・Rigidbody / AudioSource / AvatarFace / SimpleLipSync / CharacterMover（ルルは RuruPhoneDrinkAfk も）を元の値で付ける
 /// ・AIManager のキャラ参照（Animator・顔・声・エフェクト位置）をつなぎ直す
+/// ・キャラの位置・向きを元の座る位置へ戻す（再生中のカメラ構図はこの位置から自動で決まる）
 /// ・Main Camera を元の位置・向き・画角へ戻す（別メニュー）
 /// 値は GitHub に保存されていた SampleScene の設定。すでに付いている部品は残し、空の参照だけ埋める。
 /// </summary>
@@ -42,9 +43,9 @@ public static class CharacterRestoreTool
         if (center == null) log.Add("⚠ CenterPoint が見つかりません（CharacterMover の Target Center は空のまま）");
 
         Character k = SetupCharacter(kuroe, "クロエ", KuroeControllerGuid, "KuroeAnim", center,
-            ruruExtraSeatedYOffset: -0.1f, danceStateName: "どーも、天才です", log);
+            new Vector3(1.15f, 0f, 0f), ruruExtraSeatedYOffset: -0.1f, danceStateName: "どーも、天才です", log);
         Character r = SetupCharacter(ruru, "ルル", RuruControllerGuid, "RuruAnim", center,
-            ruruExtraSeatedYOffset: 0f, danceStateName: "01-TikTok_かわいくてごめん", log);
+            new Vector3(1.75f, 0f, 0f), ruruExtraSeatedYOffset: 0f, danceStateName: "01-TikTok_かわいくてごめん", log);
 
         SetupRuruPhoneAfk(ruru, r, k, log);
 
@@ -102,9 +103,20 @@ public static class CharacterRestoreTool
     }
 
     private static Character SetupCharacter(GameObject go, string label, string controllerGuid, string controllerName,
-        Transform center, float ruruExtraSeatedYOffset, string danceStateName, List<string> log)
+        Transform center, Vector3 seatPosition, float ruruExtraSeatedYOffset, string danceStateName, List<string> log)
     {
         var result = new Character();
+
+        // ---- 位置・向き：再生開始時のこの位置が「座る場所」になり、カメラもキャラの頭と腰から自動で構図を決める ----
+        Undo.RecordObject(go.transform, "Restore character transform");
+        if (go.transform.parent != null)
+        {
+            Undo.SetTransformParent(go.transform, null, "Restore character transform");
+            log.Add($"✔ {label}: 親オブジェクトから外してシーン直下へ移しました");
+        }
+        go.transform.SetPositionAndRotation(seatPosition, Quaternion.identity);
+        go.transform.localScale = Vector3.one;
+        log.Add($"✔ {label}: 位置を元の ({seatPosition.x}, {seatPosition.y}, {seatPosition.z})・向き (0, 0, 0) に戻しました");
 
         // ---- Animator：コントローラーが空だと T ポーズのまま動かない ----
         Animator animator = go.GetComponent<Animator>();
