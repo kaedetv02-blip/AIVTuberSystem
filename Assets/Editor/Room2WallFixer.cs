@@ -24,6 +24,12 @@ public static class Room2WallFixer
     [MenuItem("Tools/AIVTuber/重複した背景壁の修正＆ライト復旧 (Fix Walls & Restore Lighting)")]
     public static void FixDuplicateWallsManual()
     {
+        if (IsCafeBackgroundInstalled() &&
+            !EditorUtility.DisplayDialog("Room 2 のライト復旧",
+                "猫カフェ背景が設置されています。\nRoom 2 のネオンライトと照明リグを点け直すと、猫カフェが眩しくなります。\n続けますか？",
+                "続ける", "やめる"))
+            return;
+
         bool fixedAny = ExecuteFix();
         if (fixedAny)
         {
@@ -40,7 +46,30 @@ public static class Room2WallFixer
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             return;
 
+        // 猫カフェ背景（AIVTuber → 背景 → 猫カフェ背景を設置）が、Room 2 のライト・照明リグ・壁をわざと消している。
+        // ここで自動復旧すると Unity を起動するたびに猫カフェの設定が元に戻ってしまうので、設置中は何もしない。
+        if (IsCafeBackgroundInstalled())
+            return;
+
         ExecuteFix();
+    }
+
+    private static bool IsCafeBackgroundInstalled()
+    {
+        Scene scene = SceneManager.GetSceneByPath(TargetScenePath);
+        if (!scene.isLoaded)
+        {
+            // シーンを開かずにファイルの中身だけで判定する（猫カフェのコンポーネント名が含まれているか）
+            string fullPath = System.IO.Path.Combine(Application.dataPath, "..", TargetScenePath);
+            if (!System.IO.File.Exists(fullPath)) return false;
+            string text = System.IO.File.ReadAllText(fullPath);
+            return text.Contains("Assembly-CSharp::LiveStudioBackground") || text.Contains("m_Name: Live Studio Background");
+        }
+
+        foreach (GameObject root in scene.GetRootGameObjects())
+            if (root.GetComponentInChildren<LiveStudioBackground>(true) != null)
+                return true;
+        return false;
     }
 
     public static bool ExecuteFix()
