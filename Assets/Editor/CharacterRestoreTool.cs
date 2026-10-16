@@ -70,6 +70,76 @@ public static class CharacterRestoreTool
         EditorUtility.DisplayDialog("キャラの設定を復元", message, "OK");
     }
 
+    // ---- モデルの差し替え：シーンのキャラに付けた部品・設定は残したまま、元のモデル（VRM）だけを入れ替える ----
+
+    [MenuItem("AIVTuber/キャラ/クロエのモデルを差し替え（Project で選んだ VRM）")]
+    private static void ReplaceKuroeModel() => ReplaceModel("Kuroe", "クロエ");
+
+    [MenuItem("AIVTuber/キャラ/ルルのモデルを差し替え（Project で選んだ VRM）")]
+    private static void ReplaceRuruModel() => ReplaceModel("Ruru", "ルル");
+
+    [MenuItem("AIVTuber/キャラ/クロエのモデルを差し替え（Project で選んだ VRM）", true)]
+    [MenuItem("AIVTuber/キャラ/ルルのモデルを差し替え（Project で選んだ VRM）", true)]
+    private static bool CanReplaceModel() => GetSelectedModel(out _) != null;
+
+    private static GameObject GetSelectedModel(out string path)
+    {
+        path = Selection.activeObject != null ? AssetDatabase.GetAssetPath(Selection.activeObject) : null;
+        if (string.IsNullOrEmpty(path)) return null;
+        string extension = System.IO.Path.GetExtension(path).ToLowerInvariant();
+        if (extension != ".vrm" && extension != ".prefab" && extension != ".fbx") return null;
+        return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+    }
+
+    private static void ReplaceModel(string characterName, string label)
+    {
+        GameObject model = GetSelectedModel(out string modelPath);
+        AIManager manager = Object.FindFirstObjectByType<AIManager>();
+        Animator managed = manager == null ? null : characterName == "Kuroe" ? manager.kuroeAnim : manager.ruruAnim;
+        GameObject character = FindCharacter(characterName, managed != null ? managed.gameObject : null);
+        if (model == null || character == null)
+        {
+            EditorUtility.DisplayDialog("モデルの差し替え",
+                model == null ? "Project ウィンドウで、使いたいモデル（.vrm）を1つ選んでから実行してください。"
+                              : $"Hierarchy に「{characterName}」が見つかりません。", "OK");
+            return;
+        }
+
+        GameObject instanceRoot = PrefabUtility.GetOutermostPrefabInstanceRoot(character);
+        string current = instanceRoot != null
+            ? AssetDatabase.GetAssetPath(PrefabUtility.GetCorrespondingObjectFromSource(instanceRoot))
+            : "（プレハブではないオブジェクト）";
+        if (!EditorUtility.DisplayDialog("モデルの差し替え",
+                $"{label}のモデルを差し替えます。\n\n今: {current}\n新: {modelPath}\n\n" +
+                "付けている部品（表情・口パク・移動など）と位置はそのまま残します。",
+                "差し替える", "やめる"))
+            return;
+
+        if (instanceRoot != null && instanceRoot == character)
+        {
+            var settings = new PrefabReplacingSettings
+            {
+                objectMatchMode = ObjectMatchMode.ByHierarchy,
+                prefabOverridesOptions = PrefabOverridesOptions.KeepAllPossibleOverrides,
+                logInfo = false,
+            };
+            PrefabUtility.ReplacePrefabAssetOfPrefabInstance(instanceRoot, model, settings, InteractionMode.UserAction);
+        }
+        else
+        {
+            EditorUtility.DisplayDialog("モデルの差し替え",
+                $"「{characterName}」がモデルのプレハブとして置かれていないため、自動では差し替えられません。\n" +
+                "新しいモデルをシーンに置いて名前を変え、「消えたキャラの設定を復元」を実行してください。", "OK");
+            return;
+        }
+
+        EditorSceneManager.MarkSceneDirty(character.scene);
+        Selection.activeGameObject = character;
+        EditorUtility.DisplayDialog("モデルの差し替え",
+            $"{label}のモデルを {System.IO.Path.GetFileName(modelPath)} に差し替えました。\n" +
+            "続けて「消えたキャラの設定を復元（クロエ・ルル）」を実行してから、シーンを保存（Ctrl+S）してください。", "OK");
+    }
+
     [MenuItem("AIVTuber/キャラ/カメラを元の位置に戻す")]
     private static void RestoreCamera()
     {
