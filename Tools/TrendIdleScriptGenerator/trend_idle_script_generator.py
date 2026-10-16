@@ -226,10 +226,15 @@ def openai_generate(api_key: str, model: str, prompt: str, timeout: int, max_tok
         if any(marker in error_text for marker in (
             "api http 429", "resource_exhausted", "quota", "rate limit",
             "api http 403", "permission_denied",
+            # These fail for every topic, so retrying 20 topics x 3 every two minutes only burns requests.
+            "api http 401", "invalid_api_key", "api http 404", "model_not_found",
+            "unsupported_parameter", "unsupported_value",
         )):
+            LOGGER.error("OpenAI API エラー: %s", str(exc)[:600])
             raise OpenAIUnavailable(
-                "OpenAI APIの上限または利用条件に達しました。"
+                f"OpenAI APIを利用できません（APIキー・モデル名・上限を確認してください）: {str(exc)[:300]}"
             ) from exc
+        LOGGER.warning("OpenAI API エラー: %s", str(exc)[:600])
         raise
 
     usage = response.get("usage", {})
@@ -349,14 +354,27 @@ def normalize_english_subtitle(value: Any) -> str:
     # Japanese trend label inside an otherwise English sentence (for example,
     # "GOスト is trending today").  Replace only that label with a neutral
     # English reference instead of discarding all 20 scripts for one display
-    # line. Emoji and ordinary global punctuation are intentionally allowed.
+    # line.
     source_language = r"[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef\uac00-\ud7af]+"
     if re.search(source_language, subtitle):
         subtitle = re.sub(source_language, " topic ", subtitle)
         subtitle = re.sub(r"\s+", " ", subtitle).strip()
+    # Unity (IdleConversationLibrary.TryNormalizeEnglishSubtitle) only accepts
+    # Latin text and general punctuation (U+0000-U+024F, U+2000-U+206F) and
+    # rejects the whole cache otherwise.  Convert CJK punctuation to ASCII and
+    # drop anything else (emoji, symbols) so a saved subtitle always loads.
+    subtitle = subtitle.translate(SUBTITLE_PUNCTUATION_TO_ASCII)
+    subtitle = re.sub(r"[^\u0000-\u024f\u2000-\u206f]+", " ", subtitle)
+    subtitle = re.sub(r"\s+([,.!?])", r"\1", re.sub(r"\s+", " ", subtitle)).strip()
     if not re.search(r"[A-Za-z]", subtitle):
         subtitle = "People are talking about this topic today."
     return subtitle
+
+
+SUBTITLE_PUNCTUATION_TO_ASCII = str.maketrans({
+    "\u3001": ", ", "\u3002": ". ", "\u300c": '"', "\u300d": '"', "\u300e": '"', "\u300f": '"',
+    "\u3000": " ", "\u30fb": " ", "\u301c": "~", "\u2192": "->", "\u266a": " ",
+})
 
 
 def normalize_topic_japanese(value: Any, trend: str) -> str:
@@ -931,7 +949,7 @@ def load_same_day_resume_state(output_path: Path, desired_count: int) -> tuple[l
     if not isinstance(raw_scripts, list):
         raw_scripts = []
     for raw_script in raw_scripts:
-        if not isinstance(raw_script, dict):
+        if not isinstance(raw_script, dict) or raw_script.get("isPreviousFallback"):
             continue
         trend = clean_trend(str(raw_script.get("trend", "")))
         if trend not in summaries_by_trend or any(item.get("trend") == trend for item in restored):
@@ -1011,12 +1029,26 @@ def write_generation_checkpoint(
     desired_count: int = MAX_DAILY_TREND_SCRIPTS,
 ) -> None:
     """Persist facts, finished scripts, and hybrid fallback so rotation stays active."""
-    snapshot = [dict(script) for script in scripts]
+    snapshot = [dict(script) for script in scripts if not script.get("isPreviousFallback")]
     attach_script_summaries(snapshot, summaries)
 
     has_usable_set = len(snapshot) >= MIN_DAILY_TREND_SCRIPTS
     if has_usable_set:
         source_label = f"Anniversary scripts ({len(snapshot)} generated today; partial sets allowed)"
+    elif fallback_scripts:
+        # Today's scripts are not ready yet (or failed): keep the previous finished
+        # scripts playing instead of clearing them.  Unity's launcher treats the
+        # "Previous anniversary scripts" label as not-yet-complete and retries.
+        snapshot = [
+            {**dict(script), "isPreviousFallback": True}
+            for script in fallback_scripts[:max(1, desired_count)]
+        ]
+        has_usable_set = True
+        source_label = (
+            "Previous anniversary scripts active; OpenAI API fallback until next JST date"
+            if stop_free_tier_retries_today
+            else "Previous anniversary scripts active; generation in progress"
+        )
     else:
         source_label = (
             "OpenAI API fallback; local conversations active until next JST date"

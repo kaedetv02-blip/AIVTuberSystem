@@ -542,41 +542,53 @@ public static class IdleConversationLibrary
                 new Dictionary<string[], RuntimeGeneratedConversationInfo>();
             Dictionary<string[], string[]> parsedEnglishSubtitlesBySet =
                 new Dictionary<string[], string[]>();
+            // 1本でも不正な台本があると全部を捨てていたため、その日の記念日台本が1本も流れなかった。
+            // 不正な台本だけを飛ばして、残りの有効な台本を使う。
+            int skippedScripts = 0;
+            string skipReason = string.Empty;
             foreach (GeneratedConversationScript script in cache.scripts)
             {
                 if (script == null || script.lines == null || script.lines.Count != 30 ||
                     script.subtitleLines == null || script.subtitleLines.Count != 30 ||
                     !TryNormalizeImageSearchKeyword(script.imageSearchKeyword, out string imageSearchKeyword))
                 {
-                    error = "各トレンド台本には日本語音声・英語字幕30ターンと、有効な画像検索キーワード1件が必要です。";
-                    return false;
+                    skippedScripts++;
+                    skipReason = "各トレンド台本には日本語音声・英語字幕30ターンと、有効な画像検索キーワード1件が必要です。";
+                    continue;
                 }
 
                 List<string> parsedLines = new List<string>();
                 List<string> parsedEnglishSubtitles = new List<string>();
+                string scriptError = string.Empty;
                 for (int turnIndex = 0; turnIndex < script.lines.Count; turnIndex++)
                 {
                     string rawLine = script.lines[turnIndex];
                     if (!TryParseGeneratedTurn(rawLine, out string encodedLine))
                     {
-                        error = "生成台本に K: または R: 形式でない台詞があります。";
-                        return false;
+                        scriptError = "生成台本に K: または R: 形式でない台詞があります。";
+                        break;
                     }
                     if (!TryNormalizeEnglishSubtitle(script.subtitleLines[turnIndex], out string englishSubtitle))
                     {
-                        error = "生成台本に有効な英語字幕がありません。";
-                        return false;
+                        scriptError = "生成台本に有効な英語字幕がありません。";
+                        break;
                     }
                     string spokenLine = Regex.Replace(rawLine ?? string.Empty,
                         @"^\s*[KR]:\s*\[(?:Joy|Angry|Sorrow|Fun|Neutral)\]\s*", string.Empty).Trim();
                     if (spokenLine.Length < 2 || spokenLine.Length > 80 ||
                         !Regex.IsMatch(spokenLine, @"[一-鿿々ぁ-ゖァ-ヺ]"))
                     {
-                        error = "生成台本の本文が自然な日本語ではありません。";
-                        return false;
+                        scriptError = "生成台本の本文が自然な日本語ではありません。";
+                        break;
                     }
                     parsedLines.Add(encodedLine);
                     parsedEnglishSubtitles.Add(englishSubtitle);
+                }
+                if (!string.IsNullOrEmpty(scriptError))
+                {
+                    skippedScripts++;
+                    skipReason = scriptError;
+                    continue;
                 }
 
                 string[] parsedSet = parsedLines.ToArray();
@@ -592,6 +604,14 @@ public static class IdleConversationLibrary
                 });
                 parsedEnglishSubtitlesBySet.Add(parsedSet, parsedEnglishSubtitles.ToArray());
             }
+
+            if (parsedSets.Count < MinimumRuntimeGeneratedScriptCount)
+            {
+                error = string.IsNullOrEmpty(skipReason) ? "利用できる記念日台本がありません。" : skipReason;
+                return false;
+            }
+            if (skippedScripts > 0)
+                Debug.LogWarning($"記念日台本 {skippedScripts} 本を不正な形式のため除外し、残り {parsedSets.Count} 本を使います（{skipReason}）");
 
             runtimeGeneratedSets = parsedSets.ToArray();
             runtimeGeneratedInfoBySet = parsedInfoBySet;
@@ -1001,10 +1021,16 @@ public static class TrendIdleScriptCacheUtility
                                                header.source.IndexOf(
                                                    "local grounded fallback",
                                                    StringComparison.OrdinalIgnoreCase) >= 0;
+            // 生成中・生成失敗時に前回の台本を流しているだけの状態は、当日分の完成ではない（生成を続ける）
+            bool isPreviousScriptsFallback = !string.IsNullOrEmpty(header?.source) &&
+                                             header.source.IndexOf(
+                                                 "Previous anniversary scripts",
+                                                 StringComparison.OrdinalIgnoreCase) >= 0;
             return header != null &&
                     IdleConversationLibrary.IsSupportedGeneratedCacheSchema(header.schemaVersion) &&
                     !header.useLocalConversationsOnly &&
                     !isDeprecatedGenericFallback &&
+                    !isPreviousScriptsFallback &&
                     header.scripts != null &&
                    header.scripts.Count >= IdleConversationLibrary.MinimumRuntimeGeneratedScriptCount &&
                    string.Equals(header.generatedForDateJst, CurrentJstDate, StringComparison.Ordinal);
@@ -1027,11 +1053,13 @@ public static class TrendIdleScriptCacheUtility
         try
         {
             CacheHeader header = JsonUtility.FromJson<CacheHeader>(File.ReadAllText(cachePath));
+            // Python は "OpenAI API fallback" と書く（旧 Gemini 版の文言だけを見ていたため、上限やキー不正の日も
+            // 2分ごとに再生成を繰り返していた）
             return header != null &&
                    IdleConversationLibrary.IsSupportedGeneratedCacheSchema(header.schemaVersion) &&
-                   header.useLocalConversationsOnly &&
                    !string.IsNullOrEmpty(header.source) &&
-                   header.source.IndexOf("Gemini free-tier fallback", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                   (header.source.IndexOf("Gemini free-tier fallback", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    header.source.IndexOf("OpenAI API fallback", StringComparison.OrdinalIgnoreCase) >= 0) &&
                    string.Equals(header.generatedForDateJst, CurrentJstDate, StringComparison.Ordinal);
         }
         catch (Exception)
