@@ -105,9 +105,27 @@ def startup() -> None:
     logger.info("voices directory: %s", voices_dir)
     if settings.preload:
         logger.info("preload enabled; loading runtime during startup")
-        runtime_manager.get()
+        runtime = runtime_manager.get()
+        _warm_up_voices(runtime)
     else:
         logger.info("preload disabled; runtime will load on first speech request")
+
+
+def _warm_up_voices(runtime: Any) -> None:
+    """Synthesize a short line per configured voice before serving requests.
+
+    The first request for each voice otherwise pays for encoding its reference
+    audio and for cold CUDA kernels, which shows up as a long pause at the
+    start of the stream.
+    """
+    for voice_id in settings.warmup_voices:
+        try:
+            started_at = time.perf_counter()
+            payload = SpeechRequest(model=settings.model_name, input=settings.warmup_text, voice=voice_id)
+            _synthesize_once(runtime, _build_sampling_request(payload, voice_registry.resolve(voice_id)))
+            logger.info("warmup voice=%s done in %.2fs", voice_id, time.perf_counter() - started_at)
+        except Exception:  # warmup must never prevent the server from starting
+            logger.exception("warmup failed for voice %s", voice_id)
 
 
 @asynccontextmanager

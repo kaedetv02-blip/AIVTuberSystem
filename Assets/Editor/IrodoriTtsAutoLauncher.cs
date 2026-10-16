@@ -11,7 +11,8 @@ using Debug = UnityEngine.Debug;
 public static class IrodoriTtsAutoLauncher
 {
     private const string RelativeDirectory = "Tools/IrodoriTTS";
-    private const double StartupTimeoutSeconds = 180d;
+    // サーバーはモデルの先読みと声のウォームアップを終えてから /health に応答する
+    private const double StartupTimeoutSeconds = 300d;
     private const string OwnsServerSessionKey = "AIVTuber.IrodoriTts.OwnsServer";
     private static Process serverProcess;
     private static bool waitingForServer;
@@ -102,7 +103,9 @@ public static class IrodoriTtsAutoLauncher
         try
         {
             var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:8088/health");
-            request.Timeout = 300;
+            // 合成中のサーバーは応答が数百ms遅れることがある。300msだと正常なサーバーを停止とみなして
+            // 再起動（モデル再読み込みで数十秒無音）してしまうため、余裕を持たせる。
+            request.Timeout = 1500;
             using (request.GetResponse()) return true;
         }
         catch (Exception)

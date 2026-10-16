@@ -29,7 +29,8 @@ $process = Start-Process -FilePath $powershellPath `
 Set-Content -LiteralPath $pidFile -Value $process.Id -Encoding ascii
 Write-Host "Started Irodori-TTS in the background (PID: $($process.Id))."
 
-$deadline = [DateTime]::UtcNow.AddMinutes(2)
+# Model preload + voice warmup happen before /health answers.
+$deadline = [DateTime]::UtcNow.AddMinutes(5)
 do {
     if ($process.HasExited) {
         $errorTail = if (Test-Path -LiteralPath $stderrLog) { Get-Content -LiteralPath $stderrLog -Tail 30 } else { @() }
@@ -45,4 +46,4 @@ do {
     }
 } while ([DateTime]::UtcNow -lt $deadline)
 
-throw "Irodori-TTS did not become ready within two minutes. Log: $stderrLog"
+throw "Irodori-TTS did not become ready within five minutes. Log: $stderrLog"

@@ -34,3 +34,9 @@ Invoke-WebRequest http://127.0.0.1:8088/v1/audio/speech `
 ```
 
 GTX 1060 は BF16 をサポートしないため、量子化対象外レイヤーと codec は FP32 に設定しています。モデル本体の対象ウェイトは INT8 のままです。
+
+`Start-IrodoriTTS.ps1` は次の設定でサーバーを起動します（`Server\.env` でチェックポイントを指定している場合はそちらを優先）。
+
+- `models\Irodori-TTS-v4.1-Small-MF\int8-weight-only\model.safetensors`（MeanFlow 4ステップ）を使用。未作成の場合は HF の `Aratako/Irodori-TTS-v4.1-Small-MF` を取得します。
+- `IRODORI_PRELOAD=true` と `IRODORI_WARMUP_VOICES=["kuroe","ruru"]` で、モデル読み込みとクロエ・ルルの試し合成を終えてから `/health` に応答します（初回の台詞が待たされません）。
+- 1行ごとの所要時間はログの `speech synthesis completed: elapsed=… audio_seconds=…` で確認できます。`elapsed` が `audio_seconds` より長いと、先読みしていても会話に間が空きます。

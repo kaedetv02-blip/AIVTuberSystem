@@ -5,11 +5,34 @@ $ErrorActionPreference = "Stop"
 $env:IRODORI_MAX_CONCURRENT_SYNTHESIS = "1"
 $env:IRODORI_EMPTY_CACHE_INTERVAL = "10"
 $env:IRODORI_SYNTHESIS_WAIT_TIMEOUT = "20"
-# 会話生成を再生時間以内に収めつつVRAM圧迫を抑えるため、音声デコーダーもCUDAへ置き、
-# デコーダーだけbf16へ軽量化する。参照音声はサーバー側でキャッシュする。
+# 音声デコーダーもCUDAへ置く。GTX 10xx（Pascal）はBF16をハードウェアで持たず、bf16にすると
+# かえって遅くなるため FP32 にする（README の「codec は FP32」と同じ）。VRAM不足で落ちる場合だけ bf16 に戻す。
 $env:IRODORI_MODEL_DEVICE = "cuda"
 $env:IRODORI_CODEC_DEVICE = "cuda"
-$env:IRODORI_CODEC_PRECISION = "bf16"
+$env:IRODORI_CODEC_PRECISION = "fp32"
+$env:IRODORI_MODEL_PRECISION = "fp32"
+
+# Setup-IrodoriTTS.ps1 builds the MeanFlow (4-step) INT8 checkpoint, but the server
+# default is the 40-step RF model (about 30x more sampling work per line).
+# Use the MeanFlow checkpoint unless Server\.env chooses a checkpoint itself.
+$envFile = Join-Path $PSScriptRoot "Server\.env"
+$envChoosesCheckpoint = (Test-Path -LiteralPath $envFile) -and
+    (Select-String -LiteralPath $envFile -Pattern '^\s*IRODORI_(HF_)?CHECKPOINT\s*=' -Quiet)
+if (-not $envChoosesCheckpoint -and -not $env:IRODORI_CHECKPOINT) {
+    $mfDir = Join-Path $PSScriptRoot "models\Irodori-TTS-v4.1-Small-MF"
+    $mfCheckpoint = Join-Path $mfDir "int8-weight-only\model.safetensors"
+    if (Test-Path -LiteralPath $mfCheckpoint) {
+        $env:IRODORI_CHECKPOINT = $mfCheckpoint
+    }
+    else {
+        $env:IRODORI_HF_CHECKPOINT = "Aratako/Irodori-TTS-v4.1-Small-MF"
+    }
+}
+
+# Load the model and synthesize one line per voice before /health answers, so the
+# first conversation line does not wait for model loading or cold voice references.
+$env:IRODORI_PRELOAD = "true"
+$env:IRODORI_WARMUP_VOICES = '["kuroe","ruru"]'
 
 $serverDir = Join-Path $PSScriptRoot "Server"
 $uv = Get-Command uv -ErrorAction SilentlyContinue

@@ -956,6 +956,21 @@ public class AIManager : MonoBehaviour
     private Coroutine idleConversationCoroutine = null;
     // 現在の台詞の再生中に、次の雑談台詞をIrodori-TTSで先読みする。
     private Coroutine idleConversationPrefetchCoroutine = null;
+    // 先読みを止めるときは StopCoroutine せず番号を進める。合成中の1行は完走させてキャッシュへ残す
+    // （サーバーはどのみち計算を続けるため、捨てると再開時にもう一度待つことになる）。
+    private int idleConversationPrefetchGeneration;
+    // 今の雑談の先読みが終わった後に、次の雑談を選んで冒頭の台詞を先に合成しておく
+    private string[] preparedIdleDialogue;
+    // 同じ台詞・声・感情の音声はサーバーへ送らず再利用する（固定seedなので結果は同じ）
+    private const int IrodoriClipCacheCapacity = 96;
+    private readonly Dictionary<string, LinkedListNode<KeyValuePair<string, AudioClip>>> irodoriClipCache =
+        new Dictionary<string, LinkedListNode<KeyValuePair<string, AudioClip>>>();
+    private readonly LinkedList<KeyValuePair<string, AudioClip>> irodoriClipLru =
+        new LinkedList<KeyValuePair<string, AudioClip>>();
+    // 同じ音声を合成中なら、二重に送らず完了を待ってキャッシュから受け取る
+    // （値は送信開始時刻。止められたコルーチンで消し忘れても、古い記録は無視する）
+    private readonly Dictionary<string, float> irodoriClipRequestsInFlight = new Dictionary<string, float>();
+    private const float IrodoriInFlightWaitSeconds = 50f;
     // 視聴者チャット／ギフトで雑談が割り込まれても、別の台本へ進めず同じ台本の
     // 未再生行から再開するための進行状況です。next は「まだ読み上げていない行」です。
     private string[] activeIdleConversationDialogue;
@@ -2721,6 +2736,7 @@ public class AIManager : MonoBehaviour
         if (!Application.isPlaying) return;
 
         featureIntroductionPendingThisRest = true;
+        preparedIdleDialogue = null; // 先に選んでおいた次の雑談より機能紹介を優先する
         idleConversationsPlayedInCurrentRest = 0;
         nextIdleConversationTime = 0f;
         danceTimingTestMode = false;
@@ -3559,7 +3575,8 @@ public class AIManager : MonoBehaviour
         isIdleConversationActive = true;
         lastIdleConversationProgressAt = Time.unscaledTime;
         bool isResuming = resumedDialogue != null;
-        string[] dialogue = isResuming ? resumedDialogue : GetRandomIdleConversation();
+        string[] dialogue = isResuming ? resumedDialogue : (preparedIdleDialogue ?? GetRandomIdleConversation());
+        if (!isResuming) preparedIdleDialogue = null;
         int startLineIndex = isResuming
             ? Mathf.Clamp(resumedStartLineIndex, 0, dialogue != null ? dialogue.Length : 0)
             : 0;
@@ -3797,9 +3814,10 @@ public class AIManager : MonoBehaviour
         if (dialogue == null || prefetchedClips == null || completedPrefetchIndices == null)
             yield break;
 
+        int generation = idleConversationPrefetchGeneration;
         for (int index = Mathf.Max(0, startIndex); index < dialogue.Length; index++)
         {
-            if (ShouldAbortIdleConversation()) yield break;
+            if (generation != idleConversationPrefetchGeneration || ShouldAbortIdleConversation()) yield break;
 
             bool isKuroeTurn;
             string spokenLine;
@@ -3814,11 +3832,27 @@ public class AIManager : MonoBehaviour
                 result => prefetchedClip = result,
                 dialogueEmotion);
 
-            if (ShouldAbortIdleConversation()) yield break;
+            if (generation != idleConversationPrefetchGeneration || ShouldAbortIdleConversation()) yield break;
 
             if (prefetchedClip != null)
                 prefetchedClips[index] = prefetchedClip;
             completedPrefetchIndices.Add(index);
+        }
+
+        // 今の雑談を全部合成し終えたら、GPUが空いている間に次の雑談を決めて冒頭2行を合成しておく。
+        // 雑談の切り替わりで、1行目の合成を丸ごと待つ無音がなくなる（結果は音声キャッシュに入る）。
+        if (preparedIdleDialogue == null)
+            preparedIdleDialogue = GetRandomIdleConversation();
+        string[] nextDialogue = preparedIdleDialogue;
+        for (int index = 0; nextDialogue != null && index < Mathf.Min(2, nextDialogue.Length); index++)
+        {
+            if (generation != idleConversationPrefetchGeneration || ShouldAbortIdleConversation()) yield break;
+            ResolveIdleDialogueLine(nextDialogue[index], index, out bool isKuroeTurn, out string spokenLine, out string dialogueEmotion);
+            yield return GenerateIdleConversationClip(
+                IdleConversationLibrary.GetSpeechText(nextDialogue, index, spokenLine),
+                isKuroeTurn ? kuroeVoiceId : ruruVoiceId,
+                _ => { },
+                dialogueEmotion);
         }
     }
 
@@ -3929,6 +3963,7 @@ public class AIManager : MonoBehaviour
 
     private void ResetIdleConversationSelectionPools()
     {
+        preparedIdleDialogue = null;
         remainingIdleConversationSourceSlots.Clear();
         remainingTrendIdleConversationSetIndices.Clear();
         remainingLocalIdleConversationSetIndices.Clear();
@@ -4147,8 +4182,9 @@ public class AIManager : MonoBehaviour
 
     private void StopIdleConversationPrefetch()
     {
-        if (idleConversationPrefetchCoroutine == null) return;
-        StopCoroutine(idleConversationPrefetchCoroutine);
+        // StopCoroutine だと合成中の1行が無駄になり、finally も走らず合成中カウンターがずれる。
+        // 番号を進めて、先読み側が今の1行を終えたところで自分から止まるようにする。
+        idleConversationPrefetchGeneration++;
         idleConversationPrefetchCoroutine = null;
     }
 
@@ -6041,38 +6077,94 @@ public class AIManager : MonoBehaviour
                 : null
         };
 
-        const int maximumAttempts = 3;
-        for (int attempt = 1; attempt <= maximumAttempts; attempt++)
+        // 話速に揺らぎを付ける設定のときは毎回違う音声になるのでキャッシュしない
+        string cacheKey = speechSpeedVariation > 0f
+            ? null
+            : string.Join("\u001f", requestBody.model, requestBody.voice, requestBody.input,
+                requestBody.speed.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
+                requestBody.irodori != null ? requestBody.irodori.caption : string.Empty,
+                requestBody.irodori != null ? requestBody.irodori.seed.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty);
+        while (cacheKey != null &&
+               irodoriClipRequestsInFlight.TryGetValue(cacheKey, out float inFlightSince) &&
+               Time.unscaledTime - inFlightSince < IrodoriInFlightWaitSeconds)
+            yield return null;
+        if (TryGetCachedIrodoriClip(cacheKey, out AudioClip cachedClip))
         {
-            using (UnityWebRequest request = new UnityWebRequest(endpoint, "POST"))
-            {
-                byte[] json = new System.Text.UTF8Encoding().GetBytes(JsonUtility.ToJson(requestBody));
-                request.uploadHandler = new UploadHandlerRaw(json);
-                request.uploadHandler.contentType = "application/json";
-                request.downloadHandler = new DownloadHandlerAudioClip(endpoint, AudioType.WAV);
-                // CPUデコーダー構成ではキャラクター参照音声付き生成に通常26～36秒かかる。
-                // 20秒で切るとサーバー側の生成だけが残って再送と重複し、さらに遅くなる。
-                // キュー待機はサーバー側で20秒に制限し、実行中の生成だけは完走させる。
-                request.timeout = 45;
-                yield return request.SendWebRequest();
-                if (request.result == UnityWebRequest.Result.Success)
-                {
-                    callback(BoostIrodoriClip(DownloadHandlerAudioClip.GetContent(request)));
-                    yield break;
-                }
-
-                string responseBody = request.downloadHandler?.data != null
-                    ? System.Text.Encoding.UTF8.GetString(request.downloadHandler.data)
-                    : string.Empty;
-                Debug.LogWarning($"Irodori-TTS音声合成に失敗しました ({attempt}/{maximumAttempts}, {request.responseCode}): {request.error}" +
-                    (string.IsNullOrWhiteSpace(responseBody) ? string.Empty : $" / {responseBody}"));
-            }
-            // サーバー再起動時はモデル準備に約30秒かかる。段階的に待つことで、
-            // 起動途中の接続拒否を連続消費せず、3回目を準備完了後に届ける。
-            if (attempt < maximumAttempts)
-                yield return new WaitForSecondsRealtime(attempt * 3f);
+            callback(cachedClip);
+            yield break;
         }
-        callback(null);
+
+        if (cacheKey != null) irodoriClipRequestsInFlight[cacheKey] = Time.unscaledTime;
+        try
+        {
+            const int maximumAttempts = 3;
+            for (int attempt = 1; attempt <= maximumAttempts; attempt++)
+            {
+                using (UnityWebRequest request = new UnityWebRequest(endpoint, "POST"))
+                {
+                    byte[] json = new System.Text.UTF8Encoding().GetBytes(JsonUtility.ToJson(requestBody));
+                    request.uploadHandler = new UploadHandlerRaw(json);
+                    request.uploadHandler.contentType = "application/json";
+                    request.downloadHandler = new DownloadHandlerAudioClip(endpoint, AudioType.WAV);
+                    // CPUデコーダー構成ではキャラクター参照音声付き生成に通常26～36秒かかる。
+                    // 20秒で切るとサーバー側の生成だけが残って再送と重複し、さらに遅くなる。
+                    // キュー待機はサーバー側で20秒に制限し、実行中の生成だけは完走させる。
+                    request.timeout = 45;
+                    yield return request.SendWebRequest();
+                    if (request.result == UnityWebRequest.Result.Success)
+                    {
+                        AudioClip synthesizedClip = BoostIrodoriClip(DownloadHandlerAudioClip.GetContent(request));
+                        StoreCachedIrodoriClip(cacheKey, synthesizedClip);
+                        callback(synthesizedClip);
+                        yield break;
+                    }
+
+                    string responseBody = request.downloadHandler?.data != null
+                        ? System.Text.Encoding.UTF8.GetString(request.downloadHandler.data)
+                        : string.Empty;
+                    Debug.LogWarning($"Irodori-TTS音声合成に失敗しました ({attempt}/{maximumAttempts}, {request.responseCode}): {request.error}" +
+                        (string.IsNullOrWhiteSpace(responseBody) ? string.Empty : $" / {responseBody}"));
+                }
+                // サーバー再起動時はモデル準備に約30秒かかる。段階的に待つことで、
+                // 起動途中の接続拒否を連続消費せず、3回目を準備完了後に届ける。
+                if (attempt < maximumAttempts)
+                    yield return new WaitForSecondsRealtime(attempt * 3f);
+            }
+            callback(null);
+        }
+        finally
+        {
+            if (cacheKey != null) irodoriClipRequestsInFlight.Remove(cacheKey);
+        }
+    }
+
+    private bool TryGetCachedIrodoriClip(string key, out AudioClip clip)
+    {
+        clip = null;
+        if (key == null || !irodoriClipCache.TryGetValue(key, out LinkedListNode<KeyValuePair<string, AudioClip>> node))
+            return false;
+        if (node.Value.Value == null)
+        {
+            irodoriClipLru.Remove(node);
+            irodoriClipCache.Remove(key);
+            return false;
+        }
+        irodoriClipLru.Remove(node);
+        irodoriClipLru.AddFirst(node);
+        clip = node.Value.Value;
+        return true;
+    }
+
+    private void StoreCachedIrodoriClip(string key, AudioClip clip)
+    {
+        if (key == null || clip == null || irodoriClipCache.ContainsKey(key)) return;
+        irodoriClipCache[key] = irodoriClipLru.AddFirst(new KeyValuePair<string, AudioClip>(key, clip));
+        while (irodoriClipLru.Count > IrodoriClipCacheCapacity)
+        {
+            LinkedListNode<KeyValuePair<string, AudioClip>> oldest = irodoriClipLru.Last;
+            irodoriClipLru.RemoveLast();
+            irodoriClipCache.Remove(oldest.Value.Key);
+        }
     }
 
     private string BuildIrodoriEmotionCaption(string emotion, string voiceId)

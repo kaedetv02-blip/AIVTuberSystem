@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     compile_model: bool = False
     compile_dynamic: bool = False
     preload: bool = False
+    # Voices synthesized once at startup (after preload) so the reference-voice
+    # cache and CUDA kernels are warm before the first real request.
+    # Example: IRODORI_WARMUP_VOICES='["kuroe","ruru"]'
+    warmup_voices: list[str] = Field(default_factory=list)
+    warmup_text: str = "こんにちは、今日もよろしくね。"
     model_load_timeout: float = 300.0
     max_concurrent_synthesis: int = 1
     synthesis_wait_timeout: float = 300.0
