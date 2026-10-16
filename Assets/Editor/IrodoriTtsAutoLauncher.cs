@@ -159,7 +159,6 @@ public static class IrodoriTtsAutoLauncher
             serverProcess.BeginOutputReadLine();
             serverProcess.BeginErrorReadLine();
             SessionState.SetBool(OwnsServerSessionKey, true);
-            Debug.Log("Irodori-TTS を起動しています。モデルの読み込み後に http://127.0.0.1:8088 で利用できます。");
         }
         catch (Exception exception)
         {
@@ -237,14 +236,27 @@ public static class IrodoriTtsAutoLauncher
         EditorApplication.update -= WaitForServer;
     }
 
-    private static void OnServerOutput(object sender, DataReceivedEventArgs args)
-    {
-        if (!string.IsNullOrWhiteSpace(args.Data)) Debug.Log("[Irodori-TTS] " + args.Data);
-    }
+    private static void OnServerOutput(object sender, DataReceivedEventArgs args) => ForwardServerLine(args.Data);
 
-    private static void OnServerError(object sender, DataReceivedEventArgs args)
+    private static void OnServerError(object sender, DataReceivedEventArgs args) => ForwardServerLine(args.Data);
+
+    // サーバーは合成のたびに INFO ログを出すため、Console には警告・エラーとその詳細（Traceback）だけを出す
+    private static bool forwardingTraceback;
+
+    private static void ForwardServerLine(string line)
     {
-        if (!string.IsNullOrWhiteSpace(args.Data)) Debug.Log("[Irodori-TTS] " + args.Data);
+        if (string.IsNullOrWhiteSpace(line)) return;
+        if (line.StartsWith("INFO:", StringComparison.Ordinal) || line.StartsWith("DEBUG:", StringComparison.Ordinal))
+        {
+            forwardingTraceback = false;
+            return;
+        }
+        if (line.StartsWith("Traceback", StringComparison.Ordinal)) forwardingTraceback = true;
+        bool isProblem = forwardingTraceback ||
+                         line.StartsWith("WARNING", StringComparison.Ordinal) ||
+                         line.StartsWith("ERROR", StringComparison.Ordinal) ||
+                         line.StartsWith("CRITICAL", StringComparison.Ordinal);
+        if (isProblem) Debug.LogWarning("[Irodori-TTS] " + line);
     }
 
     private static void StopServer()
@@ -269,7 +281,6 @@ public static class IrodoriTtsAutoLauncher
                 {
                     if (killer != null) killer.WaitForExit(5000);
                 }
-                Debug.Log("Unity Editor終了に伴いIrodori-TTSを停止しました。");
             }
         }
         catch (Exception exception)

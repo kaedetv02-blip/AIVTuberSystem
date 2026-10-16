@@ -2190,7 +2190,6 @@ public class AIManager : MonoBehaviour
         azureViewerChatAudio.volume = azureViewerSpeechVolume;
         azureViewerChatAudio.clip = clip;
         azureViewerChatAudio.Play();
-        Debug.Log($"[Azure Speech] コメント読み上げ開始: voice={voice}, duration={clip.length:F2}s");
         yield return new WaitWhile(() => azureViewerChatAudio != null && azureViewerChatAudio.isPlaying);
     }
 
@@ -2291,7 +2290,6 @@ public class AIManager : MonoBehaviour
 
         audio.clip = clip;
         audio.Play();
-        Debug.Log($"<color=cyan>[AIManager]</color> 音声再生開始: {(isKuroeSpeaker ? "Kuroe" : "Ruru")} / {clip.length:F1}秒");
         ShowJapaneseSubtitle(audio, isKuroeSpeaker, spokenLine);
     }
 
@@ -2414,7 +2412,6 @@ public class AIManager : MonoBehaviour
             }
             maxIdleConversationsPerRest = Mathf.Max(2, maxIdleConversationsPerRest);
             ClearPausedIdleConversation();
-            Debug.Log("<color=cyan>[AIManager]</color> 配信雑談の状態を初期化しました。");
         }
         SetStreamGameActive(next == StreamPhase.GamePhase);
     }
@@ -2428,7 +2425,6 @@ public class AIManager : MonoBehaviour
             gameToRestConversationCooldown,
             Time.unscaledTime + delay);
         nextIdleConversationTime = Mathf.Max(nextIdleConversationTime, gameToRestConversationCooldown);
-        Debug.Log($"<color=cyan>[AIManager]</color> 試合後の余韻を {delay:0.0} 秒確保します。");
     }
 
     private void SetStreamGameActive(bool active)
@@ -2814,7 +2810,6 @@ public class AIManager : MonoBehaviour
         {
             if (isCooldown)
             {
-                Debug.Log($"💣 爆弾連投反映: {request.actionType} by {request.userName} (セリフ生成はクールダウンによりスキップ)");
                 return;
             }
             lastGiftAcceptedTime = now;
@@ -2829,7 +2824,6 @@ public class AIManager : MonoBehaviour
         }
 
         actionQueue.Enqueue(request);
-        Debug.Log($"🎯 アクション受付: {request.actionType} / {request.userName}（待機数: {actionQueue.Count}）");
 
         lastGiftNominationTime = Time.unscaledTime;
     }
@@ -3079,7 +3073,6 @@ public class AIManager : MonoBehaviour
         if (lastQueuedChatTimeByViewer.TryGetValue(viewerKey, out float lastQueuedAt) &&
             now - lastQueuedAt < Mathf.Max(0f, perViewerChatReplyCooldownSeconds))
         {
-            Debug.Log($"💬 同じ視聴者からの連続コメントは表示のみ行います: {safeUserName}");
             return;
         }
         lastQueuedChatTimeByViewer[viewerKey] = now;
@@ -3102,7 +3095,6 @@ public class AIManager : MonoBehaviour
             message = safeMessage,
             receivedAtTime = now
         });
-        Debug.Log($"💬 視聴者チャットを受付: {safeUserName}（待機数: {chatQueue.Count}）");
     }
 
     private void DiscardExpiredPendingChats()
@@ -3405,8 +3397,6 @@ public class AIManager : MonoBehaviour
                 viewerConversationHistories.Add(history);
             }
 
-            if (viewerConversationHistories.Count > 0)
-                Debug.Log($"💬 視聴者会話履歴を読み込みました: {viewerConversationHistories.Count}人");
         }
         catch (System.Exception exception)
         {
@@ -3448,8 +3438,7 @@ public class AIManager : MonoBehaviour
             maximumBytes,
             longTermMemoryMaximumEntries);
 
-        if (longTermMemoryRag.Load())
-            Debug.Log($"🧠 長期記憶RAGを読み込みました: {longTermMemoryRag.Count}件（上限 {longTermMemoryMaximumMegabytes}MB）");
+        longTermMemoryRag.Load();
     }
 
     private void RememberViewerLongTermProfile(string userName, string viewerId, string viewerMessage)
@@ -3501,7 +3490,6 @@ public class AIManager : MonoBehaviour
             // 現在の一言は自然に終え、先読み済みの次の台詞だけを破棄する。
             // チャットは発話終了直後にキューから処理される。
             StopIdleConversationPrefetch();
-            Debug.Log("💬 視聴者チャットを受信しました。現在の雑談の一言を終えてから応答します。");
             return;
         }
 
@@ -3514,7 +3502,6 @@ public class AIManager : MonoBehaviour
 
         PauseActiveIdleConversation("視聴者チャット");
         FinishIdleConversation();
-        Debug.Log("💬 視聴者チャットを受信したため、未再生の待機雑談を一時保存しました。");
     }
 
     private void TryStartIdleConversation()
@@ -3562,7 +3549,6 @@ public class AIManager : MonoBehaviour
         // 通信失敗時に毎フレーム再試行しないよう、開始時点で次回時刻を予約する。
         nextIdleConversationTime = Time.unscaledTime + Mathf.Max(1f, idleConversationIntervalSeconds);
         idleConversationsPlayedInCurrentRest++;
-        Debug.Log($"<color=cyan>[AIManager]</color> 配信中の雑談台本を開始しました（通算 {idleConversationsPlayedInCurrentRest} 本）");
         idleConversationCoroutine = StartCoroutine(ProcessIdleConversationRoutine());
     }
 
@@ -3901,7 +3887,6 @@ public class AIManager : MonoBehaviour
             string statusLog = $"loaded:{currentDateJst}:{scriptCount}";
             if (!string.Equals(lastTrendGeneratedScriptStatusLog, statusLog, System.StringComparison.Ordinal))
             {
-                Debug.Log($"📰 雑学ネタ帳から生成した記念日待機雑談 {scriptCount} 本を読み込みました。次の雑談から使用します。");
                 lastTrendGeneratedScriptStatusLog = statusLog;
             }
         }
@@ -3911,7 +3896,6 @@ public class AIManager : MonoBehaviour
             string statusLog = "pending:" + (error ?? string.Empty);
             if (!string.Equals(lastTrendGeneratedScriptStatusLog, statusLog, System.StringComparison.Ordinal))
             {
-                Debug.Log($"📰 記念日台本の準備完了まで既存の待機雑談を使用します。{reason}");
                 lastTrendGeneratedScriptStatusLog = statusLog;
             }
         }
@@ -3946,7 +3930,6 @@ public class AIManager : MonoBehaviour
                 ShuffleIdleConversationSourceSlots();
 
                 idleConversationRoundNumber++;
-                Debug.Log($"💬 雑談台本ラウンド {idleConversationRoundNumber} 開始: 生成 {TrendIdleConversationSlotsPerRound} 本 / ローカル {LocalIdleConversationSlotsPerRound} 本（7:3）で再生します。");
             }
 
             int sourceSlotIndex = systemRng.Next(remainingIdleConversationSourceSlots.Count);
@@ -4102,7 +4085,6 @@ public class AIManager : MonoBehaviour
         pausedIdleConversationDialogue = activeIdleConversationDialogue;
         pausedIdleConversationNextLineIndex = nextLineIndex;
         StopIdleConversationPrefetch();
-        Debug.Log($"💬 待機雑談を一時保存: 次は {nextLineIndex + 1}/{activeIdleConversationDialogue.Length} 行目（{reason}）");
     }
 
     private void ClearPausedIdleConversation()
@@ -4787,7 +4769,6 @@ public class AIManager : MonoBehaviour
         if (afk != null && afk.IsAfkActive)
         {
             afk.InterruptAfk();
-            Debug.Log("📱 ダンス準備のため、ルルのスマホAFKモーションを中断しました。");
         }
     }
 
@@ -4840,7 +4821,6 @@ public class AIManager : MonoBehaviour
                 if (StartImmediateIdleDanceDemo(demoKuroe))
                 {
                     idleDanceDemoPlayedThisRest = true;
-                    Debug.Log($"💃 視聴者向け無料ダンスデモ: {(demoKuroe ? "KUROE" : "RURU")}");
                 }
                 idleDanceDemoCoroutine = null;
                 yield break;
@@ -4861,7 +4841,6 @@ public class AIManager : MonoBehaviour
                 if (StartImmediateIdleDanceDemo(demoKuroe))
                 {
                     idleDanceDemoPlayedThisRest = true;
-                    Debug.Log($"💃 視聴者向け無料ダンスデモ (フォールバック開始): {(demoKuroe ? "KUROE" : "RURU")}");
                 }
             }
         }
@@ -4933,7 +4912,6 @@ public class AIManager : MonoBehaviour
 
         bool isGift = actionType.EndsWith("Gift");
 
-        Debug.Log($"🎬 アクション開始: {actionType} / {userName} (ミニゲーム対戦中: {streamGameActive})");
 
         bool speakerIsKuroe = isBothTarget ? (Random.value < 0.5f) : isKuroeTarget;
         string voiceId = speakerIsKuroe ? kuroeVoiceId : ruruVoiceId;
@@ -5014,11 +4992,10 @@ public class AIManager : MonoBehaviour
         {
             if (continueAtCenter)
             {
-                Debug.Log("💃 同一キャラへの連続指名を受信しました。現在のダンス終了後、センターで次のダンスを開始します。");
+                // 同一キャラへの連続指名：現在のダンス終了後、センターで次のダンスを開始する
             }
             else
             {
-                Debug.Log("💃 ダンス中の指名を受信しました。衝突防止のため、現在のダンス終了・着席後に処理します。");
                 yield return WaitForBothCharactersSeated(60f);
             }
         }
@@ -5235,7 +5212,6 @@ public class AIManager : MonoBehaviour
             ruruDancingForCamera = true;
             kuroeAnim.SetBool("IsDancing", true);
             ruruAnim.SetBool("IsDancing", true);
-            Debug.Log($"💃 ダンス開始: Both / index={nextIndex}");
             StartRestRoutine(WaitAndPlayBothDanceBGM(kuroeDanceStateNames[nextIndex], ruruDanceStateNames[nextIndex], true));
             yield break;
         }
@@ -5279,7 +5255,6 @@ public class AIManager : MonoBehaviour
             ruruDanceLoopCount = 1;
         }
 
-        Debug.Log($"💃 ダンス開始: {(speakerIsKuroe ? "Kuroe" : "Ruru")} / index={nextDanceIndex}");
         StartRestRoutine(WaitAndPlayBGM(targetAnim, danceNames[nextDanceIndex], speakerIsKuroe, true));
     }
 
@@ -6243,7 +6218,6 @@ public class AIManager : MonoBehaviour
         if (now - lastGiftAcceptedTime < giftActionCooldownSeconds || isProcessingAction || actionQueue.Count > 0)
         {
             float remaining = Mathf.Max(0f, giftActionCooldownSeconds - (now - lastGiftAcceptedTime));
-            Debug.Log($"⏳ ミニゲーム妨害ギフトクールダウン中 ({remaining:F1}秒残り / 処理中: {isProcessingAction} / 待機数: {actionQueue.Count}): TARGET={targetPlayerIndex} by {senderName} を無効化（スキップ）しました。");
             return;
         }
         lastGiftAcceptedTime = now;

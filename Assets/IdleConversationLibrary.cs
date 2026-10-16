@@ -749,8 +749,6 @@ public static class IdleConversationLibrary
 
         if (sets.Count == 0)
             Debug.LogError("待機雑談ファイルが1件も読み込めませんでした。");
-        else
-            Debug.Log($"待機雑談台本を {sets.Count} 種類読み込みました。");
 
         string[][] loadedSets = sets.ToArray();
         LoadLocalEnglishSubtitles(loadedSets);
@@ -779,7 +777,6 @@ public static class IdleConversationLibrary
         if (selected.Count == 0) return localSets;
         localEnglishSubtitlesBySet = selectedSubtitles.Count == selected.Count ? selectedSubtitles : null;
         localImageSearchKeywordsBySet = selectedKeywords;
-        Debug.Log($"文章の一貫性を優先し、短い既存雑談 {selected.Count} 本を採用しました。");
         return selected.ToArray();
     }
 
@@ -839,7 +836,6 @@ public static class IdleConversationLibrary
 
             localEnglishSubtitlesBySet = validatedSubtitles.Count > 0 ? validatedSubtitles : null;
             localImageSearchKeywordsBySet = validatedKeywords;
-            Debug.Log($"ローカル雑談の英語字幕を {validatedSubtitles.Count} 本、画像検索語を {validatedKeywords.Count} 本分読み込みました。");
         }
         catch (Exception exception)
         {

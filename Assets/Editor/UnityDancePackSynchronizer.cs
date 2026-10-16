@@ -66,7 +66,7 @@ public static class UnityDancePackSynchronizer
         try
         {
             int added = Synchronize();
-            Debug.Log($"Unity Dance Pack を自動同期しました。追加／更新: {added} 曲");
+            if (added > 0) Debug.Log($"Unity Dance Pack を自動同期しました。追加／更新: {added} 曲");
         }
         catch (Exception exception)
         {
@@ -86,7 +86,7 @@ public static class UnityDancePackSynchronizer
         try
         {
             int added = Synchronize();
-            Debug.Log($"Unity Dance PackのWalking遷移を同期しました。追加／更新: {added} 曲");
+            if (added > 0) Debug.Log($"Unity Dance PackのWalking遷移を同期しました。追加／更新: {added} 曲");
         }
         catch (Exception exception)
         {
@@ -106,7 +106,7 @@ public static class UnityDancePackSynchronizer
         try
         {
             int updated = ApplyRootTransformSettingsToConfiguredDances();
-            Debug.Log($"ダンスの Bake Into Pose / Foot IK を適用しました。更新: {updated} 本");
+            if (updated > 0) Debug.Log($"ダンスの Bake Into Pose / Foot IK を適用しました。更新: {updated} 本");
         }
         catch (Exception exception)
         {

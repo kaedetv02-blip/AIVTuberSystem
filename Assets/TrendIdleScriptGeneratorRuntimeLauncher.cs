@@ -107,7 +107,6 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
         {
             generatorTargetJstDate = targetJstDate;
             nextGeneratorRetryTime = float.PositiveInfinity;
-            Debug.Log("当日の記念日台本キャッシュを再利用します。");
             return;
         }
 
@@ -145,7 +144,6 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
 
             generatorTargetJstDate = targetJstDate;
 
-            Debug.Log("📰 記念日雑談ジェネレーターを開始しました。生成完了までは既存台本を使用します。");
         }
         catch (Exception exception)
         {

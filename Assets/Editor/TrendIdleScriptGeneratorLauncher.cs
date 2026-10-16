@@ -173,7 +173,6 @@ Debug.LogWarning("日常雑談雑談は未設定のため、既存台本を使�
         {
             generatorTargetJstDate = targetJstDate;
             nextGeneratorRetryAt = double.PositiveInfinity;
-            Debug.Log("当日の日常雑談台本キャッシュを再利用します。");
             return;
         }
 
@@ -202,7 +201,6 @@ Debug.LogWarning("日常雑談雑談は未設定のため、既存台本を使�
             startInfo.EnvironmentVariables["OPENAI_IDLE_TREND_API_KEY"] = openAiApiKey;
             startInfo.EnvironmentVariables["OPENAI_IDLE_TREND_MODEL"] = openAiModel;
             generatorProcess = Process.Start(startInfo);
-            Debug.Log("📰 日常雑談雑談の生成を開始しました。生成完了までは既存台本を使用します。");
         }
         catch (Exception exception)
         {
@@ -298,7 +296,6 @@ public sealed class TrendIdleScriptGeneratorBuildPackager : IPostprocessBuildWit
         try
         {
             CopyDirectory(sourceDirectory, Path.Combine(playerDirectory, GeneratorRelativePath));
-            Debug.Log("日常雑談雑談ジェネレーターをプレイヤー横へ配置しました。");
         }
         catch (Exception exception)
         {

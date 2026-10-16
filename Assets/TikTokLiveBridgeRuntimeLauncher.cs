@@ -81,7 +81,6 @@ public sealed class TikTokLiveBridgeRuntimeLauncher : MonoBehaviour
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden
             });
-            Debug.Log("Irodori-TTS startup and health check started.");
         }
         catch (Exception exception)
         {
@@ -153,7 +152,6 @@ public sealed class TikTokLiveBridgeRuntimeLauncher : MonoBehaviour
                 return;
             }
 
-            Debug.Log("TikTok LIVE bridge started for this standalone player. Check Tools/TikTokLiveBridge/tiktok_live_bridge.log for connection status.");
         }
         catch (Exception exception)
         {

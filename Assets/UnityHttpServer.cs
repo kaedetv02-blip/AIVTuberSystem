@@ -65,7 +65,6 @@ public class UnityHttpServer : MonoBehaviour
             HttpListener activeListener = listener;
             listenerThread = new Thread(() => Listen(activeListener)) { IsBackground = true };
             listenerThread.Start();
-            Debug.Log($"🌐 UI連携サーバーが起動しました: http://127.0.0.1:{port}/status/ / POST http://127.0.0.1:{port}/tiktok/");
             if (string.IsNullOrWhiteSpace(bridgeSharedSecret))
             {
                 Debug.LogWarning("⚠️ TikTokブリッジの共有トークンが未設定です。ローカル利用でも本番配信前に設定してください。");
@@ -267,7 +266,6 @@ public class UnityHttpServer : MonoBehaviour
             string comment = LimitText(inbound.comment, 300, "");
             if (!string.IsNullOrWhiteSpace(comment))
             {
-                Debug.Log($"💬 TikTokチャット受信: {userName}");
                 string avatarUrl = LimitText(inbound.avatarUrl, 1024, "");
                 aiManager.EnqueueChat(userName, comment, userId, avatarUrl);
             }
@@ -276,13 +274,11 @@ public class UnityHttpServer : MonoBehaviour
 
         if (eventType == "gift")
         {
-            Debug.Log($"🎁 TikTokギフト受信: {LimitText(inbound.giftName, 80, "(名前なし)")} x{Mathf.Clamp(inbound.repeatCount, 1, 100)} / {userName}");
             string action = NormalizeAction(inbound.action);
             if (string.IsNullOrEmpty(action))
             {
                 // 固定ギフト以外も、設定漏れを含めて常に2人ダンスにする。
                 action = "Both_Gift";
-                Debug.Log($"🎁 未マッピングのTikTokギフトを2人ダンスとして処理します: {LimitText(inbound.giftName, 80, "(名前なし)")}");
             }
 
             int quantity = Mathf.Clamp(inbound.repeatCount, 1, 100);

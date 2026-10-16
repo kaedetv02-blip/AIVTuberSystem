@@ -226,8 +226,6 @@ public sealed class TopicFrameImageController : MonoBehaviour
         originalOffset = runtimeMaterial.HasProperty("_BaseMap")
             ? runtimeMaterial.GetTextureOffset("_BaseMap") : runtimeMaterial.mainTextureOffset;
         ConfigureDisplayMaterial();
-        Debug.Log($"[TopicFrame] 表示先を設定しました: {GetHierarchyPath(targetRenderer.transform)} " +
-            $"(localPosition={targetRenderer.transform.localPosition})");
         return true;
     }
 
@@ -355,7 +353,6 @@ public sealed class TopicFrameImageController : MonoBehaviour
 
             if (selected == null || !IsAllowedImageUrl(selected.thumbnailUrl))
             {
-                Debug.Log($"[TopicFrame] 信頼できる関連画像が見つかりませんでした: {topic}（元の夜景を安全に維持します）");
                 RestoreOriginalFrame();
                 yield break;
             }
@@ -414,7 +411,6 @@ public sealed class TopicFrameImageController : MonoBehaviour
         texture.wrapMode = TextureWrapMode.Clamp;
         texture.filterMode = FilterMode.Bilinear;
         SetFrameTexture(texture);
-        Debug.Log($"[TopicFrame] 額縁画像を更新しました: {topic} / query={selected?.searchQuery ?? "cache"} / image={selected?.title ?? "cache"}");
     }
 
     private bool HasGoogleSearchConfigured()
