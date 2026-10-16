@@ -1,5 +1,11 @@
 $ErrorActionPreference = "Stop"
 
+# GPU light mode: set to $true when the GPU is overloaded while streaming.
+# - MeanFlow 3 steps instead of 4 (about 25% less sampling work, slightly rougher voice)
+# - Speaker reference capped at 12 s (cheaper attention on every step)
+# - Decoder in bf16 (less VRAM; on GTX 10xx this is slower but uses less memory)
+$GpuLightMode = $false
+
 # 低VRAM環境でも合成ごとのCUDA再確保を避ける。毎回empty_cacheすると、通常4～5秒の
 # デコードが数分まで伸び、Unity側の会話・LIVE画面が停止したように見えることがある。
 $env:IRODORI_MAX_CONCURRENT_SYNTHESIS = "1"
@@ -31,6 +37,12 @@ if (-not $envChoosesCheckpoint -and -not $env:IRODORI_CHECKPOINT) {
 
 # Load the model and synthesize one line per voice before /health answers, so the
 # first conversation line does not wait for model loading or cold voice references.
+if ($GpuLightMode) {
+    $env:IRODORI_DEFAULT_NUM_STEPS = "3"
+    $env:IRODORI_DEFAULT_MAX_REF_SECONDS = "12"
+    $env:IRODORI_CODEC_PRECISION = "bf16"
+}
+
 $env:IRODORI_PRELOAD = "true"
 $env:IRODORI_WARMUP_VOICES = '["kuroe","ruru"]'
 

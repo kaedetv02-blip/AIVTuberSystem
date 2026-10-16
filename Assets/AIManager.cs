@@ -379,6 +379,8 @@ public class AIManager : MonoBehaviour
     [Header("聞き取りやすい発話")]
     [Range(0.75f, 1.1f)] public float conversationSpeechSpeed = 1f;
     [Range(0f, 0.04f)] public float speechSpeedVariation = 0f;
+    [Tooltip("雑談の音声を何行先まで先に合成しておくか。小さいほどGPUを休ませられる（合成が再生より遅いPCでは大きく）")]
+    [Range(1, 30)] public int irodoriPrefetchLookahead = 4;
     [Tooltip("音声だけに適用する読み辞書。字幕の表記は変えません。長い語句を優先します。")]
     public List<SpeechPronunciationRule> speechPronunciations = new List<SpeechPronunciationRule>();
     [Range(1f, 4f)]
@@ -3803,6 +3805,10 @@ public class AIManager : MonoBehaviour
         int generation = idleConversationPrefetchGeneration;
         for (int index = Mathf.Max(0, startIndex); index < dialogue.Length; index++)
         {
+            // 30行を一気に合成するとGPUが休みなく埋まるため、再生中の行から数行先までに留める
+            while (index > activeIdleConversationCurrentLineIndex + Mathf.Max(1, irodoriPrefetchLookahead) &&
+                   generation == idleConversationPrefetchGeneration && !ShouldAbortIdleConversation())
+                yield return null;
             if (generation != idleConversationPrefetchGeneration || ShouldAbortIdleConversation()) yield break;
 
             bool isKuroeTurn;
