@@ -67,8 +67,13 @@ public sealed class GameUiTheme : MonoBehaviour
             if (text.GetComponentInParent<CafeUiTag>(true) != null) continue;
             if (RetroGameFontRuntime.TmpFont != null) text.font = RetroGameFontRuntime.TmpFont;
             text.fontStyle |= FontStyles.Bold;
-            text.outlineColor = new Color32(38, 26, 19, 230);
-            text.outlineWidth = Mathf.Max(text.outlineWidth, 0.13f);
+            // ドット絵フォント（Bitmap シェーダー）には縁取りが無く、outlineWidth を読むだけでエラーになる
+            Material material = text.fontSharedMaterial;
+            if (material != null && material.HasProperty(ShaderUtilities.ID_OutlineWidth))
+            {
+                text.outlineColor = new Color32(38, 26, 19, 230);
+                text.outlineWidth = Mathf.Max(text.outlineWidth, 0.13f);
+            }
             text.enableWordWrapping = true;
         }
 
