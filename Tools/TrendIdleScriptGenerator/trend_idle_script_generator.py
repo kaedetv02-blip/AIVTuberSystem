@@ -1027,14 +1027,22 @@ def write_generation_checkpoint(
     stop_free_tier_retries_today: bool = False,
     fallback_scripts: list[dict[str, Any]] | None = None,
     desired_count: int = MAX_DAILY_TREND_SCRIPTS,
+    final: bool = False,
 ) -> None:
-    """Persist facts, finished scripts, and hybrid fallback so rotation stays active."""
+    """Persist facts, finished scripts, and hybrid fallback so rotation stays active.
+
+    In-progress checkpoints are labelled "partial sets allowed" so Unity resumes
+    generation if this process stops midway (sleep, Unity closed). A run that
+    ended on errors or quota is labelled "generation stopped" and is not retried
+    until the next JST date.
+    """
     snapshot = [dict(script) for script in scripts if not script.get("isPreviousFallback")]
     attach_script_summaries(snapshot, summaries)
 
     has_usable_set = len(snapshot) >= MIN_DAILY_TREND_SCRIPTS
     if has_usable_set:
-        source_label = f"Anniversary scripts ({len(snapshot)} generated today; partial sets allowed)"
+        state = "generation stopped" if (final or stop_free_tier_retries_today) else "partial sets allowed"
+        source_label = f"Anniversary scripts ({len(snapshot)} generated today; {state})"
     elif fallback_scripts:
         # Today's scripts are not ready yet (or failed): keep the previous finished
         # scripts playing instead of clearing them.  Unity's launcher treats the
@@ -1206,6 +1214,7 @@ def run(config_path: Path, output_path: Path) -> bool:
             reason,
             fallback_scripts=fallback_scripts,
             desired_count=desired_count,
+            final=True,
         )
         return len(resumed_scripts) >= MIN_DAILY_TREND_SCRIPTS
 

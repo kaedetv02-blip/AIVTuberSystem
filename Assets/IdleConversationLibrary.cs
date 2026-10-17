@@ -1022,11 +1022,17 @@ public static class TrendIdleScriptCacheUtility
                                              header.source.IndexOf(
                                                  "Previous anniversary scripts",
                                                  StringComparison.OrdinalIgnoreCase) >= 0;
+            // 生成の途中で止まった（スリープ・Unity終了など）当日分は完成ではない。続きを作る。
+            bool isInProgressCheckpoint = !string.IsNullOrEmpty(header?.source) &&
+                                          header.source.IndexOf(
+                                              "partial sets allowed",
+                                              StringComparison.OrdinalIgnoreCase) >= 0;
             return header != null &&
                     IdleConversationLibrary.IsSupportedGeneratedCacheSchema(header.schemaVersion) &&
                     !header.useLocalConversationsOnly &&
                     !isDeprecatedGenericFallback &&
                     !isPreviousScriptsFallback &&
+                    !isInProgressCheckpoint &&
                     header.scripts != null &&
                    header.scripts.Count >= IdleConversationLibrary.MinimumRuntimeGeneratedScriptCount &&
                    string.Equals(header.generatedForDateJst, CurrentJstDate, StringComparison.Ordinal);
