@@ -381,6 +381,10 @@ public class AIManager : MonoBehaviour
     [Range(0f, 0.04f)] public float speechSpeedVariation = 0f;
     [Tooltip("雑談の音声を何行先まで先に合成しておくか。小さいほどGPUを休ませられる（合成が再生より遅いPCでは大きく）")]
     [Range(1, 30)] public int irodoriPrefetchLookahead = 4;
+    [Tooltip("合成した音声をファイルに保存して、次からはサーバーへ送らずに再生する（同じ台詞・声・感情・話速のとき）")]
+    public bool useIrodoriDiskCache = true;
+    [Tooltip("声の参考音声やモデルを入れ替えたら値を変える（古い保存音声を使わなくなる）")]
+    public string irodoriDiskCacheVersion = "v1";
     [Tooltip("音声だけに適用する読み辞書。字幕の表記は変えません。長い語句を優先します。")]
     public List<SpeechPronunciationRule> speechPronunciations = new List<SpeechPronunciationRule>();
     [Range(1f, 4f)]
@@ -6023,7 +6027,8 @@ public class AIManager : MonoBehaviour
         public IrodoriSpeechOptions irodori;
     }
 
-    private IEnumerator GenerateIrodoriClip(string text, string voiceId, System.Action<AudioClip> callback, string emotionOverride = null)
+    private IEnumerator GenerateIrodoriClip(string text, string voiceId, System.Action<AudioClip> callback, string emotionOverride = null,
+        bool diskOnly = false)
     {
         text = SpeechPronunciationRule.Apply(text, speechPronunciations);
         // Irodoriの尺予測は、句点なしや末尾の三点リーダーで余分なフレームを
@@ -6071,8 +6076,25 @@ public class AIManager : MonoBehaviour
             yield return null;
         if (TryGetCachedIrodoriClip(cacheKey, out AudioClip cachedClip))
         {
-            callback(cachedClip);
+            callback(diskOnly ? null : cachedClip);
             yield break;
+        }
+        string diskCachePath = GetIrodoriDiskCachePath(cacheKey);
+        if (diskCachePath != null && File.Exists(diskCachePath))
+        {
+            // 事前作成のときは読み込まずに済ませる（ファイルがあれば十分）
+            if (diskOnly)
+            {
+                callback(null);
+                yield break;
+            }
+            AudioClip diskClip = LoadIrodoriWav(diskCachePath);
+            if (diskClip != null)
+            {
+                StoreCachedIrodoriClip(cacheKey, diskClip);
+                callback(diskClip);
+                yield break;
+            }
         }
 
         if (cacheKey != null) irodoriClipRequestsInFlight[cacheKey] = Time.unscaledTime;
@@ -6095,6 +6117,14 @@ public class AIManager : MonoBehaviour
                     if (request.result == UnityWebRequest.Result.Success)
                     {
                         AudioClip synthesizedClip = BoostIrodoriClip(DownloadHandlerAudioClip.GetContent(request));
+                        if (diskCachePath != null) SaveIrodoriWav(synthesizedClip, diskCachePath);
+                        if (diskOnly)
+                        {
+                            // 事前作成ではメモリに残さない（全台本分を抱えるとメモリを圧迫する）
+                            if (synthesizedClip != null) Destroy(synthesizedClip);
+                            callback(null);
+                            yield break;
+                        }
                         StoreCachedIrodoriClip(cacheKey, synthesizedClip);
                         callback(synthesizedClip);
                         yield break;
@@ -6117,6 +6147,144 @@ public class AIManager : MonoBehaviour
         {
             if (cacheKey != null) irodoriClipRequestsInFlight.Remove(cacheKey);
         }
+    }
+
+    private string GetIrodoriDiskCachePath(string cacheKey)
+    {
+        if (!useIrodoriDiskCache || cacheKey == null) return null;
+        string directory = Path.Combine(Application.persistentDataPath, "IrodoriVoiceCache");
+        using (var sha1 = System.Security.Cryptography.SHA1.Create())
+        {
+            byte[] hash = sha1.ComputeHash(Encoding.UTF8.GetBytes((irodoriDiskCacheVersion ?? string.Empty) + "\u001f" + cacheKey));
+            var name = new StringBuilder(hash.Length * 2);
+            foreach (byte value in hash) name.Append(value.ToString("x2"));
+            return Path.Combine(directory, name + ".wav");
+        }
+    }
+
+    // 16bit PCM の WAV として保存する。書き込みは別スレッドで行い、再生を止めない。
+    private static void SaveIrodoriWav(AudioClip clip, string path)
+    {
+        if (clip == null || clip.samples <= 0) return;
+        int channels = clip.channels;
+        int frequency = clip.frequency;
+        float[] samples = new float[clip.samples * channels];
+        if (!clip.GetData(samples, 0)) return;
+
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                int dataBytes = samples.Length * 2;
+                byte[] wav = new byte[44 + dataBytes];
+                void WriteAscii(int offset, string text) { for (int i = 0; i < 4; i++) wav[offset + i] = (byte)text[i]; }
+                void WriteInt(int offset, int value) { System.BitConverter.GetBytes(value).CopyTo(wav, offset); }
+                void WriteShort(int offset, short value) { System.BitConverter.GetBytes(value).CopyTo(wav, offset); }
+                WriteAscii(0, "RIFF"); WriteInt(4, 36 + dataBytes); WriteAscii(8, "WAVE");
+                WriteAscii(12, "fmt "); WriteInt(16, 16); WriteShort(20, 1); WriteShort(22, (short)channels);
+                WriteInt(24, frequency); WriteInt(28, frequency * channels * 2); WriteShort(32, (short)(channels * 2)); WriteShort(34, 16);
+                WriteAscii(36, "data"); WriteInt(40, dataBytes);
+                for (int i = 0; i < samples.Length; i++)
+                {
+                    short value = (short)Mathf.RoundToInt(Mathf.Clamp(samples[i], -1f, 1f) * short.MaxValue);
+                    wav[44 + i * 2] = (byte)(value & 0xff);
+                    wav[45 + i * 2] = (byte)((value >> 8) & 0xff);
+                }
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string temporary = path + ".tmp";
+                File.WriteAllBytes(temporary, wav);
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(temporary, path);
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogWarning("Irodori-TTS の音声を保存できませんでした: " + exception.Message);
+            }
+        });
+    }
+
+    private static AudioClip LoadIrodoriWav(string path)
+    {
+        try
+        {
+            byte[] wav = File.ReadAllBytes(path);
+            if (wav.Length < 44 || wav[0] != 'R' || wav[8] != 'W') return null;
+            int channels = System.BitConverter.ToInt16(wav, 22);
+            int frequency = System.BitConverter.ToInt32(wav, 24);
+            int bits = System.BitConverter.ToInt16(wav, 34);
+            int dataBytes = System.BitConverter.ToInt32(wav, 40);
+            if (bits != 16 || channels <= 0 || frequency <= 0 || dataBytes <= 0 || 44 + dataBytes > wav.Length) return null;
+            float[] samples = new float[dataBytes / 2];
+            for (int i = 0; i < samples.Length; i++)
+                samples[i] = System.BitConverter.ToInt16(wav, 44 + i * 2) / 32768f;
+            AudioClip clip = AudioClip.Create(Path.GetFileNameWithoutExtension(path), samples.Length / channels, channels, frequency, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+        catch (System.Exception)
+        {
+            return null;
+        }
+    }
+
+    // ---- 配信前の事前作成：雑談台本の全台詞を合成してファイルに保存しておく ----
+    private Coroutine idleAudioPregenerationCoroutine;
+
+    public bool IsPregeneratingIdleAudio => idleAudioPregenerationCoroutine != null;
+
+    public void StartIdleAudioPregeneration()
+    {
+        if (!Application.isPlaying || idleAudioPregenerationCoroutine != null) return;
+        if (!useIrodoriDiskCache || speechSpeedVariation > 0f)
+        {
+            Debug.LogWarning("事前作成には Use Irodori Disk Cache をオンにし、Speech Speed Variation を 0 にしてください。");
+            return;
+        }
+        idleAudioPregenerationCoroutine = StartCoroutine(PregenerateIdleAudioRoutine());
+    }
+
+    public void StopIdleAudioPregeneration()
+    {
+        if (idleAudioPregenerationCoroutine == null) return;
+        StopCoroutine(idleAudioPregenerationCoroutine);
+        idleAudioPregenerationCoroutine = null;
+        Debug.Log("雑談音声の事前作成を中断しました。作成済みの分はそのまま使われます。");
+    }
+
+    private IEnumerator PregenerateIdleAudioRoutine()
+    {
+        var sets = new List<string[]>();
+        for (int i = 0; i < IdleConversationLibrary.RuntimeGeneratedSetCount; i++) sets.Add(IdleConversationLibrary.GetRuntimeGeneratedSet(i));
+        for (int i = 0; i < IdleConversationLibrary.LocalSetCount; i++) sets.Add(IdleConversationLibrary.GetLocalSet(i));
+        string[] featureSet = IdleConversationLibrary.GetFeatureIntroductionSet();
+        if (featureSet != null) sets.Add(featureSet);
+
+        int total = 0;
+        foreach (string[] set in sets) total += set != null ? set.Length : 0;
+        int done = 0;
+        float startedAt = Time.realtimeSinceStartup;
+        Debug.Log($"雑談音声の事前作成を始めます（台本 {sets.Count} 本・{total} 行）。作成済みの行は飛ばします。");
+
+        foreach (string[] dialogue in sets)
+        {
+            if (dialogue == null) continue;
+            for (int index = 0; index < dialogue.Length; index++)
+            {
+                ResolveIdleDialogueLine(dialogue[index], index, out bool isKuroeTurn, out string spokenLine, out string dialogueEmotion);
+                yield return GenerateIrodoriClip(
+                    IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine),
+                    isKuroeTurn ? kuroeVoiceId : ruruVoiceId,
+                    _ => { },
+                    dialogueEmotion,
+                    diskOnly: true);
+                done++;
+                if (done % 50 == 0)
+                    Debug.Log($"雑談音声の事前作成: {done}/{total} 行（{Time.realtimeSinceStartup - startedAt:0}秒経過）");
+            }
+        }
+
+        idleAudioPregenerationCoroutine = null;
+        Debug.Log($"雑談音声の事前作成が終わりました: {total} 行（{Time.realtimeSinceStartup - startedAt:0}秒）。配信中はこの音声を再生します。");
     }
 
     private bool TryGetCachedIrodoriClip(string key, out AudioClip clip)
