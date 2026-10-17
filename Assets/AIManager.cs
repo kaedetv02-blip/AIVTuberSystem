@@ -3904,6 +3904,7 @@ public class AIManager : MonoBehaviour
             if (!string.Equals(lastTrendGeneratedScriptStatusLog, statusLog, System.StringComparison.Ordinal))
             {
                 lastTrendGeneratedScriptStatusLog = statusLog;
+                Debug.Log($"📰 記念日台本を {scriptCount} 本読み込みました（{currentDateJst}）。");
             }
             // 新しい記念日台本の音声を、GPU が空いている配信前に作っておく
             if (autoPregenerateTrendAudio && (Application.isEditor || autoPregenerateTrendAudioInBuild))

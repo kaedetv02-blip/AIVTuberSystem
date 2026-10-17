@@ -135,6 +135,7 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
             startInfo.EnvironmentVariables["OPENAI_IDLE_TREND_API_KEY"] = openAiApiKey;
             startInfo.EnvironmentVariables["OPENAI_IDLE_TREND_MODEL"] = openAiModel;
             generatorProcess = Process.Start(startInfo);
+            Debug.Log("📰 記念日台本の生成を始めました。できた台本から順に読み込みます。");
 
             if (generatorProcess == null)
             {

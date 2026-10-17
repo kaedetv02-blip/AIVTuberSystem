@@ -201,6 +201,8 @@ Debug.LogWarning("日常雑談雑談は未設定のため、既存台本を使�
             startInfo.EnvironmentVariables["OPENAI_IDLE_TREND_API_KEY"] = openAiApiKey;
             startInfo.EnvironmentVariables["OPENAI_IDLE_TREND_MODEL"] = openAiModel;
             generatorProcess = Process.Start(startInfo);
+            Debug.Log("📰 記念日台本の生成を始めました（数分〜数十分）。できた台本から順に読み込みます。" +
+                      "進み具合: Tools/TrendIdleScriptGenerator/trend_idle_script_generator.log");
         }
         catch (Exception exception)
         {
