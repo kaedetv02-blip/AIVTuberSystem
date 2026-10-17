@@ -16,6 +16,16 @@ catch {
     # Create a resident process only when the server is not already running.
 }
 
+# A server that is still loading the model (or busy synthesizing) may not answer
+# /health yet. Starting a second one would load the model again and fight over the GPU.
+if (Test-Path -LiteralPath $pidFile) {
+    $existingPid = (Get-Content -LiteralPath $pidFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($existingPid -and (Get-Process -Id ([int]$existingPid) -ErrorAction SilentlyContinue)) {
+        Write-Host "Irodori-TTS is already starting (PID: $existingPid)."
+        exit 0
+    }
+}
+
 New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
 $powershellPath = (Get-Process -Id $PID).Path
 $process = Start-Process -FilePath $powershellPath `

@@ -16,6 +16,13 @@ public sealed class TikTokLiveBridgeRuntimeLauncher : MonoBehaviour
     private Process ttsStartupProcess;
     private float nextRestartTime;
     private float nextTtsHealthCheck;
+    // 生存確認は別スレッドで行い、3回続けて応答が無いときだけ起動し直す。
+    // 合成中のサーバーは応答が遅れることがあり、0.5秒・1回の失敗で起動すると
+    // 2台目のサーバーがモデルを読み込んで GPU を奪い合い、音声が止まってしまう。
+    private System.Threading.Tasks.Task<bool> ttsHealthTask;
+    private int ttsHealthFailures;
+    private const int TtsHealthTimeoutMilliseconds = 2000;
+    private const int TtsHealthFailuresBeforeRestart = 3;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Create()
@@ -46,14 +53,36 @@ public sealed class TikTokLiveBridgeRuntimeLauncher : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (ttsHealthTask != null)
+        {
+            if (!ttsHealthTask.IsCompleted) return;
+            bool healthy = !ttsHealthTask.IsFaulted && ttsHealthTask.Result;
+            ttsHealthTask = null;
+            if (healthy)
+            {
+                ttsHealthFailures = 0;
+            }
+            else if (++ttsHealthFailures >= TtsHealthFailuresBeforeRestart)
+            {
+                ttsHealthFailures = 0;
+                StartIrodoriTts();
+            }
+            return;
+        }
+
         if (Time.unscaledTime < nextTtsHealthCheck) return;
         nextTtsHealthCheck = Time.unscaledTime + 5f;
-        EnsureIrodoriTtsRunning();
+        ttsHealthTask = System.Threading.Tasks.Task.Run(() => IsIrodoriHealthy());
     }
 
     private void EnsureIrodoriTtsRunning()
     {
         if (IsIrodoriHealthy()) return;
+        StartIrodoriTts();
+    }
+
+    private void StartIrodoriTts()
+    {
         if (ttsStartupProcess != null && !ttsStartupProcess.HasExited) return;
 
         string directory = FindToolDirectory("IrodoriTTS");
@@ -93,7 +122,7 @@ public sealed class TikTokLiveBridgeRuntimeLauncher : MonoBehaviour
         try
         {
             var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:8088/health");
-            request.Timeout = 500;
+            request.Timeout = TtsHealthTimeoutMilliseconds;
             using (request.GetResponse()) return true;
         }
         catch (Exception)
