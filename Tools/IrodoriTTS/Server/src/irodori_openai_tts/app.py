@@ -330,7 +330,7 @@ def delete_voice(voice_id: str) -> dict[str, Any]:
 
 
 @app.post("/v1/audio/speech", dependencies=[Depends(require_auth)])
-async def create_speech(payload: SpeechRequest) -> Response:
+async def create_speech(payload: SpeechRequest, http_request: Request) -> Response:
     _validate_speech_payload(payload)
     stream_as_sse = _stream_format_is_sse(payload.stream_format)
 
@@ -372,6 +372,13 @@ async def create_speech(payload: SpeechRequest) -> Response:
     except RuntimeLoadTimeoutError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     synthesis_semaphore = await _acquire_synthesis_slot()
+    # The client (Unity) gives up after its own timeout and may resend. Skip work
+    # nobody is waiting for any more, otherwise abandoned requests pile up and the
+    # GPU keeps synthesizing them long after they are useful.
+    if await http_request.is_disconnected():
+        _release_synthesis_slot(synthesis_semaphore)
+        logger.warning("speech synthesis skipped: client disconnected while waiting (voice=%s)", voice.voice_id)
+        raise HTTPException(status_code=499, detail="client disconnected")
     try:
         result = await _synthesize_chunks(runtime, sampling_request, chunks)
     except (FileNotFoundError, ValueError) as exc:

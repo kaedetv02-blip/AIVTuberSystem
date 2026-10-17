@@ -6308,10 +6308,23 @@ public class AIManager : MonoBehaviour
             List<(string text, string voiceId, string emotion)> missing = CollectMissingIdleLines(trendOnly);
             if (missing.Count == 0) break;
             Debug.Log($"{(trendOnly ? "記念日台本" : "雑談台本（記念日→ローカル）")}の音声を事前作成します: {missing.Count} 行（作成済みの行は飛ばします）");
+            int slowLines = 0;
             for (int i = 0; i < missing.Count; i++)
             {
+                float lineStartedAt = Time.realtimeSinceStartup;
                 yield return GenerateIrodoriClip(missing[i].text, missing[i].voiceId, _ => { }, missing[i].emotion, diskOnly: true);
                 created++;
+                // 普段は1行数秒。何十秒もかかるのは、GPUメモリが足りずサーバーが極端に遅くなっているとき。
+                // 続けても終わらない（1行に何時間もかかる）ため、止めて知らせる。作成済みの分は残る。
+                slowLines = Time.realtimeSinceStartup - lineStartedAt > 30f ? slowLines + 1 : 0;
+                if (slowLines >= 3)
+                {
+                    idleAudioPregenerationCoroutine = null;
+                    Debug.LogWarning("Irodori-TTS の合成が極端に遅くなったため、音声の事前作成を止めました" +
+                                     $"（{created} 行作成済み）。GPU メモリ不足の可能性があります。" +
+                                     "Unity 以外の重いアプリを閉じ、Irodori-TTS を再起動してから、もう一度実行すると続きから作ります。");
+                    yield break;
+                }
                 if ((i + 1) % 50 == 0)
                     Debug.Log($"音声の事前作成: {i + 1}/{missing.Count} 行（{Time.realtimeSinceStartup - startedAt:0}秒経過）");
             }
