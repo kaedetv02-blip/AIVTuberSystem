@@ -5,6 +5,8 @@ using UnityEngine;
 /// <summary>
 /// Irodori-TTS の保存音声（雑談の台詞を合成して保存したもの）を扱うメニュー。
 /// 配信前に Play して「事前に作成」しておくと、配信中は保存した音声を再生するだけになり GPU を使わない。
+/// 当日の記念日台本は、読み込まれたときにエディターの Play 中なら自動で作成される（AIManager の Auto Pregenerate Trend Audio）。
+/// 今の台本で使わず 7 日以上使っていない保存音声は自動で削除される（Irodori Disk Cache Keep Days）。
 /// 保存先: Application.persistentDataPath/IrodoriVoiceCache（ビルド版と共有）
 /// </summary>
 public static class IrodoriVoiceCacheMenu
@@ -20,6 +22,12 @@ public static class IrodoriVoiceCacheMenu
             EditorUtility.DisplayDialog("雑談音声の事前作成",
                 "Play してから実行してください（Irodori-TTS サーバーで合成するため）。\n" +
                 "進み具合は Console に表示されます。作成済みの台詞は飛ばすので、途中で止めても続きから再開できます。", "OK");
+            return;
+        }
+        if (manager.IsPregeneratingIdleAudio)
+        {
+            EditorUtility.DisplayDialog("雑談音声の事前作成",
+                "記念日台本の音声を自動で作成中です。終わってから、もう一度実行してください（作成済みの行は飛ばします）。", "OK");
             return;
         }
         manager.StartIdleAudioPregeneration();

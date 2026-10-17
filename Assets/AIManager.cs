@@ -385,6 +385,12 @@ public class AIManager : MonoBehaviour
     public bool useIrodoriDiskCache = true;
     [Tooltip("声の参考音声やモデルを入れ替えたら値を変える（古い保存音声を使わなくなる）")]
     public string irodoriDiskCacheVersion = "v1";
+    [Tooltip("その日の記念日台本が読み込まれたら、まだ無い台詞の音声を自動で作っておく（エディターの Play 中）")]
+    public bool autoPregenerateTrendAudio = true;
+    [Tooltip("ビルド版（配信本番）でも自動で作る。配信中に GPU を使うので通常はオフ")]
+    public bool autoPregenerateTrendAudioInBuild = false;
+    [Tooltip("今の台本で使わない保存音声（過去の記念日台本・チャット返信など）を、この日数使わなかったら削除する。0 で削除しない")]
+    [Min(0)] public int irodoriDiskCacheKeepDays = 7;
     [Tooltip("音声だけに適用する読み辞書。字幕の表記は変えません。長い語句を優先します。")]
     public List<SpeechPronunciationRule> speechPronunciations = new List<SpeechPronunciationRule>();
     [Range(1f, 4f)]
@@ -3899,6 +3905,9 @@ public class AIManager : MonoBehaviour
             {
                 lastTrendGeneratedScriptStatusLog = statusLog;
             }
+            // 新しい記念日台本の音声を、GPU が空いている配信前に作っておく
+            if (autoPregenerateTrendAudio && (Application.isEditor || autoPregenerateTrendAudioInBuild))
+                StartIdleAudioPregeneration(trendOnly: true);
         }
         else
         {
@@ -6030,12 +6039,46 @@ public class AIManager : MonoBehaviour
     private IEnumerator GenerateIrodoriClip(string text, string voiceId, System.Action<AudioClip> callback, string emotionOverride = null,
         bool diskOnly = false)
     {
+        string endpoint = irodoriTtsUrl.TrimEnd('/') + "/v1/audio/speech";
+        IrodoriSpeechRequest requestBody = BuildIrodoriSpeechRequest(text, voiceId, emotionOverride, out string cacheKey);
+        while (cacheKey != null &&
+               irodoriClipRequestsInFlight.TryGetValue(cacheKey, out float inFlightSince) &&
+               Time.unscaledTime - inFlightSince < IrodoriInFlightWaitSeconds)
+            yield return null;
+        if (TryGetCachedIrodoriClip(cacheKey, out AudioClip cachedClip))
+        {
+            callback(diskOnly ? null : cachedClip);
+            yield break;
+        }
+        string diskCachePath = GetIrodoriDiskCachePath(cacheKey);
+        if (diskCachePath != null && File.Exists(diskCachePath))
+        {
+            // 事前作成のときは読み込まずに済ませる（ファイルがあれば十分）
+            if (diskOnly)
+            {
+                callback(null);
+                yield break;
+            }
+            AudioClip diskClip = LoadIrodoriWav(diskCachePath);
+            if (diskClip != null)
+            {
+                try { File.SetLastWriteTimeUtc(diskCachePath, System.DateTime.UtcNow); } catch (System.Exception) { }
+                StoreCachedIrodoriClip(cacheKey, diskClip);
+                callback(diskClip);
+                yield break;
+            }
+        }
+        yield return SynthesizeIrodoriClip(endpoint, requestBody, cacheKey, diskCachePath, diskOnly, callback);
+    }
+
+    // 送る内容（読み・話速・感情の指示・seed）を決める。キャッシュのキーもここで決まる。
+    private IrodoriSpeechRequest BuildIrodoriSpeechRequest(string text, string voiceId, string emotionOverride, out string cacheKey)
+    {
         text = SpeechPronunciationRule.Apply(text, speechPronunciations);
         // Irodoriの尺予測は、句点なしや末尾の三点リーダーで余分なフレームを
         // 生成し、最後の音節が伸びたり崩れたりすることがある。
         text = Regex.Replace(text.Trim(), @"(?:…+|\.{2,})(?=[。！？!?]?$)", string.Empty);
         if (!Regex.IsMatch(text, @"[。！？!?]$")) text += "。";
-        string endpoint = irodoriTtsUrl.TrimEnd('/') + "/v1/audio/speech";
         string emotion = !string.IsNullOrWhiteSpace(emotionOverride)
             ? emotionOverride
             : (voiceId == kuroeVoiceId ? currentKuroeEmotion : currentRuruEmotion);
@@ -6064,39 +6107,18 @@ public class AIManager : MonoBehaviour
         };
 
         // 話速に揺らぎを付ける設定のときは毎回違う音声になるのでキャッシュしない
-        string cacheKey = speechSpeedVariation > 0f
+        cacheKey = speechSpeedVariation > 0f
             ? null
             : string.Join("\u001f", requestBody.model, requestBody.voice, requestBody.input,
                 requestBody.speed.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
                 requestBody.irodori != null ? requestBody.irodori.caption : string.Empty,
                 requestBody.irodori != null ? requestBody.irodori.seed.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty);
-        while (cacheKey != null &&
-               irodoriClipRequestsInFlight.TryGetValue(cacheKey, out float inFlightSince) &&
-               Time.unscaledTime - inFlightSince < IrodoriInFlightWaitSeconds)
-            yield return null;
-        if (TryGetCachedIrodoriClip(cacheKey, out AudioClip cachedClip))
-        {
-            callback(diskOnly ? null : cachedClip);
-            yield break;
-        }
-        string diskCachePath = GetIrodoriDiskCachePath(cacheKey);
-        if (diskCachePath != null && File.Exists(diskCachePath))
-        {
-            // 事前作成のときは読み込まずに済ませる（ファイルがあれば十分）
-            if (diskOnly)
-            {
-                callback(null);
-                yield break;
-            }
-            AudioClip diskClip = LoadIrodoriWav(diskCachePath);
-            if (diskClip != null)
-            {
-                StoreCachedIrodoriClip(cacheKey, diskClip);
-                callback(diskClip);
-                yield break;
-            }
-        }
+        return requestBody;
+    }
 
+    private IEnumerator SynthesizeIrodoriClip(string endpoint, IrodoriSpeechRequest requestBody, string cacheKey,
+        string diskCachePath, bool diskOnly, System.Action<AudioClip> callback)
+    {
         if (cacheKey != null) irodoriClipRequestsInFlight[cacheKey] = Time.unscaledTime;
         try
         {
@@ -6227,12 +6249,14 @@ public class AIManager : MonoBehaviour
         }
     }
 
-    // ---- 配信前の事前作成：雑談台本の全台詞を合成してファイルに保存しておく ----
+    // ---- 配信前の事前作成：雑談台本の台詞を合成してファイルに保存しておく ----
     private Coroutine idleAudioPregenerationCoroutine;
+    private bool irodoriDiskCacheCleanedThisSession;
 
     public bool IsPregeneratingIdleAudio => idleAudioPregenerationCoroutine != null;
 
-    public void StartIdleAudioPregeneration()
+    /// <summary>雑談台本の台詞で、まだ保存音声が無いものを合成する。trendOnly なら当日の記念日台本だけ。</summary>
+    public void StartIdleAudioPregeneration(bool trendOnly = false)
     {
         if (!Application.isPlaying || idleAudioPregenerationCoroutine != null) return;
         if (!useIrodoriDiskCache || speechSpeedVariation > 0f)
@@ -6240,7 +6264,7 @@ public class AIManager : MonoBehaviour
             Debug.LogWarning("事前作成には Use Irodori Disk Cache をオンにし、Speech Speed Variation を 0 にしてください。");
             return;
         }
-        idleAudioPregenerationCoroutine = StartCoroutine(PregenerateIdleAudioRoutine());
+        idleAudioPregenerationCoroutine = StartCoroutine(PregenerateIdleAudioRoutine(trendOnly));
     }
 
     public void StopIdleAudioPregeneration()
@@ -6251,40 +6275,112 @@ public class AIManager : MonoBehaviour
         Debug.Log("雑談音声の事前作成を中断しました。作成済みの分はそのまま使われます。");
     }
 
-    private IEnumerator PregenerateIdleAudioRoutine()
+    private List<string[]> CollectIdleConversationSets(bool trendOnly)
     {
         var sets = new List<string[]>();
         for (int i = 0; i < IdleConversationLibrary.RuntimeGeneratedSetCount; i++) sets.Add(IdleConversationLibrary.GetRuntimeGeneratedSet(i));
+        if (trendOnly) return sets;
         for (int i = 0; i < IdleConversationLibrary.LocalSetCount; i++) sets.Add(IdleConversationLibrary.GetLocalSet(i));
         string[] featureSet = IdleConversationLibrary.GetFeatureIntroductionSet();
         if (featureSet != null) sets.Add(featureSet);
+        return sets;
+    }
 
-        int total = 0;
-        foreach (string[] set in sets) total += set != null ? set.Length : 0;
-        int done = 0;
+    // 雑談の1行を、実際に話すときと同じ内容で合成したときの保存先
+    private string GetIdleLineDiskCachePath(string[] dialogue, int index, out string speechText, out string voiceId, out string emotion)
+    {
+        ResolveIdleDialogueLine(dialogue[index], index, out bool isKuroeTurn, out string spokenLine, out emotion);
+        speechText = IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine);
+        voiceId = isKuroeTurn ? kuroeVoiceId : ruruVoiceId;
+        BuildIrodoriSpeechRequest(speechText, voiceId, emotion, out string cacheKey);
+        return GetIrodoriDiskCachePath(cacheKey);
+    }
+
+    private IEnumerator PregenerateIdleAudioRoutine(bool trendOnly)
+    {
+        // 記念日台本は生成中に1本ずつ増えるため、作り終えたら新しく増えた分がないか確認し直す（最大3周）
         float startedAt = Time.realtimeSinceStartup;
-        Debug.Log($"雑談音声の事前作成を始めます（台本 {sets.Count} 本・{total} 行）。作成済みの行は飛ばします。");
+        int created = 0;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            List<(string text, string voiceId, string emotion)> missing = CollectMissingIdleLines(trendOnly);
+            if (missing.Count == 0) break;
+            Debug.Log($"{(trendOnly ? "記念日台本" : "雑談台本")}の音声を事前作成します: {missing.Count} 行（作成済みの行は飛ばします）");
+            for (int i = 0; i < missing.Count; i++)
+            {
+                yield return GenerateIrodoriClip(missing[i].text, missing[i].voiceId, _ => { }, missing[i].emotion, diskOnly: true);
+                created++;
+                if ((i + 1) % 50 == 0)
+                    Debug.Log($"音声の事前作成: {i + 1}/{missing.Count} 行（{Time.realtimeSinceStartup - startedAt:0}秒経過）");
+            }
+            // 保存は別スレッドで行うため、書き終わるのを待ってから残りを数え直す
+            yield return new WaitForSecondsRealtime(1f);
+        }
 
-        foreach (string[] dialogue in sets)
+        idleAudioPregenerationCoroutine = null;
+        if (created > 0)
+            Debug.Log($"音声の事前作成が終わりました: {created} 行（{Time.realtimeSinceStartup - startedAt:0}秒）。配信中はこの音声を再生します。");
+        else if (!trendOnly)
+            Debug.Log("雑談音声はすべて作成済みです。");
+        CleanIrodoriDiskCacheOnce();
+    }
+
+    private List<(string text, string voiceId, string emotion)> CollectMissingIdleLines(bool trendOnly)
+    {
+        // まだ保存されていない行だけを集める（作成済みは数えない）
+        var missing = new List<(string text, string voiceId, string emotion)>();
+        var seen = new HashSet<string>();
+        foreach (string[] dialogue in CollectIdleConversationSets(trendOnly))
         {
             if (dialogue == null) continue;
             for (int index = 0; index < dialogue.Length; index++)
             {
-                ResolveIdleDialogueLine(dialogue[index], index, out bool isKuroeTurn, out string spokenLine, out string dialogueEmotion);
-                yield return GenerateIrodoriClip(
-                    IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine),
-                    isKuroeTurn ? kuroeVoiceId : ruruVoiceId,
-                    _ => { },
-                    dialogueEmotion,
-                    diskOnly: true);
-                done++;
-                if (done % 50 == 0)
-                    Debug.Log($"雑談音声の事前作成: {done}/{total} 行（{Time.realtimeSinceStartup - startedAt:0}秒経過）");
+                string path = GetIdleLineDiskCachePath(dialogue, index, out string text, out string voiceId, out string emotion);
+                if (path == null || File.Exists(path) || !seen.Add(path)) continue;
+                missing.Add((text, voiceId, emotion));
+            }
+        }
+        return missing;
+    }
+
+    // 今の台本（ローカル・機能紹介・当日の記念日台本）で使わず、しばらく使っていない保存音声を消す。
+    // 過去の記念日台本の音声は毎日増えるため。チャット返信など最近使った音声は日数で残る。
+    private void CleanIrodoriDiskCacheOnce()
+    {
+        if (irodoriDiskCacheCleanedThisSession || irodoriDiskCacheKeepDays <= 0 || !useIrodoriDiskCache) return;
+        irodoriDiskCacheCleanedThisSession = true;
+        string directory = Path.Combine(Application.persistentDataPath, "IrodoriVoiceCache");
+        if (!Directory.Exists(directory)) return;
+
+        var inUse = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+        foreach (string[] dialogue in CollectIdleConversationSets(false))
+        {
+            if (dialogue == null) continue;
+            for (int index = 0; index < dialogue.Length; index++)
+            {
+                string path = GetIdleLineDiskCachePath(dialogue, index, out _, out _, out _);
+                if (path != null) inUse.Add(Path.GetFullPath(path));
             }
         }
 
-        idleAudioPregenerationCoroutine = null;
-        Debug.Log($"雑談音声の事前作成が終わりました: {total} 行（{Time.realtimeSinceStartup - startedAt:0}秒）。配信中はこの音声を再生します。");
+        System.DateTime threshold = System.DateTime.UtcNow.AddDays(-irodoriDiskCacheKeepDays);
+        int deleted = 0;
+        long freedBytes = 0;
+        foreach (string file in Directory.GetFiles(directory, "*.wav"))
+        {
+            try
+            {
+                if (inUse.Contains(Path.GetFullPath(file))) continue;
+                var info = new FileInfo(file);
+                if (info.LastWriteTimeUtc > threshold) continue;
+                freedBytes += info.Length;
+                info.Delete();
+                deleted++;
+            }
+            catch (System.Exception) { }
+        }
+        if (deleted > 0)
+            Debug.Log($"{irodoriDiskCacheKeepDays}日以上使っていない保存音声を {deleted} 個（{freedBytes / (1024f * 1024f):0} MB）削除しました。");
     }
 
     private bool TryGetCachedIrodoriClip(string key, out AudioClip clip)
