@@ -389,7 +389,7 @@ public class AIManager : MonoBehaviour
     [Tooltip("話者やモデルを入れ替えたら値を変える（古い保存音声を使わなくなる）")]
     [FormerlySerializedAs("irodoriDiskCacheVersion")]
     public string voiceDiskCacheVersion = "v1";
-    [Tooltip("その日の記念日台本が読み込まれたら、まだ無い台詞の音声を自動で作っておく（エディターの Play 中）")]
+    [Tooltip("その日の記念日台本が読み込まれたら、まだ無い台詞の音声を自動で作っておく（記念日台本→機能紹介の順。エディターの Play 中）")]
     public bool autoPregenerateTrendAudio = true;
     [Tooltip("ビルド版（配信本番）でも自動で作る。配信中に処理を行うので通常はオフ")]
     public bool autoPregenerateTrendAudioInBuild = false;
@@ -3876,9 +3876,10 @@ public class AIManager : MonoBehaviour
                 lastTrendGeneratedScriptStatusLog = statusLog;
                 Debug.Log($"📰 記念日台本を {scriptCount} 本読み込みました（{currentDateJst}）。");
             }
-            // 新しい記念日台本の音声を、GPU が空いている配信前に作っておく
+            // 新しい記念日台本の音声を、GPU が空いている配信前に作っておく。
+            // 続けて、まだ作っていない機能紹介の分も作る（作成済みは数秒で飛ばす）。
             if (autoPregenerateTrendAudio && (Application.isEditor || autoPregenerateTrendAudioInBuild))
-                StartIdleAudioPregeneration(trendOnly: true);
+                StartIdleAudioPregeneration(trendOnly: false);
         }
         else
         {
@@ -6204,10 +6205,23 @@ public class AIManager : MonoBehaviour
             List<(string text, int speakerId, string emotion)> missing = CollectMissingIdleLines(trendOnly);
             if (missing.Count == 0) break;
             Debug.Log($"{(trendOnly ? "記念日台本" : "雑談台本")}の音声を事前作成します: {missing.Count} 行（作成済みの行は飛ばします）");
+            int slowLines = 0;
             for (int i = 0; i < missing.Count; i++)
             {
+                float lineStartedAt = Time.realtimeSinceStartup;
                 yield return GenerateVoicevoxClip(missing[i].text, missing[i].speakerId, _ => { }, missing[i].emotion, diskOnly: true);
                 created++;
+                // 普段は1行数秒。何十秒もかかるのは、音声サーバーが極端に遅くなっているとき。
+                // 続けても終わらない（1行に何時間もかかる）ため、止めて知らせる。作成済みの分は残る。
+                slowLines = Time.realtimeSinceStartup - lineStartedAt > 30f ? slowLines + 1 : 0;
+                if (slowLines >= 3)
+                {
+                    idleAudioPregenerationCoroutine = null;
+                    Debug.LogWarning("Voice Box の合成が極端に遅くなったため、音声の事前作成を止めました" +
+                                     $"（{created} 行作成済み）。PC の負荷が高い可能性があります。" +
+                                     "重いアプリを閉じ、Voice Box を再起動してから、もう一度実行すると続きから作ります。");
+                    yield break;
+                }
                 if ((i + 1) % 50 == 0)
                     Debug.Log($"音声の事前作成: {i + 1}/{missing.Count} 行（{Time.realtimeSinceStartup - startedAt:0}秒経過）");
             }
