@@ -46196,37 +46196,6 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
---- !u!1 &1247493753
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1247493754}
-  m_Layer: 0
-  m_Name: SpawnPoint1
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1247493754
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1247493753}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -1.3499999, y: 61.25, z: 0.45000005}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 2078415852}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!23 &1252376147 stripped
 MeshRenderer:
   m_CorrespondingSourceObject: {fileID: -2473424575180118478, guid: 9881a911ec40bb74284ad99b56e16db0, type: 3}
@@ -57346,7 +57315,12 @@ MonoBehaviour:
   chatResponseToIdleDelaySeconds: 15
   idleConversationIntervalSeconds: 20
   idleConversationLinePauseSeconds: 0.55
-  idleConversationSwitchGapSeconds: 4
+  idleConversationSwitchGapSeconds: 6
+  idlePauseAfterNeutral: 0
+  idlePauseAfterJoy: 0.15
+  idlePauseAfterFun: 0.05
+  idlePauseAfterAngry: 0.7
+  idlePauseAfterSorrow: 1
   enableTrendGeneratedIdleConversations: 1
   trendGeneratedScriptPollSeconds: 2
   enableConversationMemory: 1
@@ -57522,7 +57496,7 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: fbd105b124224a6eac76d3c2e22e9de8, type: 3}
   m_PlayOnAwake: 0
-  m_Volume: 0.08
+  m_Volume: 0.15
   m_Pitch: 1
   Loop: 1
   Mute: 0
@@ -73958,37 +73932,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1901579982}
   m_Mesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
---- !u!1 &1911238851
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1911238852}
-  m_Layer: 0
-  m_Name: SpawnPoint2
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1911238852
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1911238851}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 1.3499999, y: 61.25, z: 0.45000005}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 2078415852}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1912546592
 GameObject:
   m_ObjectHideFlags: 0
@@ -79810,65 +79753,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2075678792}
   m_Mesh: {fileID: -3254591967430720901, guid: f257c391b052f444196e6e0ff159a721, type: 3}
---- !u!1 &2078415851
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 2078415852}
-  - component: {fileID: 2078415853}
-  - component: {fileID: 2078415854}
-  m_Layer: 0
-  m_Name: IceSurvivalBoard
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &2078415852
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2078415851}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 1.5, y: 0, z: 1.5}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 1247493754}
-  - {fileID: 1911238852}
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &2078415853
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2078415851}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9d1346d59c1d4f1f92ee35c4956cdef2, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: IceSurvival.Runtime::IceSurvivalManager
---- !u!114 &2078415854
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2078415851}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f3318ce73c021ba46a60c092bbc6d702, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: IceSurvival.Presentation::IceSurvivalArenaView
 --- !u!1 &2079509713
 GameObject:
   m_ObjectHideFlags: 0
@@ -106279,7 +106163,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4888017033694756405, guid: 886d4d3eda11f744481df3dc87c99269, type: 3}
       propertyPath: m_SizeDelta.y
-      value: 0
+      value: -90
       objectReference: {fileID: 0}
     - target: {fileID: 4888017033694756406, guid: 886d4d3eda11f744481df3dc87c99269, type: 3}
       propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
@@ -122405,7 +122289,6 @@ SceneRoots:
   - {fileID: 735929603}
   - {fileID: 315297169}
   - {fileID: 1051808221}
-  - {fileID: 2078415852}
   - {fileID: 1828433268}
   - {fileID: 774016060}
   - {fileID: 634952851}

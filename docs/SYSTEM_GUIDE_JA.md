@@ -116,7 +116,7 @@ Unity内で `127.0.0.1:8080` を待ち受けます。外部公開用サーバー
 - 設定の雛形は `config.example.json`。実運用用の `config.json` はローカル専用です。
 - 日次台本と英語字幕もOpenAI APIの `gpt-6-luna` で生成します。視聴者ID、会話履歴、ギフト、長期記憶はこの処理へ送りません。
 - 生成した台本は `persistentDataPath/aivtuber-trend-idle-scripts.archive.json` に最大50本まで保存し、超過分は古い台本から削除します。再生用キャッシュ `aivtuber-trend-idle-scripts.json` には当日分と過去分（合計最大50本）が入ります。
-- 旧形式（schemaVersion 18以前）のキャッシュと旧バックアップ `aivtuber-trend-idle-scripts.backup.json` は、ジェネレーター起動時に自動で削除されます。
+- 旧形式（schemaVersion 19以前）のキャッシュと旧バックアップ `aivtuber-trend-idle-scripts.backup.json` は、ジェネレーター起動時に自動で削除されます。
 - キャラクター設定: クロエはダウナー系（眠そうで気だるげ、低テンションでぼそっと核心を突く）。ルルはメスガキ（生意気に煽ってからかう、言い返されるとムキになる）。プロンプトは `trend_idle_script_generator.py` の `build_script_prompt` にあります。
 
 ### 3.8 配信用UI・ビジュアル・アバター補助

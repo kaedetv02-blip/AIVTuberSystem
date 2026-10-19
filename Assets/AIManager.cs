@@ -563,7 +563,13 @@ public class AIManager : MonoBehaviour
     [Tooltip("雑談の基本の間。長い説明・質問の後は少し長めにし、イベントは待たせません。")]
     [SerializeField, Range(0f, 3f)] private float idleConversationLinePauseSeconds = 0.75f;
     [Tooltip("1本の台本が終わってから、次の台本を始めるまでの間（秒）。話題の切り替わりを分かりやすくします。")]
-    [SerializeField, Range(0f, 15f)] private float idleConversationSwitchGapSeconds = 4f;
+    [SerializeField, Range(0f, 15f)] private float idleConversationSwitchGapSeconds = 6f;
+    [Tooltip("台詞の感情タグごとに、その台詞の後へ足す間（秒）。マイナスで短くなる。")]
+    [SerializeField, Range(-0.5f, 2f)] private float idlePauseAfterNeutral = 0f;
+    [SerializeField, Range(-0.5f, 2f)] private float idlePauseAfterJoy = 0.15f;
+    [SerializeField, Range(-0.5f, 2f)] private float idlePauseAfterFun = 0.05f;
+    [SerializeField, Range(-0.5f, 2f)] private float idlePauseAfterAngry = 0.7f;
+    [SerializeField, Range(-0.5f, 2f)] private float idlePauseAfterSorrow = 1.0f;
 
     [Header("日常雑談連動の待機雑談")]
     [Tooltip("起動時に外部ジェネレーターが作成した記念日台本（最大50本）を受け取り、待機雑談で再生します。")]
@@ -3416,12 +3422,13 @@ public class AIManager : MonoBehaviour
             if (index < dialogue.Length - 1 && !ShouldAbortIdleConversation())
             {
                 float pause = Mathf.Clamp(idleConversationLinePauseSeconds +
+                    GetIdlePauseForEmotion(dialogueEmotion) +
                     Mathf.Clamp01(spokenLine.Length / 45f) * 0.14f +
                     (spokenLine.Length <= 12 ? -0.12f : 0f) +
                     (spokenLine.EndsWith("？") || spokenLine.EndsWith("?") ? 0.08f : 0f) +
                     (spokenLine.Contains("……") || spokenLine.Contains("…") ? 0.1f : 0f) +
                     (spokenLine.Contains("ふふ") || spokenLine.Contains("あはは") || spokenLine.Contains("笑") ? 0.08f : 0f) +
-                    Random.Range(-0.08f, 0.12f), 0.2f, 1.3f);
+                    Random.Range(-0.08f, 0.12f), 0.2f, 2.2f);
                 float resumeAt = Time.unscaledTime + pause;
                 while (Time.unscaledTime < resumeAt && !ShouldAbortIdleConversation()) yield return null;
             }
@@ -3604,6 +3611,19 @@ public class AIManager : MonoBehaviour
         return GetNextTrendIdleConversation(trendCount);
     }
 
+    // 感情タグごとの追加の間。怒った・悲しい台詞の後は相手が受け止める間を長めにとる。
+    private float GetIdlePauseForEmotion(string emotion)
+    {
+        switch (emotion)
+        {
+            case "Joy": return idlePauseAfterJoy;
+            case "Fun": return idlePauseAfterFun;
+            case "Angry": return idlePauseAfterAngry;
+            case "Sorrow": return idlePauseAfterSorrow;
+            default: return idlePauseAfterNeutral;
+        }
+    }
+
     private void ResetIdleConversationSelectionPools()
     {
         preparedIdleDialogue = null;
@@ -3671,6 +3691,20 @@ public class AIManager : MonoBehaviour
         // 軽い戸惑い・驚き（丸目）
         if (ContainsAny(text, "えっ", "あれ", "どうしよう", "困る", "まって", "待って", "ほんと", "まじ", "やば", "違う", "だめ", "やめ", "気をつけ", "嘘でしょ", "まさか", "ええっ"))
             return "Fun";
+
+        // ダウナー系のクロエは口調が平坦なぶん、言葉から表情を拾う（Neutral タグの台詞だけが対象）。
+        if (isKuroeTurn)
+        {
+            // うんざり・面倒・呆れ（ジト目代わりの怒り表情）
+            if (ContainsAny(text, "めんど", "面倒", "だる", "うんざり", "はぁ", "勘弁", "意味ない", "無駄"))
+                return "Angry";
+            // 小さく笑う・少し興味が湧く・認める
+            if (ContainsAny(text, "ふっ", "ふふ", "悪くない", "いいじゃん", "嫌いじゃない", "面白", "おもしろ", "興味", "好き", "楽"))
+                return "Joy";
+            // 意外・ちょっと驚く
+            if (ContainsAny(text, "へえ", "へぇ", "意外", "え、", "そうなの", "初耳", "知らなかった"))
+                return "Fun";
+        }
 
         return "Neutral";
     }

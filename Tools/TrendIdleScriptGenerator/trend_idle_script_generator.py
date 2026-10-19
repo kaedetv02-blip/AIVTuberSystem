@@ -49,8 +49,9 @@ class DailyBoundedLogHandler(RotatingFileHandler):
 
 LOGGER = logging.getLogger("trend_idle_scripts")
 # Version 19: rolling archive (max 50) + ダウナー系クロエ / メスガキのルル.
+# Version 20: クロエの表情（感情タグ）を豊かにした台本。
 # Caches written by older versions are deleted on start-up and never replayed.
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 
 from anniversary_source import acquire_anniversary_facts
 JST = timezone(timedelta(hours=9), name="JST")
@@ -68,6 +69,8 @@ MIN_OPENAI_SCRIPT_MAX_TOKENS = 8000
 MIN_CONTENTFUL_LINES_PER_SCRIPT = 18
 MAX_LOW_INFORMATION_LINES_PER_SCRIPT = 7
 MAX_SHARED_MEANINGFUL_LINES_BETWEEN_SCRIPTS = 3
+# クロエ（15行）のうち、Neutral 以外の感情タグを最低この行数は使う（表情を変化させる）。
+MIN_KUROE_EXPRESSIVE_LINES = 5
 DEFAULT_OPENAI_MAX_REQUESTS_PER_MINUTE = 5
 
 CHARACTER_INTERESTS = """クロエ: プログラミング、ゲーム、漫画・アニメ、機械工学。
@@ -288,7 +291,7 @@ def build_script_prompt(
 - ルルの口調: 生意気な煽りとからかい。「えー、クロエってばそんなことも知らないの？」「よわよわじゃん」「ざぁこ」「ぷぷっ」のように、相手を小馬鹿にして得意げになる台詞を各台本で3〜5回入れる。言い回しは題材ごとに変え、毎回同じ決め台詞を並べない。テンションは高め。
 - ルルのメスガキらしさ: 自分のほうが上だとアピールし、クロエを焚きつけて反応させようとする。クロエが乗ってこないと拍子抜けして「ちょっと、反応うすっ」とムキになり、さらに煽る。正論や的確な一言で返されると一瞬むっとして（[Angry]）、負け惜しみや話のすり替えで開き直る。たまにぽろっと素直になる落差も作る。煽りはじゃれ合いの範囲にとどめ、人格否定・容姿いじり・差別・本気の悪意にしない。
 - 掛け合いの軸は「ハイテンションで煽るルル」と「低テンションで受け流すクロエ」の温度差。ルルが盛り上げようとするほどクロエは省エネで返し、最後はクロエのぼそっとした一言でルルが言い負かされる、または二人とも少しだけ歩み寄る。毎回同じ順番の型にせず、題材に合わせて崩す。
-- 感情タグの目安: クロエは基本 [Neutral]、本気でだるい時は [Sorrow]、少しだけ興味が湧いた・小さく笑う時は [Joy]、うんざりした時は [Angry]。ルルは煽り・からかいは [Fun]、勝ち誇りは [Joy]、言い負かされた時は [Angry]、しょげた時は [Sorrow]。
+- 感情タグの目安: クロエは口調こそ低テンションだが、表情（感情タグ）は豊かに変える。クロエの15行のうち [Neutral] は半分以下にし、[Joy]・[Fun]・[Angry] を中心に3種類以上を使い分ける。少し興味が湧いた・小さく笑う・納得した時は [Joy]、意外だった・ちょっと驚いた・面白がった時は [Fun]、面倒・だるい・うんざり・呆れた時は [Angry]、[Sorrow] は本当に困り果てた時だけにする。ルルは煽り・からかいは [Fun]、勝ち誇りは [Joy]、言い負かされた時は [Angry]、しょげた時は [Sorrow]。
 - 人間らしさはフィラーの水増しで作らない。相手の言葉を一語拾って返す、言いかけて訂正する、話を戻す、短い即答と少し長い弁明を混ぜる。整いすぎた作文、二人そろっての一般論、毎回の感動的なまとめを避ける。
 - 比喩、擬人化、物へのあだ名、実在しない役職や部署への言い換えは禁止する。終盤は小さく言い負かされる、条件を変える、具体的な行動へ戻るなど題材に合う終わり方を選ぶ。同じオチや口癖を全台本に配らない。
 - 安全: メスガキ要素は「生意気・煽り・からかい」に限定し、性的な表現やほのめかし、幼さを強調する表現は一切入れない。ダウナー要素は気だるさ・面倒くささ・眠さに限定し、落ち込み・自己否定・心身の不調を思わせる描写にしない。現実の危険行為、視聴者への脅しや課金の強要を笑いにしない。「♡」「w」「（笑）」などの記号は使わない。
@@ -538,6 +541,18 @@ def validate_script_quality(
     low_information_count = sum(is_low_information_dialogue(line) for line in lines)
     if low_information_count > MAX_LOW_INFORMATION_LINES_PER_SCRIPT:
         return f"抽象的な相づちが多すぎる（{low_information_count}/30）"
+
+    kuroe_emotions = [
+        match.group(1)
+        for line in lines
+        for match in [re.match(r"K:\[(Joy|Angry|Sorrow|Fun|Neutral)\]", line)]
+        if match
+    ]
+    kuroe_expressive = [emotion for emotion in kuroe_emotions if emotion != "Neutral"]
+    if kuroe_emotions and (
+        len(kuroe_expressive) < MIN_KUROE_EXPRESSIVE_LINES or len(set(kuroe_expressive)) < 2
+    ):
+        return f"クロエの表情変化が少ない（Neutral以外 {len(kuroe_expressive)}/{len(kuroe_emotions)}行）"
 
     ambiguous_ruru_pattern = re.compile(
         r"(?:任命|採用面接|昇進|降格|配置転換|人事|部署|勤務状況|夜勤専任|"
@@ -797,6 +812,7 @@ def generate_scripts_with_openai(
                     "全行に感情タグ付きで最初から作り直してください。抽象的な相づちを減らし、"
                     "最初の6行で日常の何について話しているかを具体的に示してください。"
                     "ダウナーで気だるいクロエと、生意気に煽るメスガキのルルの温度差をはっきり描き分けてください。"
+                    "クロエの感情タグは Neutral を半分以下にし、Joy・Fun・Angry などで表情を変えてください。"
                 )
             try:
                 raw = openai_generate(openai_api_key, openai_model, prompt, timeout, max_tokens)

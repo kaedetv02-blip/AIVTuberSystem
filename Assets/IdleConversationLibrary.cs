@@ -13,8 +13,8 @@ public static class IdleConversationLibrary
     // v4 は日本語の読み上げ台詞と英語字幕を一対一で保持する。
     // 旧キャッシュには英語字幕がないため、当日分でも再利用しない。
     // v15 はVoice Boxの自然なアクセントを保つため、読み上げ本文を通常の日本語に戻す。
-    // v18 は最大50本のアーカイブ。v19 はダウナー系クロエ／メスガキのルルの台本。v18以前は再生しない。
-    public const int GeneratedCacheSchemaVersion = 19;
+    // v18 は最大50本のアーカイブ。v19 はダウナー系クロエ／メスガキのルルの台本。v20 はクロエの表情変化を増やした台本。v19以前は再生しない。
+    public const int GeneratedCacheSchemaVersion = 20;
     // API混雑などで一部だけ生成できた日も、正常な台本が1本あれば採用する。
     public const int MinimumRuntimeGeneratedScriptCount = 1;
     public static bool IsSupportedGeneratedCacheSchema(int version) =>
