@@ -57085,7 +57085,7 @@ MonoBehaviour:
   voiceDiskCacheKeepDays: 7
   speechPronunciations: []
   voiceVolumeGain: 1.3
-  voicePlaybackVolume: 0.75
+  voicePlaybackVolume: 0.65
   kuroeVoiceVolumeMultiplier: 1.08
   kuroeCoinCount: 0
   ruruCoinCount: 0
