@@ -1,0 +1,12 @@
+Fix closed eyes, lashes, Ruru mouth and Kuroe smile
+
+- Ruru (v32): rebuilt closed-eye lids with collapsed lash band, closed fill,
+  hanging lower lashes and thicker closed band; rebuilt mouth shape keys
+  (A/I/U/E/O, Joy/Angry/Sad/Surprised) with mouth cavity and tongue; fixed the
+  long strip stretching from the back of the head (cavity fallback bug).
+- Kuroe: hanging lower lashes on Blink_L/Blink_R/Eye_Joy; Eye_Joy scaled x1.25
+  so the smile fully closes the eyes at smileExpressionWeight 0.8.
+- Add optional RuruEyeHideOnBlink helper script (not attached).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018UGsqz6Uqc1kjh4CjdfAwk

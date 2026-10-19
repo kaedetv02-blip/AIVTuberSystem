@@ -163,7 +163,7 @@ public static class TrendIdleScriptGeneratorLauncher
             "Tools", "TikTokLiveBridge", ".venv", "Scripts", "python.exe");
         if (!File.Exists(pythonPath) || !File.Exists(scriptPath) || !File.Exists(configPath))
         {
-Debug.LogWarning("日常雑談雑談は未設定のため、既存台本を使用します。AIVTuber > 日常雑談雑談 > 設定ファイルを作成 を実行してください。");
+Debug.LogWarning("記念日雑談は未設定のため、保存済みの記念日台本を使用します。AIVTuber > 記念日雑談 > 設定ファイルを作成 を実行してください。");
             return;
         }
 
@@ -178,14 +178,14 @@ Debug.LogWarning("日常雑談雑談は未設定のため、既存台本を使�
 
         if (!TryGetOpenAiSettings(configPath, out string openAiApiKey, out string openAiModel))
         {
-            Debug.LogWarning("日常雑談はOpenAI APIキーを取得できないため、既存台本を使用します。AIManager または config.json の OpenAI API Key を確認してください。");
+            Debug.LogWarning("記念日雑談はOpenAI APIキーを取得できないため、保存済みの記念日台本を使用します。AIManager または config.json の OpenAI API Key を確認してください。");
             return;
         }
 
         try
         {
-            // 日付が変わっても前回の生成台本キャッシュは削除せず維持する。
-            // 新しい台本が生成完了した時点でPython側がアトミックに差し替える。
+            // 日付が変わっても保存済みの記念日台本（最大50本）は維持し、
+            // Python側が新しい台本を追加して古い台本から削除する。
             generatorTargetJstDate = targetJstDate;
             ProcessStartInfo startInfo = new ProcessStartInfo
             {
@@ -206,7 +206,7 @@ Debug.LogWarning("日常雑談雑談は未設定のため、既存台本を使�
         }
         catch (Exception exception)
         {
-            Debug.LogWarning("日常雑談雑談を開始できませんでした。既存台本を使用します: " + exception.Message);
+            Debug.LogWarning("記念日雑談を開始できませんでした。保存済みの記念日台本を使用します: " + exception.Message);
         }
     }
 
@@ -291,7 +291,7 @@ public sealed class TrendIdleScriptGeneratorBuildPackager : IPostprocessBuildWit
         string playerDirectory = Path.GetDirectoryName(report.summary.outputPath);
         if (string.IsNullOrEmpty(playerDirectory) || !Directory.Exists(sourceDirectory))
         {
-            Debug.LogError("日常雑談雑談ジェネレーターをパッケージできませんでした。");
+            Debug.LogError("記念日雑談ジェネレーターをパッケージできませんでした。");
             return;
         }
 
@@ -301,7 +301,7 @@ public sealed class TrendIdleScriptGeneratorBuildPackager : IPostprocessBuildWit
         }
         catch (Exception exception)
         {
-            Debug.LogError("日常雑談雑談ジェネレーターのパッケージに失敗しました: " + exception.Message);
+            Debug.LogError("記念日雑談ジェネレーターのパッケージに失敗しました: " + exception.Message);
         }
     }
 

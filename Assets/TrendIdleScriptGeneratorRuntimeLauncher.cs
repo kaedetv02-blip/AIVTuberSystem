@@ -7,8 +7,8 @@ using Debug = UnityEngine.Debug;
 
 /// <summary>
 /// Starts the anniversary-derived idle script generator for a Windows player.
-/// The generator writes only a validated JSON cache; AIManager keeps using
-/// built-in scripts until that cache becomes available.
+/// The generator writes a validated JSON cache (today's scripts plus at most
+/// 50 archived scripts); AIManager plays whatever that cache contains.
 /// </summary>
 public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
 {
@@ -97,7 +97,7 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
         {
             Debug.LogWarning(
                 "記念日雑談ジェネレーターを起動しません。Tools/TrendIdleScriptGenerator/config.json と " +
-                "Tools/TikTokLiveBridge/.venv/Scripts/python.exe を確認してください。既存台本を使用します。");
+                "Tools/TikTokLiveBridge/.venv/Scripts/python.exe を確認してください。保存済みの記念日台本を使用します。");
             return;
         }
 
@@ -112,12 +112,12 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
 
         if (!TryGetOpenAiSettings(configPath, out string openAiApiKey, out string openAiModel))
         {
-            Debug.LogWarning("記念日雑談はOpenAI APIキーを取得できないため、既存台本を使用します。AIManager または config.json の OpenAI API Key を確認してください。");
+            Debug.LogWarning("記念日雑談はOpenAI APIキーを取得できないため、保存済みの記念日台本を使用します。AIManager または config.json の OpenAI API Key を確認してください。");
             return;
         }
 
-        // 日付が変わっても前回の生成台本キャッシュは削除せず維持する。
-        // 新しい台本が生成完了した時点でPython側がアトミックに差し替える。
+        // 日付が変わっても保存済みの記念日台本（最大50本）は維持し、
+        // Python側が新しい台本を追加して古い台本から削除する。
 
         try
         {
@@ -139,7 +139,7 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
 
             if (generatorProcess == null)
             {
-                Debug.LogWarning("記念日雑談ジェネレーターを開始できませんでした。既存台本を使用します。");
+                Debug.LogWarning("記念日雑談ジェネレーターを開始できませんでした。保存済みの記念日台本を使用します。");
                 return;
             }
 
@@ -148,20 +148,7 @@ public sealed class TrendIdleScriptGeneratorRuntimeLauncher : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogWarning("記念日雑談ジェネレーターを開始できませんでした。既存台本を使用します: " + exception.Message);
-        }
-    }
-
-    private static void ClearOldGeneratedFiles(string cachePath, string statusPath)
-    {
-        try
-        {
-            if (File.Exists(cachePath)) File.Delete(cachePath);
-            if (File.Exists(statusPath)) File.Delete(statusPath);
-        }
-        catch (Exception exception)
-        {
-Debug.LogWarning("前回の日常雑談台本キャッシュを消去できませんでした: " + exception.Message);
+            Debug.LogWarning("記念日雑談ジェネレーターを開始できませんでした。保存済みの記念日台本を使用します: " + exception.Message);
         }
     }
 

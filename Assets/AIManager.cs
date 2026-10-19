@@ -340,23 +340,24 @@ public class AIManager : MonoBehaviour
     [Header("OpenAI Fast mode・ストリーミング")]
     [Tooltip("OpenAIのPriority service tierを要求します。プロジェクトにPriority利用枠がない場合だけ、自動で通常tierへ安全にフォールバックします。")]
     public bool enableOpenAiFastMode = true;
-    [Tooltip("通常チャットをSSEストリーミングで受信し、文末単位でIrodori-TTS合成を先行開始します。ギフト・台本生成は従来の完全応答方式を維持します。")]
+    [Tooltip("通常チャットをSSEストリーミングで受信し、文末単位でVoice Box (VOICEVOX) 合成を先行開始します。ギフト・台本生成は従来の完全応答方式を維持します。")]
     public bool enableOpenAiStreamingForChat = true;
     [Range(1, 3)]
-    [Tooltip("同時にIrodori-TTSへ送る文の最大数です。GPUメモリを抑えるため1を推奨します。")]
-    public int maxParallelIrodoriChunks = 1;
-    [Tooltip("返答待ちの間、事前に合成した短いフィラーを音声だけで鳴らします。Irodori-TTSが起動していない場合や事前合成前は自動で省略します。")]
+    [Tooltip("同時にVoice Boxへ送る文の最大数です。")]
+    [FormerlySerializedAs("maxParallelIrodoriChunks")]
+    public int maxParallelVoiceChunks = 1;
+    [Tooltip("返答待ちの間、事前に合成した短いフィラーを音声だけで鳴らします。Voice Boxが起動していない場合や事前合成前は自動で省略します。")]
     public bool enableImmediateVoiceFiller = true;
     [Range(0.05f, 0.6f)]
     public float immediateVoiceFillerVolume = 0.28f;
 
-    [Header("Irodori-TTS設定")]
-    public string irodoriTtsUrl = "http://127.0.0.1:8088";
-    public string irodoriModel = "irodori-tts";
-    public string kuroeVoiceId = "kuroe";
-    public string ruruVoiceId = "ruru";
-    [Tooltip("採用したVoice Designのcaptionとseedを直接使用します。AI生成サンプルの再クローンによる発音劣化を避けるため、通常はONを推奨します。")]
-    public bool useDirectIrodoriVoiceDesign = false;
+    [Header("Voice Box (VOICEVOX) 設定")]
+    [FormerlySerializedAs("irodoriTtsUrl")]
+    public string voicevoxUrl = "http://127.0.0.1:50021";
+    [Tooltip("クロエの話者ID（Voice BoxのスタイルID）")]
+    public int kuroeSpeakerId = 47;
+    [Tooltip("ルルの話者ID（Voice BoxのスタイルID）")]
+    public int ruruSpeakerId = 58;
 
     [Header("Azure Speech: 視聴者チャット読み上げ")]
     [Tooltip("視聴者コメントをAzure Speechで読み上げてから、クロエまたはルルが返信します。キー未設定時は読み上げだけを安全に省略します。")]
@@ -379,38 +380,36 @@ public class AIManager : MonoBehaviour
     [Header("聞き取りやすい発話")]
     [Range(0.75f, 1.1f)] public float conversationSpeechSpeed = 1f;
     [Range(0f, 0.04f)] public float speechSpeedVariation = 0f;
-    [Tooltip("雑談の音声を何行先まで先に合成しておくか。小さいほどGPUを休ませられる（合成が再生より遅いPCでは大きく）")]
-    [Range(1, 30)] public int irodoriPrefetchLookahead = 4;
-    [Tooltip("合成した音声をファイルに保存して、次からはサーバーへ送らずに再生する（同じ台詞・声・感情・話速のとき）")]
-    public bool useIrodoriDiskCache = true;
-    [Tooltip("声の参考音声やモデルを入れ替えたら値を変える（古い保存音声を使わなくなる）")]
-    public string irodoriDiskCacheVersion = "v1";
+    [Tooltip("雑談の音声を何行先まで先に合成しておくか。小さいほど負荷を抑えられます。")]
+    [FormerlySerializedAs("irodoriPrefetchLookahead")]
+    [Range(1, 30)] public int voicePrefetchLookahead = 4;
+    [Tooltip("合成した音声をファイルに保存して、次からはサーバーへ送らずに再生する（同じ台詞・話者・話速のとき）")]
+    [FormerlySerializedAs("useIrodoriDiskCache")]
+    public bool useVoiceDiskCache = true;
+    [Tooltip("話者やモデルを入れ替えたら値を変える（古い保存音声を使わなくなる）")]
+    [FormerlySerializedAs("irodoriDiskCacheVersion")]
+    public string voiceDiskCacheVersion = "v1";
     [Tooltip("その日の記念日台本が読み込まれたら、まだ無い台詞の音声を自動で作っておく（エディターの Play 中）")]
     public bool autoPregenerateTrendAudio = true;
-    [Tooltip("ビルド版（配信本番）でも自動で作る。配信中に GPU を使うので通常はオフ")]
+    [Tooltip("ビルド版（配信本番）でも自動で作る。配信中に処理を行うので通常はオフ")]
     public bool autoPregenerateTrendAudioInBuild = false;
-    [Tooltip("今の台本で使わない保存音声（過去の記念日台本・チャット返信など）を、この日数使わなかったら削除する。0 で削除しない")]
-    [Min(0)] public int irodoriDiskCacheKeepDays = 7;
+    [Tooltip("今の台本で使わない保存音声（上限50本から外れた古い記念日台本・チャット返信など）を、この日数使わなかったら削除する。0 で削除しない")]
+    [FormerlySerializedAs("irodoriDiskCacheKeepDays")]
+    [Min(0)] public int voiceDiskCacheKeepDays = 7;
     [Tooltip("音声だけに適用する読み辞書。字幕の表記は変えません。長い語句を優先します。")]
     public List<SpeechPronunciationRule> speechPronunciations = new List<SpeechPronunciationRule>();
     [Range(1f, 4f)]
-    [Tooltip("Irodori-TTS音声の聞こえやすさを上げるコンプレッサー量です。音割れを避けながら小さい声を持ち上げます。")]
+    [Tooltip("音声の聞こえやすさを上げるコンプレッサー量です。音割れを避けながら小さい声を持ち上げます。")]
     public float voiceVolumeGain = 1f;
     [Range(0.1f, 1f)]
-    [Tooltip("Irodori-TTSセリフの最終再生音量です。BGMとのバランスを調整します。")]
+    [Tooltip("セリフの最終再生音量です。BGMとのバランスを調整します。")]
     public float voicePlaybackVolume = 0.7f;
     [Range(1f, 1.25f)]
     [Tooltip("クロエの声をルルと揃えるための微調整です。")]
     public float kuroeVoiceVolumeMultiplier = 1.08f;
     [Range(0.1f, 1f)]
-    [Tooltip("ミニゲーム中のIrodori-TTS再生音量です。ゲームBGM・効果音に埋もれないよう通常時より大きくします。")]
+    [Tooltip("ミニゲーム中の音声再生音量です。ゲームBGM・効果音に埋もれないよう通常時より大きくします。")]
     public float gameVoicePlaybackVolume = 0.95f;
-    [Header("Irodori-TTS 感情表現")]
-    [Tooltip("AIと雑談の感情に合わせた自然言語キャプションをIrodori-TTSへ送ります。")]
-    public bool enableIrodoriEmotionExpression = true;
-    [Range(0f, 1.5f)]
-    [Tooltip("感情による声の変化量です。1で標準、上げるほど表現が強くなります。")]
-    public float irodoriEmotionIntensity = 0.85f;
     [Header("累計ギフトコイン")]
     [FormerlySerializedAs("kuroeScore")]
     [Tooltip("クロエ宛に届いたTikTokギフトの累計コイン数です。ラウンドではリセットしません。")]
@@ -518,7 +517,7 @@ public class AIManager : MonoBehaviour
     [Header("BGM用スピーカーと専用BGM")]
     public AudioSource bgmAudioSource;
     [Range(0f, 1f)]
-    [Tooltip("ダンス中に流れるBGMの音量です。Irodori-TTSより少し控えめな音量にします。")]
+    [Tooltip("ダンス中に流れるBGMの音量です。Voice Boxより少し控えめな音量にします。")]
     public float danceBgmVolume = 0.22f;
     [Tooltip("ダンスのアニメーションと同じ順番で曲をセットしてください")]
     public AudioClip[] kuroeBGMs;
@@ -569,7 +568,7 @@ public class AIManager : MonoBehaviour
     [SerializeField, Range(0f, 3f)] private float idleConversationLinePauseSeconds = 0.75f;
 
     [Header("日常雑談連動の待機雑談")]
-    [Tooltip("起動時に外部ジェネレーターが作成した台本を受け取り、取得成功時だけ既存台本より優先します。失敗時は既存台本をそのまま使います。")]
+    [Tooltip("起動時に外部ジェネレーターが作成した記念日台本（最大50本）を受け取り、待機雑談で再生します。")]
     public bool enableTrendGeneratedIdleConversations = true;
     [Tooltip("生成済み台本キャッシュを確認する間隔です。起動中に生成が終わると、次の台本選択から自動で切り替わります。")]
     [Range(0.5f, 10f)] public float trendGeneratedScriptPollSeconds = 2f;
@@ -767,7 +766,7 @@ public class AIManager : MonoBehaviour
     private sealed class StreamingVoiceSession
     {
         public bool isKuroeSpeaker;
-        public string voiceId;
+        public int speakerId;
         public string emotion;
         public AudioSource audio;
         public readonly List<StreamingVoiceChunk> chunks = new List<StreamingVoiceChunk>();
@@ -868,18 +867,10 @@ public class AIManager : MonoBehaviour
     private float lastGiftNominationTime = 0f;
     private float lastChatResponseTime = -999f;
     private float nextIdleConversationTime = 0f;
-    // トレンド台本:ローカル台本を 7:3 で選ぶための10枠シャッフルです。
-    // true はトレンド台本、false はローカル台本を表します。
-    private const int TrendIdleConversationSlotsPerRound = 7;
-    private const int LocalIdleConversationSlotsPerRound = 3;
-    private readonly List<bool> remainingIdleConversationSourceSlots = new List<bool>();
-    // 各ソース内では、使い切るまで同じ台本を再生しない。
+    // 記念日台本（最大50本のアーカイブ）は、使い切るまで同じ台本を再生しない。
     private readonly List<int> remainingTrendIdleConversationSetIndices = new List<int>();
-    private readonly List<int> remainingLocalIdleConversationSetIndices = new List<int>();
     private int lastTrendIdleConversationSetIndex = -1;
-    private int lastLocalIdleConversationSetIndex = -1;
     private static readonly System.Random systemRng = new System.Random(System.Guid.NewGuid().GetHashCode() ^ (int)System.DateTime.UtcNow.Ticks);
-    private int idleConversationRoundNumber = 0;
     private bool idleDanceDemoPlayedThisRest;
     private Coroutine idleDanceDemoCoroutine;
     private float lastCompletedIdleConversationTime = float.NegativeInfinity;
@@ -933,7 +924,7 @@ public class AIManager : MonoBehaviour
     private AudioClip kuroeImmediateVoiceFillerClip;
     private AudioClip ruruImmediateVoiceFillerClip;
     private bool immediateVoiceFillerWarmupStarted;
-    // SSEヘッダーを受信した時点から、最初のIrodori-TTSチャンクを待つ間だけ表情を先行させる。
+    // SSEヘッダーを受信した時点から、最初のVoice Boxチャンクを待つ間だけ表情を先行させる。
     private bool kuroeStreamingExpressionPrimed;
     private bool ruruStreamingExpressionPrimed;
     private StreamingVoiceSession activeStreamingVoiceSession;
@@ -966,23 +957,23 @@ public class AIManager : MonoBehaviour
 
     private Coroutine currentChatCoroutine = null;
     private Coroutine idleConversationCoroutine = null;
-    // 現在の台詞の再生中に、次の雑談台詞をIrodori-TTSで先読みする。
+    // 現在の台詞の再生中に、次の雑談台詞をVoice Boxで先読みする。
     private Coroutine idleConversationPrefetchCoroutine = null;
     // 先読みを止めるときは StopCoroutine せず番号を進める。合成中の1行は完走させてキャッシュへ残す
     // （サーバーはどのみち計算を続けるため、捨てると再開時にもう一度待つことになる）。
     private int idleConversationPrefetchGeneration;
     // 今の雑談の先読みが終わった後に、次の雑談を選んで冒頭の台詞を先に合成しておく
     private string[] preparedIdleDialogue;
-    // 同じ台詞・声・感情の音声はサーバーへ送らず再利用する（固定seedなので結果は同じ）
-    private const int IrodoriClipCacheCapacity = 96;
-    private readonly Dictionary<string, LinkedListNode<KeyValuePair<string, AudioClip>>> irodoriClipCache =
+    // 同じ台詞・話者・話速の音声はサーバーへ送らず再利用する
+    private const int VoiceClipCacheCapacity = 96;
+    private readonly Dictionary<string, LinkedListNode<KeyValuePair<string, AudioClip>>> voiceClipCache =
         new Dictionary<string, LinkedListNode<KeyValuePair<string, AudioClip>>>();
-    private readonly LinkedList<KeyValuePair<string, AudioClip>> irodoriClipLru =
+    private readonly LinkedList<KeyValuePair<string, AudioClip>> voiceClipLru =
         new LinkedList<KeyValuePair<string, AudioClip>>();
     // 同じ音声を合成中なら、二重に送らず完了を待ってキャッシュから受け取る
     // （値は送信開始時刻。止められたコルーチンで消し忘れても、古い記録は無視する）
-    private readonly Dictionary<string, float> irodoriClipRequestsInFlight = new Dictionary<string, float>();
-    private const float IrodoriInFlightWaitSeconds = 50f;
+    private readonly Dictionary<string, float> voiceClipRequestsInFlight = new Dictionary<string, float>();
+    private const float VoiceInFlightWaitSeconds = 50f;
     // 視聴者チャット／ギフトで雑談が割り込まれても、別の台本へ進めず同じ台本の
     // 未再生行から再開するための進行状況です。next は「まだ読み上げていない行」です。
     private string[] activeIdleConversationDialogue;
@@ -2585,7 +2576,7 @@ public class AIManager : MonoBehaviour
             ManageExpressions();
             UpdateJapaneseSubtitleVisibility();
 
-            // ミニゲーム中もギフト待機列を処理する（ダンスはスキップし、既存のセリフ生成・Irodori-TTS・字幕ロジックで叫びリアクション）
+            // ミニゲーム中もギフト待機列を処理する（ダンスはスキップし、既存のセリフ生成・Voice Box・字幕ロジックで叫びリアクション）
             if (!isProcessingAction)
             {
                 DiscardExpiredPendingActions();
@@ -2864,7 +2855,7 @@ public class AIManager : MonoBehaviour
 
     /// <summary>
     /// ミニゲーム演出専用の定型台詞。AI生成を通さず、呼称を含む台詞を
-    /// 既存のIrodori-TTS・字幕パイプラインで順に読み上げます。
+    /// 既存のVoice Box・字幕パイプラインで順に読み上げます。
     /// </summary>
     public void EnqueuePreparedGameLine(bool isKuroeSpeaker, string line, string emotion = "Joy", string subtitle = null)
     {
@@ -2924,14 +2915,14 @@ public class AIManager : MonoBehaviour
                 break;
             }
 
-            string voiceId = request.isKuroeSpeaker ? kuroeVoiceId : ruruVoiceId;
+            int speakerId = request.isKuroeSpeaker ? kuroeSpeakerId : ruruSpeakerId;
             // 定型台詞も通常チャットと同じ表情経路へ通す。以前の再生の表情を
             // 引き継がず、驚きは軽い Fun 表情として扱う。
             string faceEmotion = ResolveNaturalFaceEmotion(request.line, request.emotion);
             if (request.isKuroeSpeaker) currentKuroeEmotion = faceEmotion;
             else currentRuruEmotion = faceEmotion;
             AudioClip clip = null;
-            yield return StartCoroutine(GenerateIrodoriClip(request.line, voiceId, generated => clip = generated, request.emotion));
+            yield return StartCoroutine(GenerateVoicevoxClip(request.line, speakerId, generated => clip = generated, request.emotion));
 
             // 音声生成中に休憩フェーズへ移行した場合は再生せず破棄
             if (!streamGameActive || (PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase != StreamPhase.GamePhase) || clip == null || targetAudio == null)
@@ -3259,23 +3250,6 @@ public class AIManager : MonoBehaviour
             return;
         }
 
-        // ローカル台本も実際の台詞から話題概要を自動生成し、視聴者チャットの
-        // 「今何の話？」や関連コメントに自然につなげる。
-        if (IdleConversationLibrary.TryGetLocalConversationInfo(
-            dialogue, out topic, out summary, out imageSearchKeyword))
-        {
-            latestIdleConversationTopic = SanitizeConversationContextText(topic, 100);
-            latestIdleConversationTopicSummary = SanitizeConversationContextText(summary, 240);
-            latestIdleConversationImageSearchKeyword = imageSearchKeyword;
-            latestIdleConversationTopicTime = Time.unscaledTime;
-            TopicFrameImageController.SetTopic(
-                latestIdleConversationTopic,
-                latestIdleConversationTopicSummary,
-                displayContext,
-                imageSearchKeyword);
-            return;
-        }
-
         // 台本情報を作れない場合だけ、前の話題を誤って回答しないよう消去する。
         latestIdleConversationTopic = string.Empty;
         latestIdleConversationTopicSummary = string.Empty;
@@ -3465,14 +3439,14 @@ public class AIManager : MonoBehaviour
 
     private IEnumerator WarmUpImmediateVoiceFillers()
     {
-        // フィラーは返答を待たせないための任意演出です。起動中のIrodori-TTSで
+        // フィラーは返答を待たせないための任意演出です。起動中のVoice Boxで
         // 事前合成できた場合だけ使用し、失敗時は通常のストリーミング応答を続けます。
         AudioClip kuroeClip = null;
-        yield return StartCoroutine(GenerateIrodoriClip("えーっとね…", kuroeVoiceId, result => kuroeClip = result, "Neutral"));
+        yield return StartCoroutine(GenerateVoicevoxClip("えーっとね…", kuroeSpeakerId, result => kuroeClip = result, "Neutral"));
         kuroeImmediateVoiceFillerClip = kuroeClip;
 
         AudioClip ruruClip = null;
-        yield return StartCoroutine(GenerateIrodoriClip("えっとねぇ…", ruruVoiceId, result => ruruClip = result, "Neutral"));
+        yield return StartCoroutine(GenerateVoicevoxClip("えっとねぇ…", ruruSpeakerId, result => ruruClip = result, "Neutral"));
         ruruImmediateVoiceFillerClip = ruruClip;
     }
 
@@ -3607,7 +3581,7 @@ public class AIManager : MonoBehaviour
             }
         }
 
-        // 一つ先だけでは短い台詞でIrodori-TTS合成が追いつかず、無音が長くなることがある。
+        // 一つ先だけでは短い台詞でVoice Box合成が追いつかず、無音が長くなることがある。
         // 先頭の台詞を再生した直後から、残りの音声を順番に先読みして待ち時間を吸収する。
         Dictionary<int, AudioClip> prefetchedClips = new Dictionary<int, AudioClip>();
         HashSet<int> completedPrefetchIndices = new HashSet<int>();
@@ -3637,15 +3611,12 @@ public class AIManager : MonoBehaviour
             AudioClip clip = null;
             if (index == startLineIndex)
             {
-                string voiceId = isKuroeTurn ? kuroeVoiceId : ruruVoiceId;
-                yield return GenerateIdleConversationClip(IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine), voiceId, result => clip = result, dialogueEmotion);
+                int speakerId = isKuroeTurn ? kuroeSpeakerId : ruruSpeakerId;
+                yield return GenerateIdleConversationClip(IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine), speakerId, result => clip = result, dialogueEmotion);
             }
             else
             {
                 // 先読みがまだ終わっていない場合だけ待つ。通常は数台詞先まで準備済み。
-                // 先読み側のUnityWebRequestには300秒のタイムアウトがある。ここで別の
-                // 短い期限を設けて再送すると、サーバー側では最初の推論が継続したまま
-                // 同じ行がキューへ重複し、低VRAM環境で無音時間がさらに伸びてしまう。
                 while (!completedPrefetchIndices.Contains(index) && !ShouldAbortIdleConversation())
                     yield return null;
                 if (ShouldAbortIdleConversation())
@@ -3658,9 +3629,9 @@ public class AIManager : MonoBehaviour
                 prefetchedClips.TryGetValue(index, out clip);
                 if (clip == null)
                 {
-                    // 一時的なIrodori-TTS失敗時だけ、その行を一度だけ再試行する。
-                    string voiceId = isKuroeTurn ? kuroeVoiceId : ruruVoiceId;
-                    yield return GenerateIdleConversationClip(IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine), voiceId, result => clip = result, dialogueEmotion);
+                    // 一時的なVoice Box失敗時だけ、その行を一度だけ再試行する。
+                    int speakerId = isKuroeTurn ? kuroeSpeakerId : ruruSpeakerId;
+                    yield return GenerateIdleConversationClip(IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine), speakerId, result => clip = result, dialogueEmotion);
                 }
             }
 
@@ -3672,7 +3643,7 @@ public class AIManager : MonoBehaviour
             }
 
             // 先頭台詞の準備が終わった時点で、残りを順番に合成する。
-            // 同時リクエストでIrodori-TTSを詰まらせないよう、先読みは一つのコルーチンだけで行う。
+            // 同時リクエストでVoice Boxを詰まらせないよう、先読みは一つのコルーチンだけで行う。
             // 先頭クリップの取得に失敗した場合でも、以降の台詞を待ち続けないよう必ず開始する。
             if (index == startLineIndex && startLineIndex < dialogue.Length - 1)
             {
@@ -3816,7 +3787,7 @@ public class AIManager : MonoBehaviour
         for (int index = Mathf.Max(0, startIndex); index < dialogue.Length; index++)
         {
             // 30行を一気に合成するとGPUが休みなく埋まるため、再生中の行から数行先までに留める
-            while (index > activeIdleConversationCurrentLineIndex + Mathf.Max(1, irodoriPrefetchLookahead) &&
+            while (index > activeIdleConversationCurrentLineIndex + Mathf.Max(1, voicePrefetchLookahead) &&
                    generation == idleConversationPrefetchGeneration && !ShouldAbortIdleConversation())
                 yield return null;
             if (generation != idleConversationPrefetchGeneration || ShouldAbortIdleConversation()) yield break;
@@ -3827,10 +3798,10 @@ public class AIManager : MonoBehaviour
             ResolveIdleDialogueLine(dialogue[index], index, out isKuroeTurn, out spokenLine, out dialogueEmotion);
 
             AudioClip prefetchedClip = null;
-            string voiceId = isKuroeTurn ? kuroeVoiceId : ruruVoiceId;
+            int speakerId = isKuroeTurn ? kuroeSpeakerId : ruruSpeakerId;
             yield return GenerateIdleConversationClip(
                 IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine),
-                voiceId,
+                speakerId,
                 result => prefetchedClip = result,
                 dialogueEmotion);
 
@@ -3841,7 +3812,7 @@ public class AIManager : MonoBehaviour
             completedPrefetchIndices.Add(index);
         }
 
-        // 今の雑談を全部合成し終えたら、GPUが空いている間に次の雑談を決めて冒頭2行を合成しておく。
+        // 今の雑談を全部合成し終えたら、負荷が空いている間に次の雑談を決めて冒頭2行を合成しておく。
         // 雑談の切り替わりで、1行目の合成を丸ごと待つ無音がなくなる（結果は音声キャッシュに入る）。
         if (preparedIdleDialogue == null)
             preparedIdleDialogue = GetRandomIdleConversation();
@@ -3852,7 +3823,7 @@ public class AIManager : MonoBehaviour
             ResolveIdleDialogueLine(nextDialogue[index], index, out bool isKuroeTurn, out string spokenLine, out string dialogueEmotion);
             yield return GenerateIdleConversationClip(
                 IdleConversationLibrary.GetSpeechText(nextDialogue, index, spokenLine),
-                isKuroeTurn ? kuroeVoiceId : ruruVoiceId,
+                isKuroeTurn ? kuroeSpeakerId : ruruSpeakerId,
                 _ => { },
                 dialogueEmotion);
         }
@@ -3860,8 +3831,8 @@ public class AIManager : MonoBehaviour
 
     private void InitializeTrendGeneratedIdleConversations()
     {
-        // 同じ日本日付の検証済みキャッシュだけを起動直後に再利用する。
-        // 生成器が未設定・通信失敗の場合は runtime が空のままとなり、既存台本へ戻る。
+        // 検証済みキャッシュ（当日分＋過去分、最大50本）を起動直後に読み込む。
+        // 生成器が未設定・通信失敗で台本が1本もない場合は、機能紹介だけが再生される。
         IdleConversationLibrary.ClearRuntimeGeneratedSets();
         trendGeneratedScriptDateJst = string.Empty;
         lastTrendGeneratedScriptStatusLog = string.Empty;
@@ -3888,7 +3859,7 @@ public class AIManager : MonoBehaviour
             if (!string.IsNullOrEmpty(error) &&
                 !string.Equals(lastTrendGeneratedScriptStatusLog, statusLog, System.StringComparison.Ordinal))
             {
-                Debug.LogWarning($"⚠️ トレンド台本を採用せず、既存台本を使用します: {error}");
+                Debug.LogWarning($"⚠️ 記念日台本キャッシュを採用しませんでした（読み込み済みの台本を継続します）: {error}");
                 lastTrendGeneratedScriptStatusLog = statusLog;
             }
             return;
@@ -3896,7 +3867,6 @@ public class AIManager : MonoBehaviour
 
         // シャッフル途中で台本の母集団だけ差し替わらないよう、次回選択時に新しい一巡を作る。
         ResetIdleConversationSelectionPools();
-        idleConversationRoundNumber = 0;
         trendGeneratedScriptDateJst = currentDateJst;
         if (scriptCount > 0)
         {
@@ -3932,57 +3902,19 @@ public class AIManager : MonoBehaviour
             return IdleConversationLibrary.GetFeatureIntroductionSet();
         }
 
-        normalIdleConversationsSinceFeatureIntroduction++;
-
         int trendCount = IdleConversationLibrary.RuntimeGeneratedSetCount;
-        int localCount = IdleConversationLibrary.LocalSetCount;
-        if (trendCount <= 0 && localCount <= 0) return System.Array.Empty<string>();
+        // 記念日台本がまだ1本もない間は何も再生しない（機能紹介だけを連続再生しない）。
+        if (trendCount <= 0) return System.Array.Empty<string>();
 
-        // トレンド台本が使える日は、10本の選択枠を必ずトレンド7・ローカル3で作る。
-        if (trendCount > 0 && localCount > 0)
-        {
-            if (remainingIdleConversationSourceSlots.Count == 0)
-            {
-                for (int index = 0; index < TrendIdleConversationSlotsPerRound; index++)
-                    remainingIdleConversationSourceSlots.Add(true);
-                for (int index = 0; index < LocalIdleConversationSlotsPerRound; index++)
-                    remainingIdleConversationSourceSlots.Add(false);
-                ShuffleIdleConversationSourceSlots();
-
-                idleConversationRoundNumber++;
-            }
-
-            int sourceSlotIndex = systemRng.Next(remainingIdleConversationSourceSlots.Count);
-            bool useTrend = remainingIdleConversationSourceSlots[sourceSlotIndex];
-            remainingIdleConversationSourceSlots.RemoveAt(sourceSlotIndex);
-            return useTrend ? GetNextTrendIdleConversation(trendCount) : GetNextLocalIdleConversation(localCount);
-        }
-
-        // 生成中・取得失敗時は従来どおりローカル台本だけを再生する。
-        return localCount > 0
-            ? GetNextLocalIdleConversation(localCount)
-            : GetNextTrendIdleConversation(trendCount);
+        normalIdleConversationsSinceFeatureIntroduction++;
+        return GetNextTrendIdleConversation(trendCount);
     }
 
     private void ResetIdleConversationSelectionPools()
     {
         preparedIdleDialogue = null;
-        remainingIdleConversationSourceSlots.Clear();
         remainingTrendIdleConversationSetIndices.Clear();
-        remainingLocalIdleConversationSetIndices.Clear();
         lastTrendIdleConversationSetIndex = -1;
-        lastLocalIdleConversationSetIndex = -1;
-    }
-
-    private void ShuffleIdleConversationSourceSlots()
-    {
-        for (int index = remainingIdleConversationSourceSlots.Count - 1; index > 0; index--)
-        {
-            int swapIndex = systemRng.Next(index + 1);
-            bool temporary = remainingIdleConversationSourceSlots[index];
-            remainingIdleConversationSourceSlots[index] = remainingIdleConversationSourceSlots[swapIndex];
-            remainingIdleConversationSourceSlots[swapIndex] = temporary;
-        }
     }
 
     private static void RefillIdleConversationSetPool(List<int> pool, int setCount, int lastSetIndex)
@@ -3997,7 +3929,7 @@ public class AIManager : MonoBehaviour
             pool[swapIndex] = temporary;
         }
 
-        // 同じソースの周回境界でだけ直前と同じ台本になるのを避ける。
+        // 周回境界でだけ直前と同じ台本になるのを避ける。
         int nextIndex = pool.Count - 1;
         if (setCount > 1 && pool[nextIndex] == lastSetIndex)
         {
@@ -4019,19 +3951,6 @@ public class AIManager : MonoBehaviour
         remainingTrendIdleConversationSetIndices.RemoveAt(listIndex);
         lastTrendIdleConversationSetIndex = selectedIndex;
         return IdleConversationLibrary.GetRuntimeGeneratedSet(selectedIndex);
-    }
-
-    private string[] GetNextLocalIdleConversation(int localCount)
-    {
-        if (localCount <= 0) return System.Array.Empty<string>();
-        if (remainingLocalIdleConversationSetIndices.Count == 0)
-            RefillIdleConversationSetPool(remainingLocalIdleConversationSetIndices, localCount, lastLocalIdleConversationSetIndex);
-
-        int listIndex = systemRng.Next(remainingLocalIdleConversationSetIndices.Count);
-        int selectedIndex = remainingLocalIdleConversationSetIndices[listIndex];
-        remainingLocalIdleConversationSetIndices.RemoveAt(listIndex);
-        lastLocalIdleConversationSetIndex = selectedIndex;
-        return IdleConversationLibrary.GetLocalSet(selectedIndex);
     }
 
     // 会話の文面から感情を決定（ユーザー補足仕様準拠）:
@@ -4131,8 +4050,8 @@ public class AIManager : MonoBehaviour
             : "So, getting back to what I was saying.";
         string fillerEmotion = "Neutral";
         AudioClip fillerClip = null;
-        string voiceId = isKuroeSpeaker ? kuroeVoiceId : ruruVoiceId;
-        yield return GenerateIdleConversationClip(filler, voiceId, clip => fillerClip = clip, fillerEmotion);
+        int speakerId = isKuroeSpeaker ? kuroeSpeakerId : ruruSpeakerId;
+        yield return GenerateIdleConversationClip(filler, speakerId, clip => fillerClip = clip, fillerEmotion);
 
         if (ShouldAbortIdleConversation())
             yield break;
@@ -4166,14 +4085,14 @@ public class AIManager : MonoBehaviour
 
     private IEnumerator GenerateIdleConversationClip(
         string text,
-        string voiceId,
+        int speakerId,
         System.Action<AudioClip> callback,
         string emotionOverride)
     {
         idleConversationSynthesisRequestsInFlight++;
         try
         {
-            yield return GenerateIrodoriClip(text, voiceId, callback, emotionOverride);
+            yield return GenerateVoicevoxClip(text, speakerId, callback, emotionOverride);
         }
         finally
         {
@@ -4470,13 +4389,13 @@ public class AIManager : MonoBehaviour
             if (targetIsKuroe)
             {
                 currentKuroeEmotion = ResolveNaturalFaceEmotion(replyText, emotion);
-                yield return StartCoroutine(GenerateIrodoriClip(replyText, kuroeVoiceId, clip => generatedClip = clip, currentKuroeEmotion));
+                yield return StartCoroutine(GenerateVoicevoxClip(replyText, kuroeSpeakerId, clip => generatedClip = clip, currentKuroeEmotion));
                 if (generatedClip != null && kuroeAudio != null) { PlayVoiceWithJapaneseSubtitle(kuroeAudio, generatedClip, true, replyText); yield return new WaitWhile(() => kuroeAudio.isPlaying); }
             }
             else
             {
                 currentRuruEmotion = ResolveNaturalFaceEmotion(replyText, emotion);
-                yield return StartCoroutine(GenerateIrodoriClip(replyText, ruruVoiceId, clip => generatedClip = clip, currentRuruEmotion));
+                yield return StartCoroutine(GenerateVoicevoxClip(replyText, ruruSpeakerId, clip => generatedClip = clip, currentRuruEmotion));
                 if (generatedClip != null && ruruAudio != null) { PlayVoiceWithJapaneseSubtitle(ruruAudio, generatedClip, false, replyText); yield return new WaitWhile(() => ruruAudio.isPlaying); }
             }
         }
@@ -4549,7 +4468,7 @@ public class AIManager : MonoBehaviour
             StreamingVoiceSession session = new StreamingVoiceSession
             {
                 isKuroeSpeaker = targetIsKuroe,
-                voiceId = targetIsKuroe ? kuroeVoiceId : ruruVoiceId,
+                speakerId = targetIsKuroe ? kuroeSpeakerId : ruruSpeakerId,
                 emotion = state.emotion,
                 audio = targetIsKuroe ? kuroeAudio : ruruAudio
             };
@@ -4677,14 +4596,14 @@ public class AIManager : MonoBehaviour
         if (session == null || session.cancelled || !session.acceptingChunks || string.IsNullOrWhiteSpace(text)) return;
 
         session.chunks.Add(new StreamingVoiceChunk { text = text.Trim() });
-        StartQueuedStreamingIrodoriSynthesis(session);
+        StartQueuedStreamingVoiceSynthesis(session);
     }
 
-    private void StartQueuedStreamingIrodoriSynthesis(StreamingVoiceSession session)
+    private void StartQueuedStreamingVoiceSynthesis(StreamingVoiceSession session)
     {
         if (session == null || session.cancelled) return;
 
-        int parallelLimit = Mathf.Clamp(maxParallelIrodoriChunks, 1, 3);
+        int parallelLimit = Mathf.Clamp(maxParallelVoiceChunks, 1, 3);
         while (session.activeSynthesisCount < parallelLimit && session.nextSynthesisIndex < session.chunks.Count)
         {
             StreamingVoiceChunk chunk = session.chunks[session.nextSynthesisIndex++];
@@ -4698,20 +4617,20 @@ public class AIManager : MonoBehaviour
         if (session == null || chunk == null || session.cancelled) yield break;
 
         AudioClip clip = null;
-        yield return StartCoroutine(GenerateIrodoriClip(chunk.text, session.voiceId, result => clip = result, session.emotion));
+        yield return StartCoroutine(GenerateVoicevoxClip(chunk.text, session.speakerId, result => clip = result, session.emotion));
         if (session.cancelled) yield break;
 
         chunk.clip = clip;
         chunk.synthesisComplete = true;
         chunk.synthesisCoroutine = null;
         session.activeSynthesisCount = Mathf.Max(0, session.activeSynthesisCount - 1);
-        StartQueuedStreamingIrodoriSynthesis(session);
+        StartQueuedStreamingVoiceSynthesis(session);
     }
 
     private void PumpStreamingVoicePlayback(StreamingVoiceSession session)
     {
         if (session == null || session.cancelled) return;
-        StartQueuedStreamingIrodoriSynthesis(session);
+        StartQueuedStreamingVoiceSynthesis(session);
         if (session.audio == null || session.audio.isPlaying || session.nextPlaybackIndex >= session.chunks.Count) return;
         if (Time.unscaledTime < session.nextPlaybackAllowedAt) return;
 
@@ -4934,13 +4853,12 @@ public class AIManager : MonoBehaviour
 
 
         bool speakerIsKuroe = isBothTarget ? (Random.value < 0.5f) : isKuroeTarget;
-        string voiceId = speakerIsKuroe ? kuroeVoiceId : ruruVoiceId;
         AudioSource targetAudio = speakerIsKuroe ? kuroeAudio : ruruAudio;
         Animator targetAnim = speakerIsKuroe ? kuroeAnim : ruruAnim;
 
         if (streamGameActive)
         {
-            // ミニゲーム対戦中: ダンス・着席処理は行わず、既存のセリフ生成・Irodori-TTS・字幕ロジックを活用して叫びリアクションを行う
+            // ミニゲーム対戦中: ダンス・着席処理は行わず、既存のセリフ生成・Voice Box・字幕ロジックを活用して叫びリアクションを行う
             string minigameUserPrompt = $"「{userName}」さんからミニゲームの妨害ギフト「爆弾」を落とされました！ゲーム中のリアルタイムな叫び・抗議のリアクションを一言叫んでください。(30文字以内)。";
             string fallback = speakerIsKuroe
                 ? $"{userName}さん、爆弾なんて落とさないでください…！"
@@ -5020,7 +4938,7 @@ public class AIManager : MonoBehaviour
             }
         }
 
-        // ダンスはAI/Irodori-TTSの通信と並行して先に始める。
+        // ダンスはAI/Voice Boxの通信と並行して先に始める。
         Coroutine giftDanceCoroutine = null;
         if (isGift)
         {
@@ -5062,7 +4980,7 @@ public class AIManager : MonoBehaviour
 
     /// <summary>
     /// 既存の休憩フェーズで利用されているセリフ生成、CJK文字検証・自己修復、視聴者名プレフィックス付与、
-    /// Irodori-TTS音声合成、字幕表示（PlayVoiceWithJapaneseSubtitle）の一連の共通パイプライン。
+    /// Voice Box音声合成、字幕表示（PlayVoiceWithJapaneseSubtitle）の一連の共通パイプライン。
     /// </summary>
     private IEnumerator GenerateAndSpeakActionReply(
         bool speakerIsKuroe,
@@ -5079,7 +4997,7 @@ public class AIManager : MonoBehaviour
         if (speakerIsKuroe) currentKuroeEmotion = NormalizeFaceEmotion(emotion);
         else currentRuruEmotion = NormalizeFaceEmotion(emotion);
 
-        string voiceId = speakerIsKuroe ? kuroeVoiceId : ruruVoiceId;
+        int speakerId = speakerIsKuroe ? kuroeSpeakerId : ruruSpeakerId;
         if (targetAudio == null) targetAudio = speakerIsKuroe ? kuroeAudio : ruruAudio;
 
         bool needsEnglishSubtitle = false;
@@ -5163,7 +5081,7 @@ public class AIManager : MonoBehaviour
         }
 
         AudioClip generatedClip = null;
-        yield return StartCoroutine(GenerateIrodoriClip(aiText, voiceId, clip => generatedClip = clip, resolvedFaceEmotion));
+        yield return StartCoroutine(GenerateVoicevoxClip(aiText, speakerId, clip => generatedClip = clip, resolvedFaceEmotion));
 
         if (generatedClip != null && targetAudio != null)
         {
@@ -6019,39 +5937,45 @@ public class AIManager : MonoBehaviour
         }
     }
 
-    [System.Serializable]
-    private sealed class IrodoriSpeechOptions
+    private string PrepareVoiceText(string text)
     {
-        public string caption;
-        public int seed;
+        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+        text = SpeechPronunciationRule.Apply(text, speechPronunciations);
+        text = Regex.Replace(text.Trim(), @"(?:…+|\.{2,})(?=[。！？!?]?$)", string.Empty);
+        if (!Regex.IsMatch(text, @"[。！？!?]$")) text += "。";
+        return text;
     }
 
-    [System.Serializable]
-    private sealed class IrodoriSpeechRequest
-    {
-        public string model;
-        public string input;
-        public string voice;
-        public string response_format = "wav";
-        public float speed = 1f;
-        public IrodoriSpeechOptions irodori;
-    }
-
-    private IEnumerator GenerateIrodoriClip(string text, string voiceId, System.Action<AudioClip> callback, string emotionOverride = null,
+    private IEnumerator GenerateVoicevoxClip(string text, int speakerId, System.Action<AudioClip> callback, string emotionOverride = null,
         bool diskOnly = false)
     {
-        string endpoint = irodoriTtsUrl.TrimEnd('/') + "/v1/audio/speech";
-        IrodoriSpeechRequest requestBody = BuildIrodoriSpeechRequest(text, voiceId, emotionOverride, out string cacheKey);
+        string baseUrl = (voicevoxUrl ?? "http://127.0.0.1:50021").TrimEnd('/');
+        string preparedText = PrepareVoiceText(text);
+        if (string.IsNullOrWhiteSpace(preparedText))
+        {
+            callback(null);
+            yield break;
+        }
+
+        float requestedSpeed = conversationSpeechSpeed + (speechSpeedVariation > 0f ? Random.Range(-speechSpeedVariation, speechSpeedVariation) : 0f);
+        requestedSpeed = Mathf.Clamp(requestedSpeed, 0.5f, 2.0f);
+
+        string cacheKey = speechSpeedVariation > 0f
+            ? null
+            : $"{speakerId}\u001f{preparedText}\u001f{requestedSpeed.ToString("0.###", CultureInfo.InvariantCulture)}";
+
         while (cacheKey != null &&
-               irodoriClipRequestsInFlight.TryGetValue(cacheKey, out float inFlightSince) &&
-               Time.unscaledTime - inFlightSince < IrodoriInFlightWaitSeconds)
+               voiceClipRequestsInFlight.TryGetValue(cacheKey, out float inFlightSince) &&
+               Time.unscaledTime - inFlightSince < VoiceInFlightWaitSeconds)
             yield return null;
-        if (TryGetCachedIrodoriClip(cacheKey, out AudioClip cachedClip))
+
+        if (TryGetCachedVoiceClip(cacheKey, out AudioClip cachedClip))
         {
             callback(diskOnly ? null : cachedClip);
             yield break;
         }
-        string diskCachePath = GetIrodoriDiskCachePath(cacheKey);
+
+        string diskCachePath = GetVoiceDiskCachePath(cacheKey);
         if (diskCachePath != null && File.Exists(diskCachePath))
         {
             // 事前作成のときは読み込まずに済ませる（ファイルがあれば十分）
@@ -6060,173 +5984,143 @@ public class AIManager : MonoBehaviour
                 callback(null);
                 yield break;
             }
-            AudioClip diskClip = LoadIrodoriWav(diskCachePath);
+            AudioClip diskClip = LoadVoiceWav(diskCachePath);
             if (diskClip != null)
             {
                 try { File.SetLastWriteTimeUtc(diskCachePath, System.DateTime.UtcNow); } catch (System.Exception) { }
-                StoreCachedIrodoriClip(cacheKey, diskClip);
+                StoreCachedVoiceClip(cacheKey, diskClip);
                 callback(diskClip);
                 yield break;
             }
         }
-        yield return SynthesizeIrodoriClip(endpoint, requestBody, cacheKey, diskCachePath, diskOnly, callback);
+
+        yield return SynthesizeVoicevoxClip(baseUrl, preparedText, speakerId, requestedSpeed, cacheKey, diskCachePath, diskOnly, callback);
     }
 
-    // 送る内容（読み・話速・感情の指示・seed）を決める。キャッシュのキーもここで決まる。
-    private IrodoriSpeechRequest BuildIrodoriSpeechRequest(string text, string voiceId, string emotionOverride, out string cacheKey)
+    private IEnumerator SynthesizeVoicevoxClip(string baseUrl, string text, int speakerId, float speed,
+        string cacheKey, string diskCachePath, bool diskOnly, System.Action<AudioClip> callback)
     {
-        text = SpeechPronunciationRule.Apply(text, speechPronunciations);
-        // Irodoriの尺予測は、句点なしや末尾の三点リーダーで余分なフレームを
-        // 生成し、最後の音節が伸びたり崩れたりすることがある。
-        text = Regex.Replace(text.Trim(), @"(?:…+|\.{2,})(?=[。！？!?]?$)", string.Empty);
-        if (!Regex.IsMatch(text, @"[。！？!?]$")) text += "。";
-        string emotion = !string.IsNullOrWhiteSpace(emotionOverride)
-            ? emotionOverride
-            : (voiceId == kuroeVoiceId ? currentKuroeEmotion : currentRuruEmotion);
-        bool applyEmotionStyle = enableIrodoriEmotionExpression && irodoriEmotionIntensity > 0.001f;
-        float requestedSpeed = conversationSpeechSpeed + Random.Range(-speechSpeedVariation, speechSpeedVariation);
-        var requestBody = new IrodoriSpeechRequest
-        {
-            model = string.IsNullOrWhiteSpace(irodoriModel) ? "irodori-tts" : irodoriModel.Trim(),
-            input = text,
-            // The adopted samples were created with pure Voice Design. Feeding those
-            // synthetic WAVs back through voice cloning adds a second generation of
-            // acoustic errors, which is especially audible in Japanese pitch accents.
-            voice = useDirectIrodoriVoiceDesign ? "none" : voiceId,
-            speed = Mathf.Clamp(requestedSpeed, 0.25f, 4f),
-            irodori = useDirectIrodoriVoiceDesign || applyEmotionStyle
-                ? new IrodoriSpeechOptions
-                {
-                    // Both characters use the same reference-voice + character/emotion
-                    // caption pipeline. The voice ID only selects the reference samples.
-                    caption = BuildIrodoriEmotionCaption(applyEmotionStyle ? emotion : "Neutral", voiceId),
-                    // The adopted Voice Design seeds keep delivery stable instead of
-                    // selecting a different random interpretation for every line.
-                    seed = voiceId == kuroeVoiceId ? 10418 : 7202
-                }
-                : null
-        };
-
-        // 話速に揺らぎを付ける設定のときは毎回違う音声になるのでキャッシュしない
-        cacheKey = speechSpeedVariation > 0f
-            ? null
-            : string.Join("\u001f", requestBody.model, requestBody.voice, requestBody.input,
-                requestBody.speed.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
-                requestBody.irodori != null ? requestBody.irodori.caption : string.Empty,
-                requestBody.irodori != null ? requestBody.irodori.seed.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty);
-        return requestBody;
-    }
-
-    private IEnumerator SynthesizeIrodoriClip(string endpoint, IrodoriSpeechRequest requestBody, string cacheKey,
-        string diskCachePath, bool diskOnly, System.Action<AudioClip> callback)
-    {
-        if (cacheKey != null) irodoriClipRequestsInFlight[cacheKey] = Time.unscaledTime;
+        if (cacheKey != null) voiceClipRequestsInFlight[cacheKey] = Time.unscaledTime;
         try
         {
             const int maximumAttempts = 3;
             for (int attempt = 1; attempt <= maximumAttempts; attempt++)
             {
-                using (UnityWebRequest request = new UnityWebRequest(endpoint, "POST"))
+                // Step 1: audio_query
+                string queryUrl = $"{baseUrl}/audio_query?text={UnityWebRequest.EscapeURL(text)}&speaker={speakerId}";
+                string queryJson = null;
+
+                using (UnityWebRequest queryRequest = new UnityWebRequest(queryUrl, "POST"))
                 {
-                    byte[] json = new System.Text.UTF8Encoding().GetBytes(JsonUtility.ToJson(requestBody));
-                    request.uploadHandler = new UploadHandlerRaw(json);
-                    request.uploadHandler.contentType = "application/json";
-                    request.downloadHandler = new DownloadHandlerAudioClip(endpoint, AudioType.WAV);
-                    // CPUデコーダー構成ではキャラクター参照音声付き生成に通常26～36秒かかる。
-                    // 20秒で切るとサーバー側の生成だけが残って再送と重複し、さらに遅くなる。
-                    // キュー待機はサーバー側で20秒に制限し、実行中の生成だけは完走させる。
-                    request.timeout = 45;
-                    yield return request.SendWebRequest();
-                    if (request.result == UnityWebRequest.Result.Success)
+                    queryRequest.uploadHandler = new UploadHandlerRaw(new byte[0]);
+                    queryRequest.downloadHandler = new DownloadHandlerBuffer();
+                    queryRequest.SetRequestHeader("Accept", "application/json");
+                    queryRequest.timeout = 15;
+                    yield return queryRequest.SendWebRequest();
+
+                    if (queryRequest.result == UnityWebRequest.Result.Success)
                     {
-                        AudioClip synthesizedClip = BoostIrodoriClip(DownloadHandlerAudioClip.GetContent(request));
-                        if (diskCachePath != null) SaveIrodoriWav(synthesizedClip, diskCachePath);
-                        if (diskOnly)
-                        {
-                            // 事前作成ではメモリに残さない（全台本分を抱えるとメモリを圧迫する）
-                            if (synthesizedClip != null) Destroy(synthesizedClip);
-                            callback(null);
-                            yield break;
-                        }
-                        StoreCachedIrodoriClip(cacheKey, synthesizedClip);
-                        callback(synthesizedClip);
-                        yield break;
+                        queryJson = queryRequest.downloadHandler.text;
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"Voice Box audio_query に失敗しました ({attempt}/{maximumAttempts}, {queryRequest.responseCode}): {queryRequest.error}");
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(queryJson))
+                {
+                    // 話速 (speedScale) の適用
+                    if (Mathf.Abs(speed - 1f) > 0.01f)
+                    {
+                        queryJson = Regex.Replace(queryJson, @"""speedScale""\s*:\s*[0-9.]+",
+                            $"\"speedScale\": {speed.ToString("0.##", CultureInfo.InvariantCulture)}");
                     }
 
-                    string responseBody = request.downloadHandler?.data != null
-                        ? System.Text.Encoding.UTF8.GetString(request.downloadHandler.data)
-                        : string.Empty;
-                    Debug.LogWarning($"Irodori-TTS音声合成に失敗しました ({attempt}/{maximumAttempts}, {request.responseCode}): {request.error}" +
-                        (string.IsNullOrWhiteSpace(responseBody) ? string.Empty : $" / {responseBody}"));
+                    // Step 2: synthesis
+                    string synthUrl = $"{baseUrl}/synthesis?speaker={speakerId}";
+                    using (UnityWebRequest synthRequest = new UnityWebRequest(synthUrl, "POST"))
+                    {
+                        byte[] body = Encoding.UTF8.GetBytes(queryJson);
+                        synthRequest.uploadHandler = new UploadHandlerRaw(body);
+                        synthRequest.uploadHandler.contentType = "application/json";
+                        synthRequest.downloadHandler = new DownloadHandlerAudioClip(synthUrl, AudioType.WAV);
+                        synthRequest.timeout = 30;
+                        yield return synthRequest.SendWebRequest();
+
+                        if (synthRequest.result == UnityWebRequest.Result.Success)
+                        {
+                            AudioClip clip = DownloadHandlerAudioClip.GetContent(synthRequest);
+                            AudioClip boostedClip = BoostVoiceClip(clip);
+
+                            // ディスクキャッシュへ保存
+                            if (diskCachePath != null)
+                            {
+                                byte[] wavData = synthRequest.downloadHandler.data;
+                                SaveVoiceWavBytes(wavData, diskCachePath);
+                            }
+
+                            if (diskOnly)
+                            {
+                                if (boostedClip != null) Destroy(boostedClip);
+                                callback(null);
+                                yield break;
+                            }
+
+                            StoreCachedVoiceClip(cacheKey, boostedClip);
+                            callback(boostedClip);
+                            yield break;
+                        }
+
+                        Debug.LogWarning($"Voice Box synthesis に失敗しました ({attempt}/{maximumAttempts}, {synthRequest.responseCode}): {synthRequest.error}");
+                    }
                 }
-                // サーバー再起動時はモデル準備に約30秒かかる。段階的に待つことで、
-                // 起動途中の接続拒否を連続消費せず、3回目を準備完了後に届ける。
+
                 if (attempt < maximumAttempts)
-                    yield return new WaitForSecondsRealtime(attempt * 3f);
+                    yield return new WaitForSecondsRealtime(attempt * 1.5f);
             }
             callback(null);
         }
         finally
         {
-            if (cacheKey != null) irodoriClipRequestsInFlight.Remove(cacheKey);
+            if (cacheKey != null) voiceClipRequestsInFlight.Remove(cacheKey);
         }
     }
 
-    private string GetIrodoriDiskCachePath(string cacheKey)
+    private string GetVoiceDiskCachePath(string cacheKey)
     {
-        if (!useIrodoriDiskCache || cacheKey == null) return null;
-        string directory = Path.Combine(Application.persistentDataPath, "IrodoriVoiceCache");
+        if (!useVoiceDiskCache || cacheKey == null) return null;
+        string directory = Path.Combine(Application.persistentDataPath, "VoicevoxVoiceCache");
         using (var sha1 = System.Security.Cryptography.SHA1.Create())
         {
-            byte[] hash = sha1.ComputeHash(Encoding.UTF8.GetBytes((irodoriDiskCacheVersion ?? string.Empty) + "\u001f" + cacheKey));
+            byte[] hash = sha1.ComputeHash(Encoding.UTF8.GetBytes((voiceDiskCacheVersion ?? string.Empty) + "\u001f" + cacheKey));
             var name = new StringBuilder(hash.Length * 2);
             foreach (byte value in hash) name.Append(value.ToString("x2"));
             return Path.Combine(directory, name + ".wav");
         }
     }
 
-    // 16bit PCM の WAV として保存する。書き込みは別スレッドで行い、再生を止めない。
-    private static void SaveIrodoriWav(AudioClip clip, string path)
+    private static void SaveVoiceWavBytes(byte[] wavData, string path)
     {
-        if (clip == null || clip.samples <= 0) return;
-        int channels = clip.channels;
-        int frequency = clip.frequency;
-        float[] samples = new float[clip.samples * channels];
-        if (!clip.GetData(samples, 0)) return;
-
+        if (wavData == null || wavData.Length == 0 || string.IsNullOrEmpty(path)) return;
         System.Threading.Tasks.Task.Run(() =>
         {
             try
             {
-                int dataBytes = samples.Length * 2;
-                byte[] wav = new byte[44 + dataBytes];
-                void WriteAscii(int offset, string text) { for (int i = 0; i < 4; i++) wav[offset + i] = (byte)text[i]; }
-                void WriteInt(int offset, int value) { System.BitConverter.GetBytes(value).CopyTo(wav, offset); }
-                void WriteShort(int offset, short value) { System.BitConverter.GetBytes(value).CopyTo(wav, offset); }
-                WriteAscii(0, "RIFF"); WriteInt(4, 36 + dataBytes); WriteAscii(8, "WAVE");
-                WriteAscii(12, "fmt "); WriteInt(16, 16); WriteShort(20, 1); WriteShort(22, (short)channels);
-                WriteInt(24, frequency); WriteInt(28, frequency * channels * 2); WriteShort(32, (short)(channels * 2)); WriteShort(34, 16);
-                WriteAscii(36, "data"); WriteInt(40, dataBytes);
-                for (int i = 0; i < samples.Length; i++)
-                {
-                    short value = (short)Mathf.RoundToInt(Mathf.Clamp(samples[i], -1f, 1f) * short.MaxValue);
-                    wav[44 + i * 2] = (byte)(value & 0xff);
-                    wav[45 + i * 2] = (byte)((value >> 8) & 0xff);
-                }
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 string temporary = path + ".tmp";
-                File.WriteAllBytes(temporary, wav);
+                File.WriteAllBytes(temporary, wavData);
                 if (File.Exists(path)) File.Delete(path);
                 File.Move(temporary, path);
             }
             catch (System.Exception exception)
             {
-                Debug.LogWarning("Irodori-TTS の音声を保存できませんでした: " + exception.Message);
+                Debug.LogWarning("Voice Box の音声を保存できませんでした: " + exception.Message);
             }
         });
     }
 
-    private static AudioClip LoadIrodoriWav(string path)
+    private static AudioClip LoadVoiceWav(string path)
     {
         try
         {
@@ -6252,7 +6146,7 @@ public class AIManager : MonoBehaviour
 
     // ---- 配信前の事前作成：雑談台本の台詞を合成してファイルに保存しておく ----
     private Coroutine idleAudioPregenerationCoroutine;
-    private bool irodoriDiskCacheCleanedThisSession;
+    private bool voiceDiskCacheCleanedThisSession;
 
     public bool IsPregeneratingIdleAudio => idleAudioPregenerationCoroutine != null;
 
@@ -6260,9 +6154,9 @@ public class AIManager : MonoBehaviour
     public void StartIdleAudioPregeneration(bool trendOnly = false)
     {
         if (!Application.isPlaying || idleAudioPregenerationCoroutine != null) return;
-        if (!useIrodoriDiskCache || speechSpeedVariation > 0f)
+        if (!useVoiceDiskCache || speechSpeedVariation > 0f)
         {
-            Debug.LogWarning("事前作成には Use Irodori Disk Cache をオンにし、Speech Speed Variation を 0 にしてください。");
+            Debug.LogWarning("事前作成には Use Voice Disk Cache をオンにし、Speech Speed Variation を 0 にしてください。");
             return;
         }
         idleAudioPregenerationCoroutine = StartCoroutine(PregenerateIdleAudioRoutine(trendOnly));
@@ -6281,20 +6175,23 @@ public class AIManager : MonoBehaviour
         var sets = new List<string[]>();
         for (int i = 0; i < IdleConversationLibrary.RuntimeGeneratedSetCount; i++) sets.Add(IdleConversationLibrary.GetRuntimeGeneratedSet(i));
         if (trendOnly) return sets;
-        for (int i = 0; i < IdleConversationLibrary.LocalSetCount; i++) sets.Add(IdleConversationLibrary.GetLocalSet(i));
         string[] featureSet = IdleConversationLibrary.GetFeatureIntroductionSet();
         if (featureSet != null) sets.Add(featureSet);
         return sets;
     }
 
     // 雑談の1行を、実際に話すときと同じ内容で合成したときの保存先
-    private string GetIdleLineDiskCachePath(string[] dialogue, int index, out string speechText, out string voiceId, out string emotion)
+    private string GetIdleLineDiskCachePath(string[] dialogue, int index, out string speechText, out int speakerId, out string emotion)
     {
         ResolveIdleDialogueLine(dialogue[index], index, out bool isKuroeTurn, out string spokenLine, out emotion);
         speechText = IdleConversationLibrary.GetSpeechText(dialogue, index, spokenLine);
-        voiceId = isKuroeTurn ? kuroeVoiceId : ruruVoiceId;
-        BuildIrodoriSpeechRequest(speechText, voiceId, emotion, out string cacheKey);
-        return GetIrodoriDiskCachePath(cacheKey);
+        speakerId = isKuroeTurn ? kuroeSpeakerId : ruruSpeakerId;
+        string preparedText = PrepareVoiceText(speechText);
+        float requestedSpeed = conversationSpeechSpeed;
+        string cacheKey = speechSpeedVariation > 0f
+            ? null
+            : $"{speakerId}\u001f{preparedText}\u001f{requestedSpeed.ToString("0.###", CultureInfo.InvariantCulture)}";
+        return GetVoiceDiskCachePath(cacheKey);
     }
 
     private IEnumerator PregenerateIdleAudioRoutine(bool trendOnly)
@@ -6304,17 +6201,16 @@ public class AIManager : MonoBehaviour
         int created = 0;
         for (int pass = 0; pass < 3; pass++)
         {
-            List<(string text, string voiceId, string emotion)> missing = CollectMissingIdleLines(trendOnly);
+            List<(string text, int speakerId, string emotion)> missing = CollectMissingIdleLines(trendOnly);
             if (missing.Count == 0) break;
             Debug.Log($"{(trendOnly ? "記念日台本" : "雑談台本")}の音声を事前作成します: {missing.Count} 行（作成済みの行は飛ばします）");
             for (int i = 0; i < missing.Count; i++)
             {
-                yield return GenerateIrodoriClip(missing[i].text, missing[i].voiceId, _ => { }, missing[i].emotion, diskOnly: true);
+                yield return GenerateVoicevoxClip(missing[i].text, missing[i].speakerId, _ => { }, missing[i].emotion, diskOnly: true);
                 created++;
                 if ((i + 1) % 50 == 0)
                     Debug.Log($"音声の事前作成: {i + 1}/{missing.Count} 行（{Time.realtimeSinceStartup - startedAt:0}秒経過）");
             }
-            // 保存は別スレッドで行うため、書き終わるのを待ってから残りを数え直す
             yield return new WaitForSecondsRealtime(1f);
         }
 
@@ -6323,34 +6219,33 @@ public class AIManager : MonoBehaviour
             Debug.Log($"音声の事前作成が終わりました: {created} 行（{Time.realtimeSinceStartup - startedAt:0}秒）。配信中はこの音声を再生します。");
         else if (!trendOnly)
             Debug.Log("雑談音声はすべて作成済みです。");
-        CleanIrodoriDiskCacheOnce();
+        CleanVoiceDiskCacheOnce();
     }
 
-    private List<(string text, string voiceId, string emotion)> CollectMissingIdleLines(bool trendOnly)
+    private List<(string text, int speakerId, string emotion)> CollectMissingIdleLines(bool trendOnly)
     {
         // まだ保存されていない行だけを集める（作成済みは数えない）
-        var missing = new List<(string text, string voiceId, string emotion)>();
+        var missing = new List<(string text, int speakerId, string emotion)>();
         var seen = new HashSet<string>();
         foreach (string[] dialogue in CollectIdleConversationSets(trendOnly))
         {
             if (dialogue == null) continue;
             for (int index = 0; index < dialogue.Length; index++)
             {
-                string path = GetIdleLineDiskCachePath(dialogue, index, out string text, out string voiceId, out string emotion);
+                string path = GetIdleLineDiskCachePath(dialogue, index, out string text, out int speakerId, out string emotion);
                 if (path == null || File.Exists(path) || !seen.Add(path)) continue;
-                missing.Add((text, voiceId, emotion));
+                missing.Add((text, speakerId, emotion));
             }
         }
         return missing;
     }
 
-    // 今の台本（ローカル・機能紹介・当日の記念日台本）で使わず、しばらく使っていない保存音声を消す。
-    // 過去の記念日台本の音声は毎日増えるため。チャット返信など最近使った音声は日数で残る。
-    private void CleanIrodoriDiskCacheOnce()
+    // 今の台本（機能紹介・保存中の記念日台本）で使わず、しばらく使っていない保存音声を消す。
+    private void CleanVoiceDiskCacheOnce()
     {
-        if (irodoriDiskCacheCleanedThisSession || irodoriDiskCacheKeepDays <= 0 || !useIrodoriDiskCache) return;
-        irodoriDiskCacheCleanedThisSession = true;
-        string directory = Path.Combine(Application.persistentDataPath, "IrodoriVoiceCache");
+        if (voiceDiskCacheCleanedThisSession || voiceDiskCacheKeepDays <= 0 || !useVoiceDiskCache) return;
+        voiceDiskCacheCleanedThisSession = true;
+        string directory = Path.Combine(Application.persistentDataPath, "VoicevoxVoiceCache");
         if (!Directory.Exists(directory)) return;
 
         var inUse = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
@@ -6364,7 +6259,7 @@ public class AIManager : MonoBehaviour
             }
         }
 
-        System.DateTime threshold = System.DateTime.UtcNow.AddDays(-irodoriDiskCacheKeepDays);
+        System.DateTime threshold = System.DateTime.UtcNow.AddDays(-voiceDiskCacheKeepDays);
         int deleted = 0;
         long freedBytes = 0;
         foreach (string file in Directory.GetFiles(directory, "*.wav"))
@@ -6381,50 +6276,35 @@ public class AIManager : MonoBehaviour
             catch (System.Exception) { }
         }
         if (deleted > 0)
-            Debug.Log($"{irodoriDiskCacheKeepDays}日以上使っていない保存音声を {deleted} 個（{freedBytes / (1024f * 1024f):0} MB）削除しました。");
+            Debug.Log($"{voiceDiskCacheKeepDays}日以上使っていない保存音声を {deleted} 個（{freedBytes / (1024f * 1024f):0} MB）削除しました。");
     }
 
-    private bool TryGetCachedIrodoriClip(string key, out AudioClip clip)
+    private bool TryGetCachedVoiceClip(string key, out AudioClip clip)
     {
         clip = null;
-        if (key == null || !irodoriClipCache.TryGetValue(key, out LinkedListNode<KeyValuePair<string, AudioClip>> node))
+        if (key == null || !voiceClipCache.TryGetValue(key, out LinkedListNode<KeyValuePair<string, AudioClip>> node))
             return false;
         if (node.Value.Value == null)
         {
-            irodoriClipLru.Remove(node);
-            irodoriClipCache.Remove(key);
+            voiceClipLru.Remove(node);
+            voiceClipCache.Remove(key);
             return false;
         }
-        irodoriClipLru.Remove(node);
-        irodoriClipLru.AddFirst(node);
+        voiceClipLru.Remove(node);
+        voiceClipLru.AddFirst(node);
         clip = node.Value.Value;
         return true;
     }
 
-    private void StoreCachedIrodoriClip(string key, AudioClip clip)
+    private void StoreCachedVoiceClip(string key, AudioClip clip)
     {
-        if (key == null || clip == null || irodoriClipCache.ContainsKey(key)) return;
-        irodoriClipCache[key] = irodoriClipLru.AddFirst(new KeyValuePair<string, AudioClip>(key, clip));
-        while (irodoriClipLru.Count > IrodoriClipCacheCapacity)
+        if (key == null || clip == null || voiceClipCache.ContainsKey(key)) return;
+        voiceClipCache[key] = voiceClipLru.AddFirst(new KeyValuePair<string, AudioClip>(key, clip));
+        while (voiceClipLru.Count > VoiceClipCacheCapacity)
         {
-            LinkedListNode<KeyValuePair<string, AudioClip>> oldest = irodoriClipLru.Last;
-            irodoriClipLru.RemoveLast();
-            irodoriClipCache.Remove(oldest.Value.Key);
-        }
-    }
-
-    private string BuildIrodoriEmotionCaption(string emotion, string voiceId)
-    {
-        string identity = voiceId == kuroeVoiceId
-            ? "十六歳から十八歳くらいの高校生の女の子。若い女性らしさを保った、低めで格好いい王子様系の声。胸に自然に響く低い中音域で、芯が強く、凛々しく、クールで自信がある。低い声でも発音は明瞭で、滑らかで透明感がある。成人男性や大人の女性には聞こえず、若さとわずかな可愛らしさを残す。"
-            : "若い女性の、少し高めで柔らかく可愛らしい声。明瞭な子音で自然に話し、過剰な息声や舌足らずな発音は使わない。";
-        switch ((emotion ?? "Neutral").Trim().ToLowerInvariant())
-        {
-            case "joy": return identity + "嬉しそうに、明るく微笑みながら話す。";
-            case "fun": return identity + "楽しそうに、少し弾んだ調子で話す。";
-            case "angry": return identity + "不満を込めて、強めだが聞き取りやすく話す。";
-            case "sorrow": return identity + "悲しそうに、静かで控えめに話す。";
-            default: return identity + "自然な会話調で穏やかに話す。";
+            LinkedListNode<KeyValuePair<string, AudioClip>> oldest = voiceClipLru.Last;
+            voiceClipLru.RemoveLast();
+            voiceClipCache.Remove(oldest.Value.Key);
         }
     }
 
@@ -6447,7 +6327,7 @@ public class AIManager : MonoBehaviour
         if (ruruAudio != null) ruruAudio.volume = volume;
     }
 
-    private AudioClip BoostIrodoriClip(AudioClip clip)
+    private AudioClip BoostVoiceClip(AudioClip clip)
     {
         if (clip == null || voiceVolumeGain <= 1.001f) return clip;
 

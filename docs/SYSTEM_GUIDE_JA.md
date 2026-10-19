@@ -15,7 +15,7 @@ flowchart LR
   Bridge -->|POST :8080/tiktok/| Http[UnityHttpServer]
   Http --> AI[AIManager]
   AI --> OpenAI[OpenAI: 通常チャット]
-  AI --> Voice[Irodori-TTS :8088]
+  AI --> Voice[Voice Box (VOICEVOX) :50021]
   AI --> Avatar[アバター・字幕・表情・ダンス]
   AI --> Status[配信ステータス]
   Phase[PhaseManager] --> Ice[IceSurvivalManager]
@@ -30,8 +30,8 @@ Unityは配信演出とイベント処理を担当します。TikTokへの接続
 
 ### 必須の起動順
 
-1. 初回のみ `Tools/IrodoriTTS/Setup-IrodoriTTS.ps1` を実行してセットアップします。
-2. Unityで `Assets/Scenes/SampleScene.unity` を開きます。Editor起動後からIrodori-TTSをバックグラウンドで先読みします。準備前にPlayした場合は、準備完了後に自動的にPlayへ入ります。Play終了後もサーバーを維持するため、次回Playではすぐ利用できます。Unity Consoleの `[Irodori-TTS]` ログで起動状態を確認できます。`UnityHttpServer` は既定で `127.0.0.1:8080` を待ち受けます。
+1. VOICEVOX（Voice Box）を起動します（既定で `http://127.0.0.1:50021` で稼働）。
+2. Unityで `Assets/Scenes/SampleScene.unity` を開きます。Unityメニュー「AIVTuber > 音声 > Voice Box 接続テスト」から接続を確認できます。`UnityHttpServer` は既定で `127.0.0.1:8080` を待ち受けます。
 3. `Tools/TikTokLiveBridge/config.example.json` をコピーして `config.json` を作成し、TikTokアカウント・共有トークン・ギフト割当を設定します。`config.json` はGit管理しません。
 4. `Tools/TikTokLiveBridge` の仮想環境で `tiktok_live_bridge.py` を起動します。Unityの `/status/` が応答してからTikTok LIVEへ接続します。
 5. UnityのGameビューを配信映像として取り込みます。ギフト案内とミニゲーム進行はUnity内HUDで表示されるため、ブラウザソースは不要です。
@@ -43,7 +43,7 @@ Unityは配信演出とイベント処理を担当します。TikTokへの接続
 | 設定 | 用途 |
 | --- | --- |
 | `openAiApiKey` / `openAiChatModel` | 視聴者コメント、日次雑談台本、英語字幕のAI生成。既定モデルは `gpt-6-luna`。 |
-| `irodoriTtsUrl`、`kuroeVoiceId`、`ruruVoiceId` | Irodori-TTSの接続先と参照音声ID。既定は `kuroe` / `ruru`。 |
+| `voicevoxUrl`、`kuroeSpeakerId`、`ruruSpeakerId` | Voice Boxの接続先と話者ID。クロエ: `47`、ルル: `58`。 |
 | `kuroeAnim` / `ruruAnim` | 2人のAnimator。 |
 | `kuroeAudio` / `ruruAudio` | 各キャラクターの発話用AudioSource。 |
 | `enableIdleConversation` | 無イベント時の2人雑談を有効にするか。 |
@@ -58,8 +58,8 @@ Unityは配信演出とイベント処理を担当します。TikTokへの接続
 
 プロジェクトの会話中枢です。受信したコメントとギフトをキューで処理し、会話・演出・音声を順番に制御します。
 
-- 通常コメントはOpenAIへ送り、クロエまたはルルの返答を生成します。SSEストリーミングを有効にすると、文単位でIrodori-TTS合成を先行させます。
-- Irodori-TTSの参照音声クローンを再生し、字幕、リップシンク、表情、話者色を同期します。読み辞書は音声だけに適用され、字幕本文は変えません。
+- 通常コメントはOpenAIへ送り、クロエまたはルルの返答を生成します。SSEストリーミングを有効にすると、文単位でVoice Box合成を先行させます。
+- Voice Boxで音声を合成・再生し、字幕、リップシンク、表情、話者色を同期します。読み辞書は音声だけに適用され、字幕本文は変えません。
 - ギフトは `Kuroe_Gift`、`Ruru_Gift`、`Both_Gift` としてキューへ入り、コイン加算、画像・SE演出、感謝応答、ダンスを処理します。
 - ギフト・チャット処理中は待機雑談を止め、処理後に設定した待ち時間を経て再開します。
 - ダンスのアニメーション名とBGM配列は同じ順序で設定します。単独ダンス時は必要に応じてメインカメラを対象キャラクターへ向けます。
@@ -151,12 +151,13 @@ BGMはメモリ使用量を抑えるStreaming、爆発音は遅延を抑えるDe
 フォルダ: `Tools/TrendIdleScriptGenerator/`  
 ランチャー: `Assets/TrendIdleScriptGeneratorRuntimeLauncher.cs`
 
-配信開始時に、記念日・トレンド情報を元にGPT-6 Lunaで2人の雑談台本を生成します。生成処理はUnity外のPythonで走り、成功した完全なJSONだけを原子的に書き込みます。失敗時は既存のUnity同梱台本を維持します。
+配信開始時に、雑学ネタ帳の当日の記念日を元にGPT-6 Lunaで2人の雑談台本を生成します。生成処理はUnity外のPythonで走り、検証済みのJSONだけを原子的に書き込みます。待機雑談で再生するのは生成された記念日台本と配信機能紹介台本だけです（Unity同梱のローカル台本は廃止）。
 
 - 設定の雛形は `config.example.json`。実運用用の `config.json` はローカル専用です。
 - 日次台本と英語字幕もOpenAI APIの `gpt-6-luna` で生成します。視聴者ID、会話履歴、ギフト、長期記憶はこの処理へ送りません。
-- 元の日本語台本は `Assets/Resources/IdleConversations/`、英語字幕は `Assets/Resources/IdleConversationEnglishSubtitles.json` にあります。
-- `generate_local_idle_subtitles.py` は既存日本語台本から英語字幕アセットを生成します。
+- 生成した台本は `persistentDataPath/aivtuber-trend-idle-scripts.archive.json` に最大50本まで保存し、超過分は古い台本から削除します。再生用キャッシュ `aivtuber-trend-idle-scripts.json` には当日分と過去分（合計最大50本）が入ります。
+- 旧形式（schemaVersion 18以前）のキャッシュと旧バックアップ `aivtuber-trend-idle-scripts.backup.json` は、ジェネレーター起動時に自動で削除されます。
+- キャラクター設定: クロエはダウナー系（眠そうで気だるげ、低テンションでぼそっと核心を突く）。ルルはメスガキ（生意気に煽ってからかう、言い返されるとムキになる）。プロンプトは `trend_idle_script_generator.py` の `build_script_prompt` にあります。
 
 ### 3.8 配信用UI・ビジュアル・アバター補助
 
@@ -200,7 +201,7 @@ Play Modeテストでは、積層ステージ生成・停止時の解放・爆�
 | --- | --- |
 | TikTokコメント・ギフトが届かない | UnityがPlay中か、`http://127.0.0.1:8080/status/`、Pythonブリッジのログ、共有トークン。 |
 | ギフトは届くが想定キャラが動かない | `config.json` の `gift_actions`、`AIManager` のAnimator・ダンス名、`GiftRouter` のCharacterSlot。 |
-| 発話しない | Irodori-TTSが `:8088` で起動しているか、`/health`、参照音声ID、AudioSource、ConsoleのHTTPエラー。 |
+| 発話しない | Voice Box (VOICEVOX) が `:50021` で起動しているか、話者ID、AudioSource、ConsoleのHTTPエラー。 |
 | AI応答が出ない | OpenAI APIキー・モデル名・ネットワーク、ConsoleのAPI応答。 |
 | 待機雑談が始まらない | `enableIdleConversation`、ギフト・チャット後の待機秒数、台本アセットの存在。 |
 | Unity内HUDが表示されない | UnityがPlay中か、Gameビューを配信映像として取り込んでいるか、Consoleのコンパイルエラー。 |
@@ -232,7 +233,7 @@ Play Modeテストでは、積層ステージ生成・停止時の解放・爆�
 
 ## 10. 変更時の原則
 
-- TikTok API、OpenAI、Irodori-TTSのキーや共有トークンは公開リポジトリ・配信画面・ログへ出さない。
+- TikTok API、OpenAIのキーや共有トークンは公開リポジトリ・配信画面・ログへ出さない。
 - UnityのHTTP受信はlocalhostに限定したままにする。外部からの受信が必要なら、認証と公開範囲を別途設計する。
 - `AIManager` は会話・音声・ギフト演出をまとめて扱うため、変更後は通常コメント、各ギフト、待機雑談、ダンスを順に確認する。
 - フェーズやミニゲームを追加するときは、`PhaseManager` のイベントを使って疎結合に接続し、既存のクラスへ直接依存を増やさない。
