@@ -1,8 +1,8 @@
 using System;
 using UnityEngine;
 
-// GamePhase remains only so old serialized data can be opened safely.
-public enum StreamPhase { GamePhase, RestPhase }
+// The minigame (GamePhase) was removed. RestPhase keeps its old value (1) for serialized data.
+public enum StreamPhase { RestPhase = 1 }
 
 [DisallowMultipleComponent]
 public sealed class PhaseManager : MonoBehaviour

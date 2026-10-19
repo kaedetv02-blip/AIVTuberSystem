@@ -407,9 +407,6 @@ public class AIManager : MonoBehaviour
     [Range(1f, 1.25f)]
     [Tooltip("クロエの声をルルと揃えるための微調整です。")]
     public float kuroeVoiceVolumeMultiplier = 1.08f;
-    [Range(0.1f, 1f)]
-    [Tooltip("ミニゲーム中の音声再生音量です。ゲームBGM・効果音に埋もれないよう通常時より大きくします。")]
-    public float gameVoicePlaybackVolume = 0.95f;
     [Header("累計ギフトコイン")]
     [FormerlySerializedAs("kuroeScore")]
     [Tooltip("クロエ宛に届いたTikTokギフトの累計コイン数です。ラウンドではリセットしません。")]
@@ -556,7 +553,6 @@ public class AIManager : MonoBehaviour
     [Min(0f)]
     [Tooltip("最後のギフト指名からこの秒数が過ぎると、待機雑談を開始できます。")]
     public float idleConversationDelaySeconds = 3f;
-    [SerializeField, HideInInspector] private float gameToRestConversationDelaySeconds = 7f;
     [Min(0f)]
     [Tooltip("視聴者チャットへの返信が終わってから、待機雑談（二人雑談）を再開・開始するまでの待ち時間（秒）です。返信直後にすぐ雑談に入らないよう長めの間をとります。")]
     public float chatResponseToIdleDelaySeconds = 15f;
@@ -566,6 +562,8 @@ public class AIManager : MonoBehaviour
     [Header("待機雑談の会話テンポ")]
     [Tooltip("雑談の基本の間。長い説明・質問の後は少し長めにし、イベントは待たせません。")]
     [SerializeField, Range(0f, 3f)] private float idleConversationLinePauseSeconds = 0.75f;
+    [Tooltip("1本の台本が終わってから、次の台本を始めるまでの間（秒）。話題の切り替わりを分かりやすくします。")]
+    [SerializeField, Range(0f, 15f)] private float idleConversationSwitchGapSeconds = 4f;
 
     [Header("日常雑談連動の待機雑談")]
     [Tooltip("起動時に外部ジェネレーターが作成した記念日台本（最大50本）を受け取り、待機雑談で再生します。")]
@@ -690,8 +688,6 @@ public class AIManager : MonoBehaviour
     private Queue<ActionRequest> actionQueue = new Queue<ActionRequest>();
     private Queue<ChatRequest> chatQueue = new Queue<ChatRequest>();
     private readonly Dictionary<string, float> lastQueuedChatTimeByViewer = new Dictionary<string, float>();
-    private readonly Queue<PreparedGameLineRequest> preparedGameLineQueue = new Queue<PreparedGameLineRequest>();
-    private Coroutine preparedGameLineCoroutine;
 
     private sealed class ActionRequest
     {
@@ -709,14 +705,6 @@ public class AIManager : MonoBehaviour
         public string userId;
         public string message;
         public float receivedAtTime;
-    }
-
-    private sealed class PreparedGameLineRequest
-    {
-        public bool isKuroeSpeaker;
-        public string line;
-        public string emotion;
-        public string subtitle;
     }
 
 
@@ -1006,8 +994,6 @@ public class AIManager : MonoBehaviour
     private Sprite kuroeSubtitleIcon;
     private Sprite ruruSubtitleIcon;
     private bool lastSubtitleIsKuroe = true;
-    private bool lastSubtitleWasGameMode;
-    private bool lastSubtitleWasKuroe;
     private AvatarFace kuroeLookAtHead;
     private AvatarFace ruruLookAtHead;
     private ConversationPartnerFacing kuroeConversationFacing;
@@ -1542,7 +1528,7 @@ public class AIManager : MonoBehaviour
         // 旧Sceneに保存されたモデル名は現行の既定モデルへ移行する。
         if (string.IsNullOrWhiteSpace(openAiChatModel) || openAiChatModel == "gpt-5.6-luna")
             openAiChatModel = DefaultOpenAiChatModel;
-        chatNotificationClip = Resources.Load<AudioClip>("Audio/chat-notification");
+        chatNotificationClip = Resources.Load<AudioClip>("Audio/chat-notification-pop");
         chatNotificationSource = gameObject.AddComponent<AudioSource>();
         chatNotificationSource.playOnAwake = false;
         chatNotificationSource.spatialBlend = 0f;
@@ -1955,12 +1941,9 @@ public class AIManager : MonoBehaviour
     private void UpdateSubtitleLayout()
     {
         if (subtitleDesignRoot == null || subtitleLayoutGroup == null) return;
-        bool isGameMode = streamGameActive || (subscribedIceSurvival != null && subscribedIceSurvival.IsRunning);
         Rect viewport = new Rect(0f, 0f, Screen.width, Screen.height);
         Camera camera = Camera.main;
-        // During split screen the overlay owns the complete portrait frame. Camera.main
-        // only covers the upper half, so using its pixelRect here offsets/scales twice.
-        if (!isGameMode && camera != null && camera.targetTexture == null) viewport = camera.pixelRect;
+        if (camera != null && camera.targetTexture == null) viewport = camera.pixelRect;
         Rect safe = Screen.safeArea;
         if (safe.width > 0f && safe.height > 0f)
         {
@@ -1974,106 +1957,59 @@ public class AIManager : MonoBehaviour
 
         if (lastSubtitleViewport == viewport &&
             lastSubtitleLayoutPosition == subtitleLayoutPosition &&
-            Mathf.Approximately(lastSubtitleLayoutWidth, subtitleLayoutWidth) &&
-            lastSubtitleWasGameMode == isGameMode &&
-            (!isGameMode || lastSubtitleWasKuroe == lastSubtitleIsKuroe)) return;
+            Mathf.Approximately(lastSubtitleLayoutWidth, subtitleLayoutWidth)) return;
 
         lastSubtitleViewport = viewport;
         lastSubtitleLayoutPosition = subtitleLayoutPosition;
         lastSubtitleLayoutWidth = subtitleLayoutWidth;
-        lastSubtitleWasGameMode = isGameMode;
-        lastSubtitleWasKuroe = lastSubtitleIsKuroe;
 
         float scale = Mathf.Min(viewport.width / SubtitleDesignWidth, viewport.height / SubtitleDesignHeight);
         subtitleDesignRoot.anchoredPosition = viewport.center;
         subtitleDesignRoot.localScale = Vector3.one * scale;
 
-        if (isGameMode)
+        float width = Mathf.Clamp(subtitleLayoutWidth, 760f, 1080f);
+        float cardHeight = 170f;
+        float captionX = 54f;
+        width = Mathf.Min(width, 1160f);
+        float captionTop = SubtitleDesignHeight - cardHeight - 48f;
+        const float topicWidth = 600f;
+        const float topicHeight = topicWidth * 469f / 2156f;
+        SetSubtitleElementRect(subtitleLayoutGroup, 0f, 0f, SubtitleDesignWidth, SubtitleDesignHeight);
+        if (japaneseSubtitlePanel != null)
+            SetSubtitleElementRect(japaneseSubtitlePanel.GetComponent<RectTransform>(), captionX, captionTop, width, cardHeight);
+        if (conversationTopicPanel != null)
+            SetSubtitleElementRect(conversationTopicPanel.GetComponent<RectTransform>(), 48f, 44f, topicWidth, topicHeight);
+
+        if (japaneseSubtitleText != null)
         {
-            // ミニゲーム中の左右2分割レイアウト（左: クロエ、右: ルル）
-            float width = 780f;
-            float cardHeight = 104f;
-            float x = lastSubtitleIsKuroe ? 72f : SubtitleDesignWidth - width - 72f;
-            // ミニゲームHUD（上端約120px）を避けた中央上部。
-            float top = 150f;
-
-            SetSubtitleElementRect(subtitleLayoutGroup, x, top, width, cardHeight);
-            if (japaneseSubtitlePanel != null)
-                SetSubtitleElementRect(japaneseSubtitlePanel.GetComponent<RectTransform>(), 0f, 0f, width, cardHeight);
-            if (conversationTopicPanel != null)
-                conversationTopicPanel.SetActive(false);
-
-            if (japaneseSubtitleText != null)
-            {
-                japaneseSubtitleText.fontSize = 26;
-                japaneseSubtitleText.resizeTextMinSize = 18;
-                japaneseSubtitleText.resizeTextMaxSize = 26;
-                RectTransform textRect = japaneseSubtitleText.rectTransform;
-                textRect.anchorMin = Vector2.zero;
-                textRect.anchorMax = Vector2.one;
-                textRect.offsetMin = new Vector2(24f, 10f);
-                textRect.offsetMax = new Vector2(-24f, -34f);
-            }
-            if (subtitleSpeakerName != null)
-            {
-                subtitleSpeakerName.fontSize = 20;
-                SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 68f, 5f, width - 80f, 34f);
-            }
-            if (subtitleAccent != null)
-            {
-                SetSubtitleElementRect(subtitleAccent.rectTransform, 0f, 10f, 4f, cardHeight - 20f);
-            }
-            if (japaneseSubtitleIcon != null)
-            {
-                SetSubtitleElementRect(japaneseSubtitleIcon.rectTransform, 20f, 7f, 38f, 38f);
-            }
+            japaneseSubtitleText.fontSize = Mathf.Min(42, japaneseSubtitleFontSize);
+            japaneseSubtitleText.resizeTextMinSize = 28;
+            japaneseSubtitleText.resizeTextMaxSize = Mathf.Min(42, japaneseSubtitleFontSize);
+            RectTransform textRect = japaneseSubtitleText.rectTransform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(52f, 20f);
+            textRect.offsetMax = new Vector2(-52f, -66f);
         }
-        else
+        if (subtitleSpeakerName != null)
         {
-            float width = Mathf.Clamp(subtitleLayoutWidth, 760f, 1080f);
-            float cardHeight = 170f;
-            float captionX = 54f;
-            width = Mathf.Min(width, 1160f);
-            float captionTop = SubtitleDesignHeight - cardHeight - 48f;
-            const float topicWidth = 600f;
-            const float topicHeight = topicWidth * 469f / 2156f;
-            SetSubtitleElementRect(subtitleLayoutGroup, 0f, 0f, SubtitleDesignWidth, SubtitleDesignHeight);
-            if (japaneseSubtitlePanel != null)
-                SetSubtitleElementRect(japaneseSubtitlePanel.GetComponent<RectTransform>(), captionX, captionTop, width, cardHeight);
-            if (conversationTopicPanel != null)
-                SetSubtitleElementRect(conversationTopicPanel.GetComponent<RectTransform>(), 48f, 44f, topicWidth, topicHeight);
-
-            if (japaneseSubtitleText != null)
-            {
-                japaneseSubtitleText.fontSize = Mathf.Min(42, japaneseSubtitleFontSize);
-                japaneseSubtitleText.resizeTextMinSize = 28;
-                japaneseSubtitleText.resizeTextMaxSize = Mathf.Min(42, japaneseSubtitleFontSize);
-                RectTransform textRect = japaneseSubtitleText.rectTransform;
-                textRect.anchorMin = Vector2.zero;
-                textRect.anchorMax = Vector2.one;
-                textRect.offsetMin = new Vector2(52f, 20f);
-                textRect.offsetMax = new Vector2(-52f, -66f);
-            }
-            if (subtitleSpeakerName != null)
-            {
-                subtitleSpeakerName.fontSize = 20;
-                SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 82f, 22f, width - 124f, 40f);
-            }
-            if (subtitleAccent != null)
-            {
-                SetSubtitleElementRect(subtitleAccent.rectTransform, 0f, 14f, 4f, cardHeight - 28f);
-            }
-            if (japaneseSubtitleIcon != null)
-            {
-                SetSubtitleElementRect(japaneseSubtitleIcon.rectTransform, 30f, 23f, 40f, 40f);
-            }
-            if (conversationTopicText != null)
-            {
-                SetSubtitleElementRect(conversationTopicText.rectTransform, 35f, 52f, 530f, 54f);
-                conversationTopicText.fontSize = 30;
-                conversationTopicText.resizeTextMinSize = 22;
-                conversationTopicText.resizeTextMaxSize = 30;
-            }
+            subtitleSpeakerName.fontSize = 20;
+            SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 82f, 22f, width - 124f, 40f);
+        }
+        if (subtitleAccent != null)
+        {
+            SetSubtitleElementRect(subtitleAccent.rectTransform, 0f, 14f, 4f, cardHeight - 28f);
+        }
+        if (japaneseSubtitleIcon != null)
+        {
+            SetSubtitleElementRect(japaneseSubtitleIcon.rectTransform, 30f, 23f, 40f, 40f);
+        }
+        if (conversationTopicText != null)
+        {
+            SetSubtitleElementRect(conversationTopicText.rectTransform, 35f, 52f, 530f, 54f);
+            conversationTopicText.fontSize = 30;
+            conversationTopicText.resizeTextMinSize = 22;
+            conversationTopicText.resizeTextMaxSize = 30;
         }
     }
 
@@ -2353,10 +2289,18 @@ public class AIManager : MonoBehaviour
             japaneseSubtitleAudio = null;
             conversationTopicText.text = IdleConversationLibrary.GetConversationDisplayContext(activeIdleConversationDialogue);
         }
-        bool isGameMode = streamGameActive || (subscribedIceSurvival != null && subscribedIceSurvival.IsRunning);
+        // チャット返信やギフトで雑談が一時停止している間も、再開予定の話題を表示し続ける。
+        bool hasPausedConversation = HasPausedIdleConversation();
+        if (!isIdleConversationActive && hasPausedConversation && conversationTopicText != null &&
+            string.IsNullOrEmpty(conversationTopicText.text))
+            conversationTopicText.text = IdleConversationLibrary.GetConversationDisplayContext(pausedIdleConversationDialogue);
+        // ダンス中はトピックを隠す（ダンスに視線を集める）。
+        bool someoneDancing = (kuroeAnim != null && kuroeAnim.GetBool("IsDancing")) ||
+                              (ruruAnim != null && ruruAnim.GetBool("IsDancing"));
         if (conversationTopicPanel != null)
-            conversationTopicPanel.SetActive(!isGameMode && showJapaneseSubtitles && showCurrentConversationTopic &&
-                isIdleConversationActive && !string.IsNullOrEmpty(conversationTopicText.text));
+            conversationTopicPanel.SetActive(!someoneDancing && showJapaneseSubtitles && showCurrentConversationTopic &&
+                (isIdleConversationActive || activeIdleConversationDialogue != null || hasPausedConversation) &&
+                !string.IsNullOrEmpty(conversationTopicText.text));
         if (!showJapaneseSubtitles)
         {
             if (japaneseSubtitlePanel != null && japaneseSubtitlePanel.activeSelf)
@@ -2375,8 +2319,6 @@ public class AIManager : MonoBehaviour
     }
 
     private PhaseManager subscribedPhaseManager;
-    private IceSurvivalManager subscribedIceSurvival;
-    private bool streamGameActive;
     private readonly List<Coroutine> restPhaseRoutines = new List<Coroutine>();
 
     private void OnEnable()
@@ -2384,27 +2326,18 @@ public class AIManager : MonoBehaviour
         subscribedPhaseManager = FindFirstObjectByType<PhaseManager>();
         if (subscribedPhaseManager != null)
             subscribedPhaseManager.OnPhasePreparing += HandleStreamPhasePreparing;
-
-        subscribedIceSurvival = FindFirstObjectByType<IceSurvivalManager>(FindObjectsInactive.Include);
-        if (subscribedIceSurvival != null)
-            subscribedIceSurvival.OnBombTriggered += HandleMinigameBombInterference;
     }
 
     private void OnDisable()
     {
         if (subscribedPhaseManager != null)
             subscribedPhaseManager.OnPhasePreparing -= HandleStreamPhasePreparing;
-
-        if (subscribedIceSurvival != null)
-            subscribedIceSurvival.OnBombTriggered -= HandleMinigameBombInterference;
     }
 
     private void HandleStreamPhasePreparing(StreamPhase previous, StreamPhase next)
     {
         if (next == StreamPhase.RestPhase)
         {
-            if (previous == StreamPhase.GamePhase)
-                ArmGameToRestConversationDelay();
             idleConversationsPlayedInCurrentRest = 0;
             lastCompletedIdleConversationTime = float.NegativeInfinity;
             idleDanceDemoPlayedThisRest = false;
@@ -2416,63 +2349,6 @@ public class AIManager : MonoBehaviour
             maxIdleConversationsPerRest = Mathf.Max(2, maxIdleConversationsPerRest);
             ClearPausedIdleConversation();
         }
-        SetStreamGameActive(next == StreamPhase.GamePhase);
-    }
-
-    private float gameToRestConversationCooldown;
-
-    private void ArmGameToRestConversationDelay()
-    {
-        float delay = Mathf.Max(0f, gameToRestConversationDelaySeconds);
-        gameToRestConversationCooldown = Mathf.Max(
-            gameToRestConversationCooldown,
-            Time.unscaledTime + delay);
-        nextIdleConversationTime = Mathf.Max(nextIdleConversationTime, gameToRestConversationCooldown);
-    }
-
-    private void SetStreamGameActive(bool active)
-    {
-        if (streamGameActive == active) return;
-        streamGameActive = active;
-        ApplyVoicePlaybackVolume();
-        if (!active)
-        {
-            // Update経由で先に状態が切り替わった場合にも余韻を保証する。
-            // フェーズイベント側でも設定し、遷移順に左右されないようにする。
-            ArmGameToRestConversationDelay();
-            idleConversationsPlayedInCurrentRest = 0;
-            ClearPausedIdleConversation();
-            actionQueue.Clear(); // ミニゲーム中の妨害ギフト待機が休憩ダンスに持ち越されないようクリア
-            StopMinigameSpeechAndClearQueues(); // ミニゲーム中のセリフ待機列・音声再生を完全に破棄
-            return;
-        }
-
-        // 試合中に届いたコメントは読み上げない運用のため、開始前に残っていた
-        // コメントもここで破棄する。試合後に古いコメントを読むことを防ぐ。
-        chatQueue.Clear();
-
-        // Preserve the unfinished idle script for the next rest.
-        PauseActiveIdleConversation("ゲーム開始");
-        foreach (Coroutine routine in restPhaseRoutines.ToArray())
-            if (routine != null) StopCoroutine(routine);
-        restPhaseRoutines.Clear();
-        if (currentChatCoroutine != null) StopCoroutine(currentChatCoroutine);
-        if (idleConversationCoroutine != null) StopCoroutine(idleConversationCoroutine);
-        currentChatCoroutine = null;
-        CancelActiveStreamingVoiceSession();
-        ClearStreamingExpressionPreviews();
-        FinishIdleConversation();
-        isProcessingAction = false;
-        pendingKuroeDanceIndex = pendingRuruDanceIndex = -1;
-        kuroeDanceLoopCount = ruruDanceLoopCount = 0;
-        kuroeGiftDanceWatchdog = ruruGiftDanceWatchdog = null;
-        if (kuroeAnim != null) { kuroeAnim.speed = 1f; kuroeAnim.SetBool("IsDancing", false); }
-        if (ruruAnim != null) { ruruAnim.speed = 1f; ruruAnim.SetBool("IsDancing", false); }
-        if (kuroeAudio != null) kuroeAudio.Stop();
-        if (ruruAudio != null) ruruAudio.Stop();
-        if (bgmAudioSource != null) bgmAudioSource.Stop();
-        if (lobbyBGM != null) lobbyBGM.Pause();
-        UpdateJapaneseSubtitleVisibility();
     }
 
     private Coroutine StartRestRoutine(IEnumerator routine)
@@ -2570,23 +2446,6 @@ public class AIManager : MonoBehaviour
     {
         RecoverStalledConversationPipelines();
         UpdateLookAtTargets();
-        SetStreamGameActive(PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase == StreamPhase.GamePhase);
-        if (streamGameActive)
-        {
-            ManageExpressions();
-            UpdateJapaneseSubtitleVisibility();
-
-            // ミニゲーム中もギフト待機列を処理する（ダンスはスキップし、既存のセリフ生成・Voice Box・字幕ロジックで叫びリアクション）
-            if (!isProcessingAction)
-            {
-                DiscardExpiredPendingActions();
-                if (actionQueue.Count > 0)
-                {
-                    StartActionProcessing(actionQueue.Dequeue());
-                }
-            }
-            return;
-        }
 #if UNITY_EDITOR
         if (enableEditorDebugShortcuts)
         {
@@ -2755,7 +2614,7 @@ public class AIManager : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (streamGameActive || (EnvironmentController.Instance != null && EnvironmentController.Instance.ControlsMainCamera))
+        if (EnvironmentController.Instance != null && EnvironmentController.Instance.ControlsMainCamera)
             return;
         // Animatorの移動反映後に向きを更新する。
         UpdateDanceCameraFocus(kuroeDancingForCamera, ruruDancingForCamera);
@@ -2782,17 +2641,9 @@ public class AIManager : MonoBehaviour
             return;
         }
 
-        float now = Time.unscaledTime;
-        // 実行中のギフトがあっても次のギフトは破棄せず、受付間隔を満たせば待機列へ入れる。
-        bool isCooldown = now - lastGiftAcceptedTime < giftActionCooldownSeconds;
-
-        // 通常フェーズ（ロビー・休憩）: 連投クールダウン中はギフトリクエスト全体を無効化（スキップ）する
-        if (!streamGameActive)
-        {
-            // TikTokブリッジ側でイベントID重複と連続ギフト途中通知を除外済み。
-            // ここで時間ベースに破棄すると、別ユーザーの正規ギフトまで失われる。
-            lastGiftAcceptedTime = now;
-        }
+        // TikTokブリッジ側でイベントID重複と連続ギフト途中通知を除外済み。
+        // ここで時間ベースに破棄すると、別ユーザーの正規ギフトまで失われる。
+        lastGiftAcceptedTime = Time.unscaledTime;
 
         ActionRequest request = new ActionRequest
         {
@@ -2804,19 +2655,8 @@ public class AIManager : MonoBehaviour
             receivedAtTime = Time.unscaledTime
         };
 
-        // 視聴者が送った直後に「届いた」と分かるよう、SE・画像・ミニゲーム爆弾妨害は即時反映
-        // ※ミニゲーム中は「爆弾だけは連投OK」のため、クールダウン中でも爆弾投下・コイン加算・SEは毎回反映される
+        // 視聴者が送った直後に「届いた」と分かるよう、SE・画像は即時反映
         RegisterGiftReception(request);
-
-        // ミニゲーム中: 爆弾は連投OKだが、AI叫びセリフ待機列はクールダウンを適用して1つ1つ反応し続けるのを防止
-        if (streamGameActive)
-        {
-            if (isCooldown)
-            {
-                return;
-            }
-            lastGiftAcceptedTime = now;
-        }
 
         DiscardExpiredPendingActions();
         int queueLimit = Mathf.Max(1, maxPendingActionCount);
@@ -2829,124 +2669,6 @@ public class AIManager : MonoBehaviour
         actionQueue.Enqueue(request);
 
         lastGiftNominationTime = Time.unscaledTime;
-    }
-
-    /// <summary>
-    /// ミニゲーム中のセリフ待機列、生成中コルーチン、発話音声を完全に停止・破棄し、休憩フェーズへのセリフ混入を防止します。
-    /// </summary>
-    public void StopMinigameSpeechAndClearQueues()
-    {
-        preparedGameLineQueue.Clear();
-        if (preparedGameLineCoroutine != null)
-        {
-            StopCoroutine(preparedGameLineCoroutine);
-            preparedGameLineCoroutine = null;
-        }
-
-        // ミニゲーム中の妨害ギフト処理フラグをリセット
-        isProcessingAction = false;
-
-        // ミニゲーム中に発話中だった音声を停止し、字幕を非表示に
-        if (kuroeAudio != null && kuroeAudio.isPlaying) kuroeAudio.Stop();
-        if (ruruAudio != null && ruruAudio.isPlaying) ruruAudio.Stop();
-        ClearStreamingExpressionPreviews();
-        UpdateJapaneseSubtitleVisibility();
-    }
-
-    /// <summary>
-    /// ミニゲーム演出専用の定型台詞。AI生成を通さず、呼称を含む台詞を
-    /// 既存のVoice Box・字幕パイプラインで順に読み上げます。
-    /// </summary>
-    public void EnqueuePreparedGameLine(bool isKuroeSpeaker, string line, string emotion = "Joy", string subtitle = null)
-    {
-        if (string.IsNullOrWhiteSpace(line)) return;
-        // ミニゲーム中以外は一切受け付けない
-        if (!streamGameActive || (PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase != StreamPhase.GamePhase)) return;
-
-        preparedGameLineQueue.Enqueue(new PreparedGameLineRequest
-        {
-            isKuroeSpeaker = isKuroeSpeaker,
-            line = line.Trim(),
-            emotion = string.IsNullOrWhiteSpace(emotion) ? "Joy" : emotion.Trim(),
-            subtitle = string.IsNullOrWhiteSpace(subtitle) ? null : subtitle.Trim()
-        });
-
-        if (preparedGameLineCoroutine == null)
-            preparedGameLineCoroutine = StartCoroutine(PlayPreparedGameLinesRoutine());
-    }
-
-    /// <summary>
-    /// 結果発表など、ミニゲームの定型台詞がまだキューまたは再生中かを返します。
-    /// フェーズ遷移側はこの完了を待ってからゲームを閉じます。
-    /// </summary>
-    public bool IsMinigameSpeechBusy =>
-        preparedGameLineCoroutine != null ||
-        preparedGameLineQueue.Count > 0;
-
-    private IEnumerator PlayPreparedGameLinesRoutine()
-    {
-        while (preparedGameLineQueue.Count > 0)
-        {
-            if (!streamGameActive || (PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase != StreamPhase.GamePhase))
-            {
-                preparedGameLineQueue.Clear();
-                break;
-            }
-
-            PreparedGameLineRequest request = preparedGameLineQueue.Dequeue();
-            AudioSource targetAudio = request.isKuroeSpeaker ? kuroeAudio : ruruAudio;
-            AudioSource otherAudio = request.isKuroeSpeaker ? ruruAudio : kuroeAudio;
-
-            float waitUntil = Time.unscaledTime + 4f;
-            while (((targetAudio != null && targetAudio.isPlaying) || (otherAudio != null && otherAudio.isPlaying)) &&
-                   Time.unscaledTime < waitUntil)
-            {
-                if (!streamGameActive || (PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase != StreamPhase.GamePhase))
-                {
-                    preparedGameLineQueue.Clear();
-                    yield break;
-                }
-                yield return null;
-            }
-
-            if (!streamGameActive || (PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase != StreamPhase.GamePhase))
-            {
-                preparedGameLineQueue.Clear();
-                break;
-            }
-
-            int speakerId = request.isKuroeSpeaker ? kuroeSpeakerId : ruruSpeakerId;
-            // 定型台詞も通常チャットと同じ表情経路へ通す。以前の再生の表情を
-            // 引き継がず、驚きは軽い Fun 表情として扱う。
-            string faceEmotion = ResolveNaturalFaceEmotion(request.line, request.emotion);
-            if (request.isKuroeSpeaker) currentKuroeEmotion = faceEmotion;
-            else currentRuruEmotion = faceEmotion;
-            AudioClip clip = null;
-            yield return StartCoroutine(GenerateVoicevoxClip(request.line, speakerId, generated => clip = generated, request.emotion));
-
-            // 音声生成中に休憩フェーズへ移行した場合は再生せず破棄
-            if (!streamGameActive || (PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase != StreamPhase.GamePhase) || clip == null || targetAudio == null)
-            {
-                preparedGameLineQueue.Clear();
-                continue;
-            }
-
-            string finalSubtitle = !string.IsNullOrWhiteSpace(request.subtitle) ? request.subtitle : request.line;
-            PlayVoiceWithJapaneseSubtitle(targetAudio, clip, request.isKuroeSpeaker, request.line, finalSubtitle);
-            while (targetAudio != null && targetAudio.isPlaying)
-            {
-                if (!streamGameActive || (PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase != StreamPhase.GamePhase))
-                {
-                    targetAudio.Stop();
-                    UpdateJapaneseSubtitleVisibility();
-                    preparedGameLineQueue.Clear();
-                    yield break;
-                }
-                yield return null;
-            }
-        }
-
-        preparedGameLineCoroutine = null;
     }
 
     private static bool IsSupportedGiftAction(string actionType)
@@ -3013,38 +2735,6 @@ public class AIManager : MonoBehaviour
         else if (isRuruTarget)
         {
             if (rosePrefab != null && ruruEffectPoint != null) StartCoroutine(Animate2DEffect(rosePrefab, ruruEffectPoint));
-        }
-
-        // ミニゲーム対決中の場合、ギフト受信を爆弾妨害としてアリーナへ即時反映
-        if (streamGameActive)
-        {
-            if (subscribedIceSurvival == null)
-                subscribedIceSurvival = FindFirstObjectByType<IceSurvivalManager>(FindObjectsInactive.Include);
-
-            if (subscribedIceSurvival != null && subscribedIceSurvival.IsRunning)
-            {
-                isTriggeringFromGiftReception = true;
-                try
-                {
-                    if (isBothTarget)
-                    {
-                        subscribedIceSurvival.TriggerBombInterference(0, request.userName);
-                        subscribedIceSurvival.TriggerBombInterference(1, request.userName);
-                    }
-                    else if (isKuroeTarget)
-                    {
-                        subscribedIceSurvival.TriggerBombInterference(0, request.userName);
-                    }
-                    else if (isRuruTarget)
-                    {
-                        subscribedIceSurvival.TriggerBombInterference(1, request.userName);
-                    }
-                }
-                finally
-                {
-                    isTriggeringFromGiftReception = false;
-                }
-            }
         }
     }
 
@@ -3504,9 +3194,6 @@ public class AIManager : MonoBehaviour
         // 次の雑談まで永久に止めない。ギフトダンス中だけは従来どおり待つ。
         if (!IsIdleConversationPoseReady(kuroeAnim) || !IsIdleConversationPoseReady(ruruAnim)) return;
 
-        // ミニゲーム終了後の余韻クールダウン
-        if (Time.unscaledTime < gameToRestConversationCooldown) return;
-
         // 視聴者チャット返信直後、またはギフト直後は、指定秒数の間を空けてから雑談に戻る。
         if (Time.unscaledTime - lastChatResponseTime < chatResponseToIdleDelaySeconds)
         {
@@ -3528,6 +3215,12 @@ public class AIManager : MonoBehaviour
         }
 
         if (Time.unscaledTime < nextIdleConversationTime)
+        {
+            return;
+        }
+
+        // 前の台本が終わった直後に次の話題へ飛ばないよう、少し間を置く。
+        if (Time.unscaledTime - lastCompletedIdleConversationTime < idleConversationSwitchGapSeconds)
         {
             return;
         }
@@ -3728,7 +3421,7 @@ public class AIManager : MonoBehaviour
                     (spokenLine.EndsWith("？") || spokenLine.EndsWith("?") ? 0.08f : 0f) +
                     (spokenLine.Contains("……") || spokenLine.Contains("…") ? 0.1f : 0f) +
                     (spokenLine.Contains("ふふ") || spokenLine.Contains("あはは") || spokenLine.Contains("笑") ? 0.08f : 0f) +
-                    Random.Range(-0.08f, 0.12f), 0.2f, 0.9f);
+                    Random.Range(-0.08f, 0.12f), 0.2f, 1.3f);
                 float resumeAt = Time.unscaledTime + pause;
                 while (Time.unscaledTime < resumeAt && !ShouldAbortIdleConversation()) yield return null;
             }
@@ -4714,7 +4407,7 @@ public class AIManager : MonoBehaviour
 
     private bool TryStartIdleDanceDemo()
     {
-        if (streamGameActive || isProcessingAction || kuroeAnim == null || ruruAnim == null)
+        if (isProcessingAction || kuroeAnim == null || ruruAnim == null)
         {
             return false;
         }
@@ -4734,7 +4427,7 @@ public class AIManager : MonoBehaviour
         float timeout = Time.unscaledTime + 3f;
         while (Time.unscaledTime < timeout)
         {
-            if (streamGameActive || isProcessingAction)
+            if (isProcessingAction)
             {
                 idleDanceDemoCoroutine = null;
                 yield break;
@@ -4770,7 +4463,7 @@ public class AIManager : MonoBehaviour
         }
 
         // タイムアウトしても、どちらかがダンス中でなければ強制的に開始する
-        if (!streamGameActive && !isProcessingAction && kuroeAnim != null && ruruAnim != null)
+        if (!isProcessingAction && kuroeAnim != null && ruruAnim != null)
         {
             InterruptRuruAfkIfActive();
             bool kuroeDancing = kuroeAnim.GetBool("IsDancing");
@@ -4856,47 +4549,6 @@ public class AIManager : MonoBehaviour
         bool speakerIsKuroe = isBothTarget ? (Random.value < 0.5f) : isKuroeTarget;
         AudioSource targetAudio = speakerIsKuroe ? kuroeAudio : ruruAudio;
         Animator targetAnim = speakerIsKuroe ? kuroeAnim : ruruAnim;
-
-        if (streamGameActive)
-        {
-            // ミニゲーム対戦中: ダンス・着席処理は行わず、既存のセリフ生成・Voice Box・字幕ロジックを活用して叫びリアクションを行う
-            string minigameUserPrompt = $"「{userName}」さんからミニゲームの妨害ギフト「爆弾」を落とされました！ゲーム中のリアルタイムな叫び・抗議のリアクションを一言叫んでください。(30文字以内)。";
-            string fallback = speakerIsKuroe
-                ? $"{userName}さん、爆弾なんて落とさないでください…！"
-                : $"きゃーっ！{userName}くん、爆弾落とすのやめて〜！";
-
-            if (PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase != StreamPhase.GamePhase)
-            {
-                isProcessingAction = false;
-                lastGiftAcceptedTime = Time.unscaledTime;
-                yield break;
-            }
-
-            string minigameFallbackSubtitle = speakerIsKuroe
-                ? $"{userName}, please don't drop bombs...!"
-                : $"Kyaaa! {userName}, stop dropping bombs~!";
-
-            yield return StartCoroutine(GenerateAndSpeakActionReply(
-                speakerIsKuroe,
-                userName,
-                minigameUserPrompt,
-                "Surprised",
-                fallback,
-                targetAudio,
-                forceEnglishSubtitle: true,
-                fallbackSubtitle: minigameFallbackSubtitle));
-
-            // 生成中・発話中に休憩フェーズへ移行した場合は音声を即停止し字幕をクリア
-            if (!streamGameActive || (PhaseManager.Instance != null && PhaseManager.Instance.CurrentPhase != StreamPhase.GamePhase))
-            {
-                if (targetAudio != null && targetAudio.isPlaying) targetAudio.Stop();
-                UpdateJapaneseSubtitleVisibility();
-            }
-
-            isProcessingAction = false;
-            lastGiftAcceptedTime = Time.unscaledTime;
-            yield break;
-        }
 
         // ダンス中の新しい指名は現在のモーションを中断しない。
         // 同じキャラへの連続ダンス指名だけは、踊り終えた瞬間にセンターで次のダンスを始める。
@@ -5985,7 +5637,9 @@ public class AIManager : MonoBehaviour
                 callback(null);
                 yield break;
             }
-            AudioClip diskClip = LoadVoiceWav(diskCachePath);
+            // 保存ファイルは合成直後の生データ。新規合成と同じ音量補正をかけないと、
+            // 保存済みの台詞と新しく合成した台詞で音量が大きく変わってしまう。
+            AudioClip diskClip = BoostVoiceClip(LoadVoiceWav(diskCachePath));
             if (diskClip != null)
             {
                 try { File.SetLastWriteTimeUtc(diskCachePath, System.DateTime.UtcNow); } catch (System.Exception) { }
@@ -6327,8 +5981,7 @@ public class AIManager : MonoBehaviour
         if (source == null) return;
 
         // 配信では距離減衰・残響の影響を受けず、常に聞き取りやすい2D音声として鳴らす。
-        float baseVolume = streamGameActive ? gameVoicePlaybackVolume : voicePlaybackVolume;
-        source.volume = Mathf.Clamp01(baseVolume * (source == kuroeAudio ? kuroeVoiceVolumeMultiplier : 1f));
+        source.volume = Mathf.Clamp01(voicePlaybackVolume * (source == kuroeAudio ? kuroeVoiceVolumeMultiplier : 1f));
         source.spatialBlend = 0f;
         source.dopplerLevel = 0f;
         source.bypassReverbZones = true;
@@ -6336,7 +5989,7 @@ public class AIManager : MonoBehaviour
 
     private void ApplyVoicePlaybackVolume()
     {
-        float volume = Mathf.Clamp01(streamGameActive ? gameVoicePlaybackVolume : voicePlaybackVolume);
+        float volume = Mathf.Clamp01(voicePlaybackVolume);
         if (kuroeAudio != null) kuroeAudio.volume = Mathf.Clamp01(volume * kuroeVoiceVolumeMultiplier);
         if (ruruAudio != null) ruruAudio.volume = volume;
     }
@@ -6365,38 +6018,6 @@ public class AIManager : MonoBehaviour
         }
         clip.SetData(samples, 0);
         return clip;
-    }
-
-    // =========================================================================
-    // ミニゲーム妨害ギフト: イベント受信
-    // =========================================================================
-
-    private bool isTriggeringFromGiftReception = false;
-
-    private void HandleMinigameBombInterference(int targetPlayerIndex, string senderName)
-    {
-        // EnqueueAction / RegisterGiftReception 経由ですでに actionQueue に登録済みの場合はスキップ
-        if (isTriggeringFromGiftReception) return;
-
-        // ギフト連投クールダウンフィルター: クールダウン中、アクション処理中、または待機列がある場合は無効化する
-        float now = Time.unscaledTime;
-        if (now - lastGiftAcceptedTime < giftActionCooldownSeconds || isProcessingAction || actionQueue.Count > 0)
-        {
-            float remaining = Mathf.Max(0f, giftActionCooldownSeconds - (now - lastGiftAcceptedTime));
-            return;
-        }
-        lastGiftAcceptedTime = now;
-
-        string actionType = targetPlayerIndex == 0 ? "Kuroe_Gift" : "Ruru_Gift";
-        actionQueue.Enqueue(new ActionRequest
-        {
-            actionType = actionType,
-            userName = string.IsNullOrWhiteSpace(senderName) ? "視聴者" : senderName.Trim(),
-            iconUrl = "",
-            quantity = 1,
-            unitCoinCount = 1,
-            receivedAtTime = Time.unscaledTime
-        });
     }
 
 }

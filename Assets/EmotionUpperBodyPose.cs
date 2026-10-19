@@ -4,7 +4,8 @@ using UnityEngine;
 /// 感情タグ（Joy / Fun / Angry / Sorrow / Neutral）に合わせて、上半身だけのポーズを付ける。
 /// 骨を直接回すのではなく、Animator の加算レイヤー（メニュー「AIVTuber → キャラ → 感情ポーズを Animator に追加」で作る）の
 /// 重みと状態を切り替えるだけなので、座りモーション・呼吸・相手の方を向く処理と競合しない（Animator が一緒に混ぜる）。
-/// ・話している間は「Talk Gesture」レイヤーで小さくうなずく・かしげる・手が動く
+/// ・話している間は「Talk Gesture」レイヤーで小さくうなずく・かしげる・手が動く。
+///   台詞ごとに身振りのバリエーションを選ぶ（クロエは小さく気だるい動き、ルルは大きく元気な動きが多め）
 /// ・話し終えて少し経つとふつうの姿勢（Neutral）へゆっくり戻る
 /// ・ダンス中・移動中（Sitting Idle 以外）は重みを 0 にする。ルルのスマホ待機中は腕なしのレイヤーに切り替える
 /// 実行時に AIManager のクロエ・ルルへ自動で付く。キャラに手で付けておけば、Inspector で調整した値が保存される。
@@ -31,6 +32,10 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
     [Range(0.05f, 2f)] public float crossFadeSeconds = 0.6f;
     [Tooltip("話し終えてから、ふつうの姿勢へ戻り始めるまでの秒数")]
     public float holdAfterSpeech = 2.5f;
+    [Tooltip("台詞ごとに腕の身振りを変える（OFF で従来の小さな動きだけ）")]
+    public bool varyTalkGestures = true;
+    [Tooltip("身振りを切り替えるときのフェード秒数")]
+    [Range(0.05f, 1.5f)] public float gestureCrossFadeSeconds = 0.4f;
     [Tooltip("プレイ中に感情を固定して見た目を確かめる（Off で通常動作）")]
     public PreviewEmotion preview = PreviewEmotion.Off;
 
@@ -41,6 +46,18 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
     private float lastSpeechTime = -100f;
     private float active, armWeight = 1f, speaking, emotionWeight;
     private bool warned;
+    private bool wasSpeaking;
+    private string currentTalkState = "Talk";
+
+    // 身振りと選ばれやすさ。Animator に無い状態は自動で除外される（古い Animator でも従来の Talk だけで動く）
+    private static readonly (string state, float weight)[] KuroeTalkGestures =
+    {
+        ("Talk", 3f), ("Talk Lazy Wave", 2.5f), ("Talk Chin", 2f), ("Talk Explain Right", 1.5f), ("Talk Shrug", 1f),
+    };
+    private static readonly (string state, float weight)[] RuruTalkGestures =
+    {
+        ("Talk Point", 3f), ("Talk Both Hands", 3f), ("Talk Explain Left", 2f), ("Talk Shrug", 2f), ("Talk Explain Right", 1.5f), ("Talk", 1f),
+    };
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoInstall()
@@ -113,6 +130,9 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
             isSpeaking = manager.IsCharacterSpeaking(isKuroe);
         }
         if (isSpeaking) lastSpeechTime = Time.time;
+        // 話し始めた瞬間（新しい台詞）に、次の身振りを選ぶ
+        if (isSpeaking && !wasSpeaking && varyTalkGestures && talkLayer >= 0) PickTalkGesture();
+        wasSpeaking = isSpeaking;
         string targetState = Time.time - lastSpeechTime < holdAfterSpeech ? emotion : "Neutral";
         if (targetState != "Joy" && targetState != "Fun" && targetState != "Angry" && targetState != "Sorrow") targetState = "Neutral";
 
@@ -142,6 +162,26 @@ public sealed class EmotionUpperBodyPose : MonoBehaviour
         if (talkLayer >= 0) animator.SetLayerWeight(talkLayer, active * speaking * talkGesture * (useNoArms ? 0f : 1f));
         // 腕の高さ補正は、スマホ待機中は効かせない（持ち物の位置がずれないように）
         if (armCorrectionLayer >= 0) animator.SetLayerWeight(armCorrectionLayer, active * emotionWeight * armLowerCorrection * armWeight);
+    }
+
+    private void PickTalkGesture()
+    {
+        (string state, float weight)[] options = isKuroe ? KuroeTalkGestures : RuruTalkGestures;
+        float total = 0f;
+        foreach (var option in options)
+            if (option.state != currentTalkState && animator.HasState(talkLayer, Animator.StringToHash(option.state))) total += option.weight;
+        if (total <= 0f) return;
+
+        float roll = Random.value * total;
+        foreach (var option in options)
+        {
+            if (option.state == currentTalkState || !animator.HasState(talkLayer, Animator.StringToHash(option.state))) continue;
+            roll -= option.weight;
+            if (roll > 0f) continue;
+            currentTalkState = option.state;
+            animator.CrossFadeInFixedTime(currentTalkState, gestureCrossFadeSeconds, talkLayer, Random.value * 4f);
+            return;
+        }
     }
 
     private void OnDisable()

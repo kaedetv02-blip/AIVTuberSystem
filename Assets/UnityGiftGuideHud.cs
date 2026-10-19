@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Browser source without a browser source: displays the gift dance guide in
-/// the Unity game view. The game HUD takes this space while Ice Survival runs.
+/// the Unity game view.
 /// </summary>
 [DefaultExecutionOrder(200)]
 public sealed class UnityGiftGuideHud : MonoBehaviour
