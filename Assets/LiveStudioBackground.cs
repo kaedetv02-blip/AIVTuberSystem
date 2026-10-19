@@ -47,22 +47,22 @@ public sealed class LiveStudioBackground : MonoBehaviour
     [Tooltip("すべてのライトにまとめて掛ける倍率。眩しければ 0.5 など、暗ければ 1.5 など")]
     [Range(0f, 3f)] public float lightingScale = 1f;
     [Tooltip("画面全体の明るさ（露出）。キャラや壁が白く飛ぶときは下げる（-1 で約半分の明るさ）")]
-    [Range(-3f, 2f)] public float exposure = -0.31f;
+    [Range(-3f, 2f)] public float exposure = -0.42f;
     [Tooltip("配信システム（AIManager）がキャラに当てる強いライトの倍率。明るいカフェでは小さめに")]
     [Range(0f, 1f)] public float characterLightScale = 1f;
     [Tooltip("部屋全体の環境光。白っぽく飛ぶときは暗めに")]
-    public Color ambientColor = new Color(0.46f, 0.44f, 0.42f);
+    public Color ambientColor = new Color(0.38f, 0.38f, 0.33f);
     [Tooltip("ペンダントライト1灯あたりの明るさ")]
-    public float pendantIntensity = 1.2f;
+    public float pendantIntensity = 1.0f;
     [Tooltip("窓から差しこむ光の明るさ")]
-    public float windowLightIntensity = 3f;
+    public float windowLightIntensity = 2.2f;
     [Tooltip("キャラを正面から照らすやわらかい光の明るさ")]
     public float keyLightIntensity = 1f;
     [Tooltip("電球の光り方（2 を超えるとブルームで光がにじむ）")]
     public float bulbGlow = 1.6f;
     [Tooltip("窓ぎわに落ちる光の筋の濃さ。0 で非表示（キャラの前には伸びない）")]
-    public float sunbeamIntensity = 0.03f;
-    public Color bulbColor = new Color(1f, 0.82f, 0.6f);
+    public float sunbeamIntensity = 0.04f;
+    public Color bulbColor = new Color(1f, 0.74f, 0.48f);
 
     // インストーラーが隠したもの。撤去時に元へ戻す。
     [HideInInspector] public List<GameObject> deactivatedObjects = new List<GameObject>();
@@ -73,17 +73,19 @@ public sealed class LiveStudioBackground : MonoBehaviour
     /// <summary>インストーラーが付けるカフェ用ポストエフェクトの名前（作り直しても消さない）</summary>
     public const string PostProcessingName = "Cafe Post Processing";
 
-    // パステルの配色
-    private static readonly Color White = new Color(0.97f, 0.96f, 0.94f);
-    private static readonly Color Blush = new Color(0.96f, 0.76f, 0.76f);
-    private static readonly Color DustyPink = new Color(0.9f, 0.68f, 0.7f);
-    private static readonly Color Mint = new Color(0.7f, 0.88f, 0.8f);
-    private static readonly Color Butter = new Color(1f, 0.9f, 0.62f);
-    private static readonly Color Lilac = new Color(0.82f, 0.76f, 0.95f);
-    private static readonly Color Sky = new Color(0.7f, 0.84f, 0.96f);
-    private static readonly Color Leaf = new Color(0.45f, 0.66f, 0.42f);
-    private static readonly Color LeafLight = new Color(0.58f, 0.78f, 0.5f);
-    private static readonly Color Terracotta = new Color(0.88f, 0.62f, 0.5f);
+    // 森の隠れ家の配色（木・苔・土の、くすんだ落ち着いた色）
+    private static readonly Color White = new Color(0.66f, 0.53f, 0.39f);      // 白木ではなく、ナチュラルな木の枠・棚
+    private static readonly Color Blush = new Color(0.66f, 0.5f, 0.44f);       // くすんだローズブラウン
+    private static readonly Color DustyPink = new Color(0.62f, 0.48f, 0.44f);
+    private static readonly Color Mint = new Color(0.55f, 0.64f, 0.5f);        // 苔色
+    private static readonly Color Butter = new Color(0.8f, 0.66f, 0.4f);       // 黄土色
+    private static readonly Color Lilac = new Color(0.56f, 0.52f, 0.58f);      // 夕暮れのくすみ紫
+    private static readonly Color Sky = new Color(0.48f, 0.58f, 0.58f);        // 青みの灰緑
+    private static readonly Color Leaf = new Color(0.3f, 0.46f, 0.27f);
+    private static readonly Color LeafLight = new Color(0.42f, 0.58f, 0.33f);
+    private static readonly Color Terracotta = new Color(0.62f, 0.4f, 0.3f);
+    private static readonly Color Bark = new Color(0.36f, 0.27f, 0.2f);
+    private static readonly Color Moss = new Color(0.36f, 0.48f, 0.26f);
     // 猫の毛色
     private static readonly Color Ginger = new Color(0.98f, 0.68f, 0.38f);
     private static readonly Color Gray = new Color(0.66f, 0.67f, 0.72f);
@@ -191,7 +193,7 @@ public sealed class LiveStudioBackground : MonoBehaviour
         if (streamCamera != null)
         {
             streamCamera.clearFlags = CameraClearFlags.SolidColor;
-            streamCamera.backgroundColor = new Color(0.95f, 0.92f, 0.87f);
+            streamCamera.backgroundColor = new Color(0.18f, 0.22f, 0.17f);
         }
     }
 
@@ -220,7 +222,7 @@ public sealed class LiveStudioBackground : MonoBehaviour
         // ---- 部屋 ----
         Transform room = Group("Room");
         Quad(room, "Floor", floorMaterial, new Vector3(0, 0, center), Quaternion.Euler(90, 0, 0), new Vector3(roomHalfWidth * 2f, length, 1), new Vector2(roomHalfWidth * 2f / 1.2f, length / 1.2f));
-        Quad(room, "Ceiling", litMaterial, new Vector3(0, roomHeight, center), Quaternion.Euler(-90, 0, 0), new Vector3(roomHalfWidth * 2f, length, 1), Vector2.zero, White);
+        Quad(room, "Ceiling", litMaterial, new Vector3(0, roomHeight, center), Quaternion.Euler(-90, 0, 0), new Vector3(roomHalfWidth * 2f, length, 1), Vector2.zero, Bark);
         Quad(room, "Back Wall", wallMaterial, new Vector3(0, roomHeight * 0.5f, W), Quaternion.identity, new Vector3(roomHalfWidth * 2f, roomHeight, 1), new Vector2(roomHalfWidth * 2f / 1.5f, roomHeight / 1.5f));
         Quad(room, "Left Wall", wallMaterial, new Vector3(-roomHalfWidth, roomHeight * 0.5f, center), Quaternion.Euler(0, -90, 0), new Vector3(length, roomHeight, 1), new Vector2(length / 1.5f, roomHeight / 1.5f));
         Quad(room, "Right Wall", wallMaterial, new Vector3(roomHalfWidth, roomHeight * 0.5f, center), Quaternion.Euler(0, 90, 0), new Vector3(length, roomHeight, 1), new Vector2(length / 1.5f, roomHeight / 1.5f));
@@ -279,7 +281,7 @@ public sealed class LiveStudioBackground : MonoBehaviour
         Cat(window, "Window Cat", new Vector3(halfWindow * 0.45f, sillTop, W - 0.14f), 0f, 0.8f, Ginger, CatPose.Sit);
         Plant(window, new Vector3(halfWindow + 0.12f, sillTop, W - 0.14f), 0.25f, Mint);
 
-        // 窓の上：肉球フラッグのガーランド
+        // 窓の上：木の葉のガーランド
         Bunting(window, new Vector3(-halfWindow - 1.3f, roomHeight - 0.32f, W - 0.06f), new Vector3(halfWindow + 1.3f, roomHeight - 0.32f, W - 0.06f), 0.32f, 13);
 
         // ---- 左：猫のポスターのギャラリーウォールとキャットタワー ----
@@ -326,6 +328,33 @@ public sealed class LiveStudioBackground : MonoBehaviour
         HangingPlant(Group("Hanging Plant L"), new Vector3(-halfWindow - 0.45f, roomHeight, W - 0.45f), 0.9f);
         HangingPlant(Group("Hanging Plant R"), new Vector3(halfWindow + 0.45f, roomHeight, W - 0.45f), 0.75f);
 
+        // 森の隠れ家らしさ：天井の梁、切り株のサイドテーブルときのこ、薪の山、窓辺のシダと苔玉、増やしたグリーン
+        Transform forest = Group("Forest Decor");
+        for (int i = 0; i < 4; i++)
+            Box(forest, "Beam " + i, WoodOrLit(), new Vector3(0, roomHeight - 0.09f, W - 0.6f - i * 1.6f), new Vector3(roomHalfWidth * 2f, 0.16f, 0.14f), Bark * 1.1f);
+        Transform stump = Group("Stump Table", forest);
+        stump.localPosition = new Vector3(-halfWindow - 0.15f, 0, W - 1.25f);
+        Cylinder(stump, "Stump", WoodOrLit(), new Vector3(0, 0.22f, 0), new Vector3(0.38f, 0.22f, 0.38f), Bark);
+        Cylinder(stump, "Stump Top", litMaterial, new Vector3(0, 0.443f, 0), new Vector3(0.34f, 0.004f, 0.34f), new Color(0.78f, 0.64f, 0.46f));
+        Cylinder(stump, "Moss", litMaterial, new Vector3(0.05f, 0.03f, -0.1f), new Vector3(0.3f, 0.03f, 0.22f), Moss);
+        Mug(stump, new Vector3(-0.06f, 0.445f, 0.02f), Sky);
+        for (int i = 0; i < 3; i++)
+        {
+            Vector3 m = new Vector3(0.14f + i * 0.06f, 0f, -0.16f + i * 0.04f);
+            float h = 0.05f + 0.025f * (i % 2);
+            Cylinder(stump, "Mushroom Stem", litMaterial, m + new Vector3(0, h * 0.5f, 0), new Vector3(0.022f, h * 0.5f, 0.022f), new Color(0.9f, 0.85f, 0.74f));
+            Ellipsoid(stump, m + new Vector3(0, h, 0), new Vector3(0.07f, 0.035f, 0.07f), i == 1 ? new Color(0.74f, 0.42f, 0.3f) : new Color(0.68f, 0.52f, 0.36f));
+        }
+        Transform logs = Group("Firewood", forest);
+        logs.localPosition = new Vector3(halfWindow + 2.1f, 0, W - 1.25f);
+        for (int row = 0; row < 3; row++)
+            for (int i = 0; i < 3 - row; i++)
+                Cylinder(logs, "Log", WoodOrLit(), new Vector3((i - (2 - row) * 0.5f) * 0.15f, 0.075f + row * 0.13f, 0), new Vector3(0.14f, 0.24f, 0.14f), Bark * (0.9f + 0.1f * i), Quaternion.Euler(90, 0, 0));
+        Ellipsoid(window, new Vector3(-halfWindow - 0.05f, sillTop + 0.05f, W - 0.16f), new Vector3(0.12f, 0.1f, 0.12f), Moss);
+        Plant(Group("Floor Plant L2"), new Vector3(-halfWindow - 1.85f, 0, W - 0.35f), 0.8f, Bark);
+        Plant(Group("Floor Plant R2"), new Vector3(halfWindow + 2.7f, 0, W - 1.1f), 0.9f, Mint);
+        Plant(Group("Fern Corner"), new Vector3(-roomHalfWidth + 0.5f, 0, W - 0.5f), 1.1f, Terracotta);
+
         // 床：猫の顔のラグ、毛糸玉と遊ぶ猫
         if (rugMaterial != null)
             Quad(Group("Rug"), "Cat Rug", rugMaterial, new Vector3(0, 0.004f, -0.95f), Quaternion.Euler(90, 0, 0), new Vector3(2.4f, 2.4f, 1f), Vector2.zero);
@@ -352,7 +381,7 @@ public sealed class LiveStudioBackground : MonoBehaviour
         sun.range = length;
         sun.intensity = windowLightIntensity * lightingScale;
         sun.shadows = LightShadows.None;
-        sun.color = new Color(1f, 0.96f, 0.88f);
+        sun.color = new Color(0.92f, 0.96f, 0.78f);
 
         // キャラを正面上からやわらかく照らす光（旧 Room 2 の強いライトの代わり）
         GameObject keyObject = new GameObject("Cafe Key Light");
@@ -511,14 +540,14 @@ public sealed class LiveStudioBackground : MonoBehaviour
         Transform bunting = Group("Bunting", parent);
         bunting.localPosition = (from + to) * 0.5f;
         Vector3 a = from - bunting.localPosition, b = to - bunting.localPosition;
-        Color[] colors = { Blush, Mint, Butter, Lilac, Sky };
+        Color[] colors = { Leaf, LeafLight, Moss, Butter, Terracotta };
         Vector3 previous = a;
         const int ropeSegments = 20;
         for (int i = 1; i <= ropeSegments; i++)
         {
             float u = i / (float)ropeSegments;
             Vector3 point = Vector3.Lerp(a, b, u) + Vector3.down * sag * 4f * u * (1f - u);
-            Bar(bunting, "Rope", previous, point, 0.012f, new Color(0.9f, 0.85f, 0.78f));
+            Bar(bunting, "Rope", previous, point, 0.012f, new Color(0.45f, 0.36f, 0.26f));
             previous = point;
         }
 
@@ -533,11 +562,8 @@ public sealed class LiveStudioBackground : MonoBehaviour
             Renderer renderer = flag.AddComponent<MeshRenderer>();
             Setup(renderer, litMaterial);
             CafeTint.SetColor(renderer, colors[i % colors.Length]);
-            // 旗の中央に白い肉球（大きい丸と小さな丸3つ）
-            Vector3 pawCenter = top + new Vector3(0f, -0.11f, -0.016f);
-            Disc(bunting, pawCenter, 0.05f, 0.04f, White);
-            for (int toe = -1; toe <= 1; toe++)
-                Disc(bunting, pawCenter + new Vector3(toe * 0.027f, 0.04f - Mathf.Abs(toe) * 0.008f, 0f), 0.02f, 0.022f, White);
+            // 葉の葉脈
+            Bar(bunting, "Vein", top + new Vector3(0f, -0.01f, -0.016f), top + new Vector3(0f, -0.2f, -0.016f), 0.006f, colors[i % colors.Length] * 0.7f);
         }
     }
 
@@ -662,7 +688,7 @@ public sealed class LiveStudioBackground : MonoBehaviour
         for (int i = 0; i < 3; i++)
         {
             float a = i * Mathf.PI * 2f / 3f;
-            Bar(pot, "Macrame", Vector3.zero, new Vector3(Mathf.Cos(a) * 0.12f, -drop, Mathf.Sin(a) * 0.12f), 0.01f, new Color(0.95f, 0.9f, 0.82f));
+            Bar(pot, "Macrame", Vector3.zero, new Vector3(Mathf.Cos(a) * 0.12f, -drop, Mathf.Sin(a) * 0.12f), 0.01f, new Color(0.62f, 0.54f, 0.42f));
         }
         Plant(pot, new Vector3(0, -drop - 0.02f, 0), 0.42f, White, true);
     }
@@ -693,18 +719,18 @@ public sealed class LiveStudioBackground : MonoBehaviour
         Box(board, "Leg L", litMaterial, new Vector3(-0.32f, 0.45f, 0.05f), new Vector3(0.04f, 0.9f, 0.04f), White);
         Box(board, "Leg R", litMaterial, new Vector3(0.32f, 0.45f, 0.05f), new Vector3(0.04f, 0.9f, 0.04f), White);
         Box(board, "Frame", litMaterial, new Vector3(0, 0.62f, 0.02f), new Vector3(0.7f, 0.56f, 0.03f), White);
-        Box(board, "Board", litMaterial, new Vector3(0, 0.62f, 0f), new Vector3(0.62f, 0.48f, 0.025f), new Color(0.3f, 0.42f, 0.38f));
+        Box(board, "Board", litMaterial, new Vector3(0, 0.62f, 0f), new Vector3(0.62f, 0.48f, 0.025f), new Color(0.2f, 0.26f, 0.22f));
 
         Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         if (font != null)
         {
-            Text(board, "NYAN CAFE", new Vector3(0, 0.78f, -0.016f), 0.055f, font, new Color(0.98f, 0.96f, 0.92f));
-            Text(board, "~ welcome ~", new Vector3(0, 0.69f, -0.016f), 0.03f, font, new Color(1f, 0.82f, 0.86f));
-            Text(board, "latte . tea . cats", new Vector3(0, 0.6f, -0.016f), 0.026f, font, new Color(0.8f, 0.95f, 0.88f));
-            Text(board, "open 10:00 - 18:00", new Vector3(0, 0.52f, -0.016f), 0.022f, font, new Color(1f, 0.93f, 0.7f));
+            Text(board, "MORI NEKO", new Vector3(0, 0.78f, -0.016f), 0.055f, font, new Color(0.98f, 0.96f, 0.92f));
+            Text(board, "~ forest cat cafe ~", new Vector3(0, 0.69f, -0.016f), 0.03f, font, new Color(1f, 0.82f, 0.86f));
+            Text(board, "herb tea . quiet . cats", new Vector3(0, 0.6f, -0.016f), 0.026f, font, new Color(0.8f, 0.95f, 0.88f));
+            Text(board, "please whisper", new Vector3(0, 0.52f, -0.016f), 0.022f, font, new Color(1f, 0.93f, 0.7f));
         }
 
-        Color chalk = new Color(1f, 0.85f, 0.88f);
+        Color chalk = new Color(0.86f, 0.92f, 0.78f);
         Vector3 pawCenter = new Vector3(0.21f, 0.44f, -0.014f);
         Disc(board, pawCenter, 0.05f, 0.04f, chalk);
         for (int toe = -1; toe <= 1; toe++)

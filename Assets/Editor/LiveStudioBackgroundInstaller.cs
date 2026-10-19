@@ -22,7 +22,9 @@ public static class LiveStudioBackgroundInstaller
     [MenuItem("AIVTuber/背景/猫カフェ背景を設置")]
     public static void Install()
     {
-        Shader screenShader = Shader.Find("AIVTuber/LiveStudioScreen");
+        // 窓の外は森の景色。見つからなければ従来の昼の街並みにする
+        Shader screenShader = Shader.Find("AIVTuber/LiveStudioForestView");
+        if (screenShader == null) screenShader = Shader.Find("AIVTuber/LiveStudioScreen");
         Shader glowShader = Shader.Find("AIVTuber/LiveStudioNeon");
         Shader litShader = Shader.Find("Universal Render Pipeline/Lit");
         Shader beamShader = Shader.Find("AIVTuber/LiveStudioBeam");
@@ -51,32 +53,33 @@ public static class LiveStudioBackgroundInstaller
 
         // 窓の外の景色（前回の設置で保存された値が残らないよう、毎回ここで設定し直す）
         Material screen = GetMaterial("Cafe Window View.mat", screenShader);
+        screen.shader = screenShader;
         screen.SetFloat("_Speed", 1f);
-        screen.SetFloat("_Intensity", 1.05f);
+        screen.SetFloat("_Intensity", 0.95f);
         screen.SetFloat("_Variant", 0f);
         EditorUtility.SetDirty(screen);
 
         // 床・壁・腰板・家具の木目・ラグ・ポスターは、テクスチャを自動生成して使う
         Material floor = GetMaterial("Cafe Floor.mat", litShader);
-        SetupLit(floor, Color.white, 0.4f, CreateTexture("Cafe Floor Herringbone.png", 512, 512, HerringboneOak));
+        SetupLit(floor, Color.white, 0.3f, CreateTexture("Cafe Floor Walnut.png", 512, 512, HerringboneOak));
         Material wall = GetMaterial("Cafe Wall.mat", litShader);
-        SetupLit(wall, Color.white, 0.05f, CreateTexture("Cafe Wallpaper.png", 256, 256, DotWallpaper));
+        SetupLit(wall, Color.white, 0.1f, CreateTexture("Cafe Plank Wall.png", 256, 256, PlankWall));
         Material wainscot = GetMaterial("Cafe Wainscot.mat", litShader);
-        SetupLit(wainscot, Color.white, 0.25f, CreateTexture("Cafe Wainscot.png", 512, 256, SageBeadboard));
+        SetupLit(wainscot, Color.white, 0.2f, CreateTexture("Cafe Wainscot Moss.png", 512, 256, SageBeadboard));
         Material wood = GetMaterial("Cafe Wood.mat", litShader);
-        SetupLit(wood, Color.white, 0.3f, CreateTexture("Cafe Wood Grain.png", 256, 256, WoodGrain));
+        SetupLit(wood, Color.white, 0.25f, CreateTexture("Cafe Wood Grain Forest.png", 256, 256, WoodGrain));
         // 色は部品ごとに CafeTint で付ける、無地のマテリアル
         Material lit = GetMaterial("Cafe Lit.mat", litShader);
         SetupLit(lit, Color.white, 0.2f, null);
         Material glow = GetMaterial("Cafe Glow.mat", glowShader);
         Material rug = GetMaterial("Cafe Rug.mat", litShader);
-        SetupLit(rug, Color.white, 0.05f, CreateTexture("Cafe Cat Rug.png", 512, 512, CatRug, true));
+        SetupLit(rug, Color.white, 0.05f, CreateTexture("Cafe Cat Rug Moss.png", 512, 512, CatRug, true));
         SetAlphaClip(rug);
         Material[] posters =
         {
-            PosterMaterial("Cafe Poster Cat.mat", litShader, CreateTexture("Cafe Poster Cat.png", 400, 500, PosterCatFace, true)),
-            PosterMaterial("Cafe Poster Paw.mat", litShader, CreateTexture("Cafe Poster Paw.png", 400, 400, PosterPaw, true)),
-            PosterMaterial("Cafe Poster Latte.mat", litShader, CreateTexture("Cafe Poster Latte.png", 400, 480, PosterLatte, true)),
+            PosterMaterial("Cafe Poster Moon Cat.mat", litShader, CreateTexture("Cafe Poster Moon Cat.png", 400, 500, PosterMoonCat, true)),
+            PosterMaterial("Cafe Poster Fern.mat", litShader, CreateTexture("Cafe Poster Fern.png", 400, 400, PosterFern, true)),
+            PosterMaterial("Cafe Poster Mushroom.mat", litShader, CreateTexture("Cafe Poster Mushroom.png", 400, 480, PosterMushroom, true)),
         };
         Material sunbeam = null;
         if (beamShader != null)
@@ -126,7 +129,7 @@ public static class LiveStudioBackgroundInstaller
 
         Undo.RecordObject(camera, "Live Studio camera background");
         camera.clearFlags = CameraClearFlags.SolidColor;
-        camera.backgroundColor = new Color(0.95f, 0.92f, 0.87f);
+        camera.backgroundColor = new Color(0.18f, 0.22f, 0.17f);
 
         EditorSceneManager.MarkSceneDirty(root.scene);
         Selection.activeGameObject = root;
@@ -366,16 +369,16 @@ public static class LiveStudioBackgroundInstaller
 
         Bloom bloom = GetOrAddVolumeComponent<Bloom>(profile);
         bloom.threshold.Override(1.3f);
-        bloom.intensity.Override(0.2f);
+        bloom.intensity.Override(0.28f);
         bloom.scatter.Override(0.6f);
         Tonemapping tonemapping = GetOrAddVolumeComponent<Tonemapping>(profile);
         tonemapping.mode.Override(TonemappingMode.Neutral);
         ColorAdjustments color = GetOrAddVolumeComponent<ColorAdjustments>(profile);
         color.postExposure.Override(studio.exposure);
-        color.contrast.Override(0f);
-        color.saturation.Override(0f);
+        color.contrast.Override(4f);
+        color.saturation.Override(-8f);
         Vignette vignette = GetOrAddVolumeComponent<Vignette>(profile);
-        vignette.intensity.Override(0.12f);
+        vignette.intensity.Override(0.24f);
         EditorUtility.SetDirty(profile);
         AssetDatabase.SaveAssets();
 
@@ -457,7 +460,7 @@ public static class LiveStudioBackgroundInstaller
         float tone = 0.95f + 0.1f * Hash(band * 31 + plank);
         float grain = 0.97f + 0.03f * Mathf.Sin((local * 2f + Mathf.PerlinNoise(band * 5.1f + local * 1.5f, plank * 3.3f) * 2f) * 6.2831f)
                       + 0.025f * (Mathf.PerlinNoise(local * 25f + band * 9f, across * 2f + plank * 4f) - 0.5f);
-        Color oak = new Color(0.88f, 0.74f, 0.57f) * tone * grain;
+        Color oak = new Color(0.56f, 0.42f, 0.3f) * tone * grain;
         float seamBand = Mathf.Min(local, 1f - local) * size / bands;
         float seamPlank = Mathf.Min(across, 1f - across) * size / planksPerTile;
         float seam = Mathf.Clamp01(Mathf.Min(seamBand, seamPlank) / 1.2f);
@@ -489,7 +492,7 @@ public static class LiveStudioBackgroundInstaller
         float u = p.x / width * 12f;
         float local = u - Mathf.Floor(u);
         float shade = Mathf.Lerp(0.93f, 1.02f, p.y / height) + (Mathf.PerlinNoise(p.x * 0.02f, p.y * 0.2f) - 0.5f) * 0.03f;
-        Color sage = new Color(0.72f, 0.82f, 0.73f) * shade;
+        Color sage = new Color(0.36f, 0.44f, 0.33f) * shade;
         float groove = Cover((local * width / 12f - 2f));
         float highlight = Cover(Mathf.Abs(local * width / 12f - 3.5f) - 1f);
         Color color = Color.Lerp(sage, sage * 0.78f, groove);
@@ -504,7 +507,7 @@ public static class LiveStudioBackgroundInstaller
         float u = p.x / 256f, v = p.y / 256f;
         float rings = Mathf.Sin((u * 14f + Mathf.PerlinNoise(u * 2f, v * 3f) * 3f) * 6.2831f) * 0.5f + 0.5f;
         float fine = Mathf.PerlinNoise(u * 60f, v * 4f);
-        Color color = Color.Lerp(new Color(0.8f, 0.64f, 0.47f), new Color(0.9f, 0.77f, 0.6f), rings * 0.6f + fine * 0.4f);
+        Color color = Color.Lerp(new Color(0.58f, 0.43f, 0.3f), new Color(0.72f, 0.56f, 0.4f), rings * 0.6f + fine * 0.4f);
         color.a = 1f;
         return color;
     }
@@ -516,7 +519,7 @@ public static class LiveStudioBackgroundInstaller
         float ears = Mathf.Min(Triangle(p, new Vector2(84f, 330f), new Vector2(196f, 410f), new Vector2(104f, 494f)) - 14f,
                                Triangle(p, new Vector2(428f, 330f), new Vector2(316f, 410f), new Vector2(408f, 494f)) - 14f);
         float shape = Mathf.Min(head, ears);
-        Color blush = new Color(0.95f, 0.72f, 0.74f), cream = new Color(0.99f, 0.95f, 0.88f), ink = new Color(0.55f, 0.4f, 0.38f);
+        Color blush = new Color(0.5f, 0.6f, 0.42f), cream = new Color(0.86f, 0.8f, 0.68f), ink = new Color(0.36f, 0.3f, 0.24f);
         Color color = new Color(blush.r, blush.g, blush.b, Cover(shape));
         color = Over(color, cream, Cover(shape + 20f));
         // ステッチ（点線）
@@ -524,20 +527,20 @@ public static class LiveStudioBackgroundInstaller
         float dash = Mathf.Repeat(angle * 30f + p.y * 0.05f, 1f) < 0.55f ? 1f : 0f;
         color = Over(color, blush, Cover(Mathf.Abs(shape + 34f) - 2.5f) * dash);
         // 耳の内側
-        color = Over(color, new Color(1f, 0.8f, 0.82f), Cover(Triangle(p, new Vector2(118f, 352f), new Vector2(188f, 404f), new Vector2(126f, 452f)) - 6f));
-        color = Over(color, new Color(1f, 0.8f, 0.82f), Cover(Triangle(p, new Vector2(394f, 352f), new Vector2(324f, 404f), new Vector2(386f, 452f)) - 6f));
+        color = Over(color, new Color(0.66f, 0.74f, 0.56f), Cover(Triangle(p, new Vector2(118f, 352f), new Vector2(188f, 404f), new Vector2(126f, 452f)) - 6f));
+        color = Over(color, new Color(0.66f, 0.74f, 0.56f), Cover(Triangle(p, new Vector2(394f, 352f), new Vector2(324f, 404f), new Vector2(386f, 452f)) - 6f));
         // にっこり目（上向きの弧）
         for (int side = -1; side <= 1; side += 2)
         {
             Vector2 eye = new Vector2(256f + side * 72f, 250f);
             float arc = p.y > eye.y ? Mathf.Abs(Vector2.Distance(p, eye) - 24f) - 5f : 99f;
             color = Over(color, ink, Cover(arc));
-            color = Over(color, new Color(1f, 0.72f, 0.76f), Cover(Ellipse(p, new Vector2(256f + side * 112f, 196f), new Vector2(30f, 18f))) * 0.8f);
+            color = Over(color, new Color(0.8f, 0.62f, 0.5f), Cover(Ellipse(p, new Vector2(256f + side * 112f, 196f), new Vector2(30f, 18f))) * 0.8f);
             // ひげ
             color = Over(color, ink, Cover(Segment(p, new Vector2(256f + side * 120f, 222f), new Vector2(256f + side * 180f, 236f)) - 3f));
             color = Over(color, ink, Cover(Segment(p, new Vector2(256f + side * 120f, 206f), new Vector2(256f + side * 178f, 196f)) - 3f));
         }
-        color = Over(color, new Color(0.96f, 0.56f, 0.62f), Cover(Triangle(p, new Vector2(240f, 222f), new Vector2(272f, 222f), new Vector2(256f, 204f)) - 4f));
+        color = Over(color, new Color(0.72f, 0.5f, 0.42f), Cover(Triangle(p, new Vector2(240f, 222f), new Vector2(272f, 222f), new Vector2(256f, 204f)) - 4f));
         for (int side = -1; side <= 1; side += 2)
         {
             Vector2 c = new Vector2(256f + side * 16f, 202f);
@@ -590,6 +593,129 @@ public static class LiveStudioBackgroundInstaller
             color = Over(color, Color.white, Cover(wave) * 0.85f);
         }
         return color;
+    }
+
+    // 1 枚 = 1.5m 四方。横張りの山小屋風の板壁（はちみつ色、板ごとに濃淡、節あり）
+    private static Color PlankWall(Vector2 p)
+    {
+        const float size = 256f;
+        const int planks = 8;
+        float v = p.y / size * planks;
+        int plank = Mathf.FloorToInt(v);
+        float across = v - plank;
+        float u = p.x / size + Hash(plank * 7 + 3) * 3f;
+        float tone = 0.9f + 0.16f * Hash(plank * 13 + 1);
+        float grain = 0.95f + 0.05f * Mathf.Sin((across * 3f + Mathf.PerlinNoise(u * 3f, plank * 2.7f) * 4f) * 6.2831f)
+                      + 0.04f * (Mathf.PerlinNoise(u * 40f, across * 3f + plank * 5f) - 0.5f);
+        Color wood = new Color(0.62f, 0.47f, 0.32f) * tone * grain;
+        // 節
+        Vector2 knot = new Vector2(Mathf.Repeat(u * size, size) - size * Hash(plank * 3 + 11), (across - 0.5f) * size / planks);
+        float knotRing = knot.magnitude;
+        wood = Color.Lerp(wood, wood * 0.6f, Cover(knotRing - 3.5f) * (Hash(plank * 5) > 0.45f ? 1f : 0f));
+        // 板の継ぎ目（影と、上側のかすかなハイライト）
+        float seam = Mathf.Min(across, 1f - across) * size / planks;
+        Color color = Color.Lerp(wood * 0.55f, wood, Mathf.Clamp01(seam / 1.6f));
+        color = Color.Lerp(color, wood * 1.08f, Cover(Mathf.Abs((1f - across) * size / planks - 2.5f) - 0.8f) * 0.5f);
+        color.a = 1f;
+        return color;
+    }
+
+    // ポスター：森の夜。満月と木々のシルエット、切り株に座る黒猫の後ろ姿
+    private static Color PosterMoonCat(Vector2 p)
+    {
+        Color color = Color.Lerp(new Color(0.22f, 0.3f, 0.3f, 1f), new Color(0.42f, 0.5f, 0.44f, 1f), Mathf.Clamp01(1f - p.y / 500f));
+        Vector2 moonC = new Vector2(250f, 360f);
+        color = Over(color, new Color(0.6f, 0.66f, 0.56f), Cover(Circle(p, moonC, 110f) * 0.25f) * 0.35f);
+        color = Over(color, new Color(0.95f, 0.9f, 0.72f), Cover(Circle(p, moonC, 72f)));
+        Color tree = new Color(0.14f, 0.2f, 0.17f);
+        for (int i = 0; i < 6; i++)
+        {
+            float x = 20f + i * 72f + Hash(i + 40) * 30f;
+            float h = 230f + Hash(i + 50) * 120f;
+            float w = 46f + Hash(i + 60) * 20f;
+            for (int tier = 0; tier < 3; tier++)
+            {
+                float baseY = 70f + tier * h * 0.25f;
+                color = Over(color, tree, Cover(Triangle(p, new Vector2(x - w * (1f - tier * 0.2f), baseY), new Vector2(x + w * (1f - tier * 0.2f), baseY), new Vector2(x, baseY + h * 0.42f))));
+            }
+        }
+        color = Over(color, new Color(0.18f, 0.24f, 0.19f), Cover(p.y - 80f - 8f * Mathf.Sin(p.x * 0.03f)));
+        Color stump = new Color(0.3f, 0.23f, 0.18f);
+        color = Over(color, stump, Cover(RoundBox(p, new Vector2(200f, 100f), new Vector2(46f, 26f), 6f)));
+        Color cat = new Color(0.08f, 0.08f, 0.1f);
+        color = Over(color, cat, Cover(Ellipse(p, new Vector2(200f, 160f), new Vector2(36f, 44f))));
+        color = Over(color, cat, Cover(Circle(p, new Vector2(200f, 214f), 26f)));
+        color = Over(color, cat, Cover(Triangle(p, new Vector2(178f, 226f), new Vector2(196f, 236f), new Vector2(182f, 258f)) - 2f));
+        color = Over(color, cat, Cover(Triangle(p, new Vector2(222f, 226f), new Vector2(204f, 236f), new Vector2(218f, 258f)) - 2f));
+        color = Over(color, cat, Cover(Mathf.Abs(Vector2.Distance(p, new Vector2(258f, 150f)) - 34f) - 6f) * (p.x > 236f && p.y < 170f ? 1f : 0f));
+        for (int i = 0; i < 14; i++)
+        {
+            Vector2 star = new Vector2(Hash(i + 80) * 400f, 300f + Hash(i + 90) * 190f);
+            color = Over(color, new Color(0.95f, 0.95f, 0.8f), Cover(Circle(p, star, 1.6f)) * 0.8f);
+        }
+        return color;
+    }
+
+    // ポスター：生成り地にシダの葉の植物画
+    private static Color PosterFern(Vector2 p)
+    {
+        Color color = new Color(0.9f, 0.86f, 0.76f, 1f);
+        color = Over(color, new Color(0.84f, 0.79f, 0.68f), Cover(-RoundBox(p, new Vector2(200f, 200f), new Vector2(178f, 178f), 4f)) * 0.6f);
+        Color stem = new Color(0.32f, 0.42f, 0.26f);
+        Vector2 Spine(float t) => new Vector2(200f + 40f * Mathf.Sin(t * 2.2f) * t, 40f + t * 320f);
+        for (int i = 0; i < 24; i++)
+        {
+            float t0 = i / 24f, t1 = (i + 1) / 24f;
+            color = Over(color, stem, Cover(Segment(p, Spine(t0), Spine(t1)) - 2.5f));
+        }
+        for (int i = 2; i < 22; i++)
+        {
+            float t = i / 24f;
+            Vector2 c = Spine(t);
+            float len = 92f * Mathf.Sin(t * 3.1f) + 8f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector2 tip = c + new Vector2(side * len, len * 0.35f);
+                Vector2 mid = (c + tip) * 0.5f;
+                Vector2 dir = (tip - c).normalized;
+                Vector2 local = new Vector2(Vector2.Dot(p - mid, dir), Vector2.Dot(p - mid, new Vector2(-dir.y, dir.x)));
+                float leaflet = Ellipse(local, Vector2.zero, new Vector2(len * 0.5f, 7f + len * 0.04f));
+                float serr = Mathf.Abs(Mathf.Sin(local.x * 0.45f)) * 4f;
+                color = Over(color, Color.Lerp(new Color(0.36f, 0.5f, 0.3f), new Color(0.5f, 0.62f, 0.38f), Hash(i * 2 + side + 5)), Cover(leaflet + serr));
+            }
+        }
+        return color;
+    }
+
+    // ポスター：秋色の地に、きのこと落ち葉
+    private static Color PosterMushroom(Vector2 p)
+    {
+        Color color = new Color(0.82f, 0.66f, 0.46f, 1f);
+        color = Over(color, new Color(0.46f, 0.52f, 0.32f), Cover(p.y - 110f - 10f * Mathf.Sin(p.x * 0.025f)));
+        DrawMushroom(ref color, p, new Vector2(170f, 110f), 1f, new Color(0.72f, 0.36f, 0.26f));
+        DrawMushroom(ref color, p, new Vector2(275f, 105f), 0.62f, new Color(0.62f, 0.46f, 0.3f));
+        for (int i = 0; i < 6; i++)
+        {
+            Vector2 c = new Vector2(40f + Hash(i + 20) * 320f, 300f + Hash(i + 30) * 160f);
+            float a = Hash(i + 35) * 6.28f;
+            Vector2 d = p - c;
+            Vector2 local = new Vector2(d.x * Mathf.Cos(a) + d.y * Mathf.Sin(a), -d.x * Mathf.Sin(a) + d.y * Mathf.Cos(a));
+            color = Over(color, i % 2 == 0 ? new Color(0.72f, 0.42f, 0.22f) : new Color(0.62f, 0.6f, 0.3f), Cover(Ellipse(local, Vector2.zero, new Vector2(20f, 10f))));
+        }
+        return color;
+    }
+
+    private static void DrawMushroom(ref Color color, Vector2 p, Vector2 basePoint, float scale, Color cap)
+    {
+        Color stem = new Color(0.95f, 0.9f, 0.8f);
+        color = Over(color, stem, Cover(RoundBox(p, basePoint + new Vector2(0f, 60f) * scale, new Vector2(24f, 60f) * scale, 12f * scale)));
+        float capShape = Mathf.Max(Ellipse(p, basePoint + new Vector2(0f, 120f) * scale, new Vector2(95f, 80f) * scale), basePoint.y + 118f * scale - p.y);
+        color = Over(color, cap, Cover(capShape));
+        for (int i = 0; i < 5; i++)
+        {
+            Vector2 dot = basePoint + new Vector2((i - 2) * 34f, 150f + (i % 2) * 26f) * scale;
+            color = Over(color, new Color(0.96f, 0.92f, 0.82f), Cover(Circle(p, dot, 10f * scale)) * Cover(capShape));
+        }
     }
 
     // 白猫の顔（ポスター・ラテアート用）。scale=1 で頭の半径 120px

@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Cafe Window View
-  m_Shader: {fileID: 4800000, guid: 08c78106e1045fd4394a19fa36427343, type: 3}
+  m_Shader: {fileID: 4800000, guid: f16da0f0a8a39214f92549992968d577, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -27,7 +27,7 @@ Material:
     m_Floats:
     - _ArchHeight: 0.32
     - _Aspect: 1.45
-    - _Intensity: 1.05
+    - _Intensity: 0.95
     - _Speed: 1
     - _Variant: 0
     m_Colors: []
