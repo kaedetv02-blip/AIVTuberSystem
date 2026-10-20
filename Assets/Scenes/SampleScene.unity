@@ -16490,7 +16490,7 @@ PrefabInstance:
       objectReference: {fileID: 9100000, guid: 66337942bc3dffb4aaa2449473f1a49f, type: 2}
     - target: {fileID: 5159078012444724336, guid: 70e8b6eb2b6150f47bf1e8a99e45fa9b, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 1.15
+      value: 1.235
       objectReference: {fileID: 0}
     - target: {fileID: 5159078012444724336, guid: 70e8b6eb2b6150f47bf1e8a99e45fa9b, type: 3}
       propertyPath: m_LocalPosition.z
@@ -62609,6 +62609,17 @@ MonoBehaviour:
   twoPersonDanceCameraFieldOfView: 56
   autoFrameChatCamera: 1
   chatCameraFieldOfView: 36.55
+  chatCameraPortraitFieldOfView: 45
+  chatCameraPortraitVerticalShift: 0.12
+  portraitFrameHeadTop: 0.34
+  portraitFrameKnees: 0.8
+  portraitChatCameraShiftX: -0.07
+  portraitFrameSideMargin: 0.02
+  portraitDanceHeadTop: 0.33
+  portraitDanceKnees: 0.82
+  portraitDanceSideMargin: 0.08
+  speechBubbleMinTop: 130
+  speechBubbleHeadOffset: 0.24
   chatCameraFrameMargin: 0.5
   chatCameraDistanceScale: 0.971
   chatCameraMinimumDistance: 0.8
@@ -65320,7 +65331,7 @@ PrefabInstance:
       objectReference: {fileID: 9100000, guid: 992afb296c7bb9d4eaba77ce0f3dccf1, type: 2}
     - target: {fileID: 5159078012444724336, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 1.75
+      value: 1.685
       objectReference: {fileID: 0}
     - target: {fileID: 5159078012444724336, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_LocalPosition.y

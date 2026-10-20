@@ -64,6 +64,13 @@ public sealed class StreamingVisualEnhancer : MonoBehaviour
         if (rig != null) rig.gameObject.SetActive(false);
     }
 
+    // 一度無効→有効に戻ったとき（オブジェクトの一時的な非表示など）、キャラ用ライトが消えたままにならないよう戻す。
+    // これが無いと、配信中にキャラが急に暗く・逆光ぎみに見えることがあった。
+    private void OnEnable()
+    {
+        if (rig != null) rig.gameObject.SetActive(true);
+    }
+
     private void EnsureEnhancementRig()
     {
         if (rig != null)

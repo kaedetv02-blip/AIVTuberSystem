@@ -161,6 +161,34 @@ public sealed class ConversationPartnerFacing : MonoBehaviour
 
 // Vector UI geometry: no texture import, lighting, or bloom dependency.
 [RequireComponent(typeof(CanvasRenderer))]
+// 吹き出しのしっぽ：上辺（吹き出し本体に接する側）から下の先端へ細くなる三角形。縁取りつき。
+internal sealed class SpeechTailGraphic : MaskableGraphic
+{
+    public Color fill = Color.white;
+    public Color border = Color.gray;
+    public float borderWidth = 3f;
+
+    protected override void OnPopulateMesh(VertexHelper mesh)
+    {
+        mesh.Clear();
+        Rect rect = rectTransform.rect;
+        if (rect.width <= 0f || rect.height <= 0f) return;
+        Vector2 topLeft = new Vector2(rect.xMin, rect.yMax);
+        Vector2 topRight = new Vector2(rect.xMax, rect.yMax);
+        Vector2 tip = new Vector2(rect.center.x, rect.yMin);
+        // 外側（縁の色）
+        mesh.AddVert(topLeft + new Vector2(-borderWidth, 0f), border * color, Vector2.zero);
+        mesh.AddVert(topRight + new Vector2(borderWidth, 0f), border * color, Vector2.zero);
+        mesh.AddVert(tip + new Vector2(0f, -borderWidth * 1.4f), border * color, Vector2.zero);
+        mesh.AddTriangle(0, 1, 2);
+        // 内側（吹き出しと同じ紙の色）。上辺は本体の縁に重ねて継ぎ目を消す
+        mesh.AddVert(topLeft + new Vector2(0f, 1f), fill * color, Vector2.zero);
+        mesh.AddVert(topRight + new Vector2(0f, 1f), fill * color, Vector2.zero);
+        mesh.AddVert(tip, fill * color, Vector2.zero);
+        mesh.AddTriangle(3, 4, 5);
+    }
+}
+
 internal sealed class SubtitleCardGraphic : MaskableGraphic
 {
     public Color top = new Color(0.065f, 0.085f, 0.14f, 0.96f);
@@ -460,7 +488,7 @@ public class AIManager : MonoBehaviour
     [Range(24, 80)] public int japaneseSubtitleFontSize = 54;
     [Range(0.15f, 0.9f)] public float japaneseSubtitleBackgroundOpacity = 0.65f;
     [HideInInspector] public Vector2 subtitleVerticalRange = new Vector2(0.64f, 0.75f);
-    [Tooltip("1920×1080の配信枠の左上から測る、トピック＋字幕の位置。再生中も調整できます。")]
+    [Tooltip("1080×1920の配信枠の左上から測る、トピック＋字幕の位置。再生中も調整できます。")]
     public Vector2 subtitleLayoutPosition = new Vector2(72f, 54f);
     [Range(760f, 1400f)] public float subtitleLayoutWidth = 1080f;
     [Tooltip("再生中に字幕・トピックの位置を確認するサンプルを表示します。")]
@@ -658,6 +686,29 @@ public class AIManager : MonoBehaviour
     [Tooltip("雑談時に背景モニターと二人の上半身だけが16:9画面へ収まるよう自動調整します。")]
     public bool autoFrameChatCamera = true;
     [Range(35f, 55f)] public float chatCameraFieldOfView = 42f;
+    [Tooltip("縦長(9:16)画面のときに使う雑談・ダンスカメラの縦画角。横幅が狭いぶん広めにして二人を左右に収める。")]
+    [Range(30f, 75f)] public float chatCameraPortraitFieldOfView = 45f;
+    [Tooltip("縦長(9:16)画面のとき、二人の上半身の中心を画面中央からどれだけ下げて映すか（m）。正で二人が画面の上寄りになる。")]
+    [Range(-0.6f, 0.6f)] public float chatCameraPortraitVerticalShift = 0.12f;
+    [Tooltip("縦長画面で、二人の頭のてっぺんを置く高さ（画面上端=0、下端=1）。上の空きに吹き出しと名札が入る。")]
+    [Range(0.15f, 0.6f)] public float portraitFrameHeadTop = 0.34f;
+    [Tooltip("縦長画面で、二人の膝を置く高さ（画面上端=0、下端=1）。下の方は TikTok のコメント欄で隠れる。")]
+    [Range(0.4f, 0.95f)] public float portraitFrameKnees = 0.8f;
+    [Tooltip("縦長画面の雑談カメラを左右へ平行移動する量（m）。負で左へ（二人は画面の右寄りに映る）。")]
+    [Range(-0.5f, 0.5f)] public float portraitChatCameraShiftX = -0.07f;
+    [Tooltip("縦長画面で、左右に残す余白（画面幅に対する割合）。")]
+    [Range(-0.1f, 0.2f)] public float portraitFrameSideMargin = 0.02f;
+    [Tooltip("縦長画面のダンス中、頭のてっぺんを置く高さ（画面上端=0）。")]
+    [Range(0.05f, 0.6f)] public float portraitDanceHeadTop = 0.33f;
+    [Tooltip("縦長画面のダンス中、膝を置く高さ（画面上端=0）。大きいほど寄る。")]
+    [Range(0.4f, 1f)] public float portraitDanceKnees = 0.82f;
+    [Tooltip("縦長画面のダンス中に左右へ残す余白（画面幅に対する割合）。手足を振っても切れにくいよう少し広め。")]
+    [Range(-0.1f, 0.3f)] public float portraitDanceSideMargin = 0.08f;
+    [Header("頭上の吹き出し字幕")]
+    [Tooltip("吹き出しは必ずキャラの頭の上に出す。これは吹き出しの上端の限界（1080×1920 の設計枠の上からの px）。TikTok の配信者名の表示の下。")]
+    [Range(0f, 900f)] public float speechBubbleMinTop = 130f;
+    [Tooltip("頭のボーンから吹き出しの先端までの高さ（m）。猫耳の少し上を指す。")]
+    [Range(0.1f, 0.8f)] public float speechBubbleHeadOffset = 0.24f;
     [Range(0.1f, 0.5f)] public float chatCameraFrameMargin = 0.18f;
     [Tooltip("雑談時の構図の距離倍率。1 が既定。小さいほどキャラに近づく。プレイ中に変更すると即座に反映されます。")]
     [Range(0.6f, 1.2f)] public float chatCameraDistanceScale = 1f;
@@ -676,6 +727,15 @@ public class AIManager : MonoBehaviour
     [Tooltip("雑談時のカメラの向きが、キャラを注視する度合い（0〜1）。0 で正面に固定（位置だけ動く）。1 で従来どおりキャラを注視。固定すると端に穴が出る場合は、0.2〜0.5 程度に上げてください。")]
     [Range(0f, 1f)] public float chatCameraRotationFollow = 0f;
     private bool chatCameraReframePending;
+    private float lastFramedCameraAspect = -1f;
+    private Vector3 portraitFrontForward;
+    private bool hasPortraitFrontForward;
+    private Vector3 portraitDanceCameraTarget;
+    private bool hasPortraitDanceCameraTarget;
+
+    // 縦長（9:16 など）画面か。縦長ではキャラを中央に置き、UI は上下に配置する。
+    private bool IsPortraitCamera => danceFocusCamera != null && danceFocusCamera.aspect < 1f;
+    private float ChatCameraFov => IsPortraitCamera ? chatCameraPortraitFieldOfView : chatCameraFieldOfView;
     // 雑談構図の基準となる正面方向。最初の一回だけ決め、以降は固定する。
     // 毎回カメラの現在位置から方向を求めると、値を変えるたびに少しずつ回転してしまう。
     private Vector3 chatCameraBaseForward;
@@ -988,12 +1048,26 @@ public class AIManager : MonoBehaviour
     private Text subtitleSpeakerName;
     private Image subtitleAccent;
     private SubtitleCardGraphic subtitleCard;
+    // 頭上の吹き出し（ゲームのNPC風の字幕）
+    private SpeechTailGraphic speechBubbleTail;
+    private OverheadCharacterBadge kuroeOverheadBadge;
+    private OverheadCharacterBadge ruruOverheadBadge;
+    private Vector2 speechBubbleSize = new Vector2(560f, 150f);
+    private Vector2 speechBubblePosition;
+    private bool speechBubbleSnap = true;
+    private bool speechBubbleSpeakerIsKuroe;
+    private const float SpeechBubbleMaxWidth = 660f;
+    private const float SpeechBubbleMinWidth = 380f;
+    private const float SpeechBubbleTailHeight = 26f;
+    private const float SpeechBubbleFontSize = 38f;
+    private const float MaxSpeechBubbleHeight = 84f + 144f; // 本文 3 行ぶん
     private Rect lastSubtitleViewport;
     private Vector2 lastSubtitleLayoutPosition;
     private float lastSubtitleLayoutWidth = -1f;
     private bool subtitleLayoutPreviewWasActive;
-    private const float SubtitleDesignWidth = 1920f;
-    private const float SubtitleDesignHeight = 1080f;
+    // 9:16 縦長配信の設計枠（1080×1920）。実際の画面にはこの枠ごと縮小して収める。
+    private const float SubtitleDesignWidth = 1080f;
+    private const float SubtitleDesignHeight = 1920f;
     private const float SubtitleTopicHeight = 124f;
     private const float SubtitleCardHeight = 216f;
     private const float SubtitleCardGap = 12f;
@@ -1178,25 +1252,28 @@ public class AIManager : MonoBehaviour
         if (kuroeHead == null || ruruHead == null || kuroeHips == null || ruruHips == null) return;
 
         Vector3 target = (kuroeHead.position + ruruHead.position + kuroeHips.position + ruruHips.position) * 0.25f;
-        target += danceFocusCamera.transform.right * 0.32f;
+        // 横長では右側の UI を避けて左寄せ、縦長では中央に置く。
+        if (!IsPortraitCamera) target += danceFocusCamera.transform.right * 0.32f;
         float width = Vector3.Distance(kuroeHead.position, ruruHead.position) + chatCameraFrameMargin * 2f;
         float height = Mathf.Max(kuroeHead.position.y, ruruHead.position.y) -
                        Mathf.Min(kuroeHips.position.y, ruruHips.position.y) + chatCameraFrameMargin * 2f;
-        float verticalFov = chatCameraFieldOfView * Mathf.Deg2Rad;
-        float horizontalFov = 2f * Mathf.Atan(Mathf.Tan(verticalFov * 0.5f) * (16f / 9f));
+        float verticalFov = ChatCameraFov * Mathf.Deg2Rad;
+        float frameAspect = danceFocusCamera.aspect > 0.01f ? danceFocusCamera.aspect : 16f / 9f;
+        float horizontalFov = 2f * Mathf.Atan(Mathf.Tan(verticalFov * 0.5f) * frameAspect);
         float distance = Mathf.Max(width * 0.5f / Mathf.Tan(horizontalFov * 0.5f),
                                    height * 0.5f / Mathf.Tan(verticalFov * 0.5f));
-        distance = Mathf.Clamp(distance * 1.18f, 2.05f, 6f);
+        distance = Mathf.Clamp(distance * 1.18f, 2.05f, IsPortraitCamera ? 7f : 6f);
         Vector3 viewDirection = target - danceFocusCamera.transform.position;
         if (viewDirection.sqrMagnitude < 0.001f) viewDirection = danceFocusCamera.transform.forward;
         viewDirection.Normalize();
         danceFocusCamera.transform.position = target - viewDirection * distance;
         danceFocusCamera.transform.rotation = Quaternion.LookRotation(viewDirection, Vector3.up);
-        danceFocusCamera.fieldOfView = chatCameraFieldOfView;
+        danceFocusCamera.fieldOfView = ChatCameraFov;
     }
 
     private void InitializeChatAndDanceCameraFrames()
     {
+        if (danceFocusCamera != null) lastFramedCameraAspect = danceFocusCamera.aspect;
         FrameEstablishedDanceCamera();
         CaptureDefaultDanceCameraRotation();
         FrameChatCameraForUpperBodies();
@@ -1231,6 +1308,11 @@ public class AIManager : MonoBehaviour
         }
 
         Vector3 characterCenter = (kuroeHead.position + ruruHead.position + kuroeHips.position + ruruHips.position) * 0.25f;
+        if (IsPortraitCamera && hasChatCameraBaseForward)
+        {
+            FramePortraitChatCamera(kuroeHead, ruruHead);
+            return;
+        }
         if (!hasChatCameraBaseForward)
         {
             Vector3 initialForward = characterCenter - danceFocusCamera.transform.position;
@@ -1239,6 +1321,11 @@ public class AIManager : MonoBehaviour
             initialForward.y = 0f;
             chatCameraBaseForward = initialForward.normalized;
             hasChatCameraBaseForward = true;
+        }
+        if (IsPortraitCamera)
+        {
+            FramePortraitChatCamera(kuroeHead, ruruHead);
+            return;
         }
         Vector3 cameraForward = chatCameraBaseForward;
 
@@ -1260,12 +1347,14 @@ public class AIManager : MonoBehaviour
             maximumUp = Mathf.Max(maximumUp, up);
         }
 
-        float centerRight = (minimumRight + maximumRight) * 0.5f + 0.26f;
-        float centerUp = (minimumUp + maximumUp) * 0.5f + 0.06f;
+        bool portrait = IsPortraitCamera;
+        // 横長は右側 UI を避けて二人を左寄せ。縦長は左右中央、上下は字幕を避けて少し上寄せ。
+        float centerRight = (minimumRight + maximumRight) * 0.5f + (portrait ? 0f : 0.26f);
+        float centerUp = (minimumUp + maximumUp) * 0.5f + (portrait ? -chatCameraPortraitVerticalShift : 0.06f);
         float centerForward = Vector3.Dot(characterCenter, cameraForward);
         Vector3 target = cameraRight * centerRight + cameraUp * centerUp + cameraForward * centerForward;
 
-        float verticalFov = chatCameraFieldOfView * Mathf.Deg2Rad;
+        float verticalFov = ChatCameraFov * Mathf.Deg2Rad;
         float aspect = danceFocusCamera.aspect > 0.01f ? danceFocusCamera.aspect : 16f / 9f;
         float horizontalFov = 2f * Mathf.Atan(Mathf.Tan(verticalFov * 0.5f) * aspect);
         float verticalTangent = Mathf.Tan(verticalFov * 0.5f);
@@ -1282,7 +1371,7 @@ public class AIManager : MonoBehaviour
         }
 
         // 二人の胴体から頭までを大きく映す。モニター全体を収めるための引き画にはしない。
-        distance = Mathf.Max(Mathf.Clamp(distance, 1.25f, 2.4f) * chatCameraDistanceScale, chatCameraMinimumDistance);
+        distance = Mathf.Max(Mathf.Clamp(distance, 1.25f, portrait ? 4.2f : 2.4f) * chatCameraDistanceScale, chatCameraMinimumDistance);
         if (TopicFrameImageController.TryGetDisplayBounds(out Bounds monitorBounds))
         {
             Vector3 monitorOffset = monitorBounds.center - target;
@@ -1300,7 +1389,8 @@ public class AIManager : MonoBehaviour
         // 下げた位置からも同じ注視点を見る。offset=0 のときは従来の正面向きと同じになる。
         Vector3 cameraPosition = target - cameraForward * distance + Vector3.down * chatCameraDownOffset +
                                  Vector3.right * chatCameraWorldOffsetX;
-        if (chatCameraUseAbsoluteX) cameraPosition.x = chatCameraAbsoluteX;
+        // 絶対X固定は横長構図（右側UIを避ける）用の調整値なので、縦長では使わない。
+        if (chatCameraUseAbsoluteX && !portrait) cameraPosition.x = chatCameraAbsoluteX;
 
         // 近づきすぎると目や口が前髪・顔の内側に入って消えるため、両キャラの頭から最短距離を確保する。
         for (int pass = 0; pass < 3; pass++)
@@ -1318,7 +1408,129 @@ public class AIManager : MonoBehaviour
         // 正面向き（frontRotation）と、キャラを注視する向きを、設定値の割合で混ぜる。
         Quaternion lookAtCharacters = Quaternion.LookRotation(target - cameraPosition, Vector3.up);
         danceFocusCamera.transform.rotation = Quaternion.Slerp(frontRotation, lookAtCharacters, chatCameraRotationFollow);
-        danceFocusCamera.fieldOfView = chatCameraFieldOfView;
+        danceFocusCamera.fieldOfView = ChatCameraFov;
+    }
+
+    // 縦長（9:16）の雑談構図：二人の頭のてっぺんから膝までを、画面の指定した帯（既定 上31%〜80%）に大きく収める。
+    // カメラは二人の真正面（キャラの向きの反対）から水平に向ける。頭上には吹き出しと名札の空きを残す。
+    // 手や肘は構図の計算に入れない（身ぶりで画角が引かないように。はみ出しても顔と体は大きく映る）。
+    private void FramePortraitChatCamera(Transform kuroeHead, Transform ruruHead)
+    {
+        var points = new List<Vector3>();
+        foreach (Animator animator in new[] { kuroeAnim, ruruAnim })
+        {
+            Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+            if (head != null) points.Add(head.position + Vector3.up * 0.2f); // 髪・猫耳のてっぺん
+            foreach (HumanBodyBones bone in new[]
+                     { HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightLowerLeg,
+                       HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm })
+            {
+                Transform boneTransform = animator.GetBoneTransform(bone);
+                if (boneTransform != null) points.Add(boneTransform.position);
+            }
+        }
+        if (points.Count == 0) return;
+
+        // 二人が向いている向きの反対からまっすぐ見る（正面）。向きが取れないときは従来の基準方向。
+        Vector3 facing = kuroeAnim.transform.forward + ruruAnim.transform.forward;
+        facing.y = 0f;
+        Vector3 forward = facing.sqrMagnitude > 0.01f ? -facing.normalized : chatCameraBaseForward;
+        portraitFrontForward = forward;
+        hasPortraitFrontForward = true;
+        if (!SolvePortraitFrame(points, forward, portraitFrameHeadTop, portraitFrameKnees, portraitFrameSideMargin,
+                chatCameraDistanceScale, out Vector3 cameraPosition)) return;
+        Quaternion frontRotation = Quaternion.LookRotation(forward, Vector3.up);
+        cameraPosition += frontRotation * Vector3.right * portraitChatCameraShiftX;
+        danceFocusCamera.transform.SetPositionAndRotation(cameraPosition, frontRotation);
+        danceFocusCamera.fieldOfView = ChatCameraFov;
+    }
+
+    // 正面から見たとき、points が画面の帯（上端 headTop〜下端 bottom、左右の余白 side。いずれも画面に対する割合）に
+    // ちょうど収まる一番近いカメラ位置を求める。
+    private bool SolvePortraitFrame(List<Vector3> points, Vector3 forward, float headTop, float bottom, float side,
+        float distanceScale, out Vector3 cameraPosition)
+    {
+        cameraPosition = Vector3.zero;
+        if (points.Count == 0 || danceFocusCamera == null) return false;
+        Quaternion rotation = Quaternion.LookRotation(forward, Vector3.up);
+        Vector3 right = rotation * Vector3.right;
+        Vector3 up = Vector3.up;
+        Vector3 center = Vector3.zero;
+        foreach (Vector3 point in points) center += point;
+        center /= points.Count;
+
+        float tanV = Mathf.Tan(ChatCameraFov * 0.5f * Mathf.Deg2Rad);
+        float aspect = danceFocusCamera.aspect > 0.01f ? danceFocusCamera.aspect : 9f / 16f;
+        float tanH = tanV * aspect;
+        // 画面上の帯を正規化座標（上端=+1、下端=-1）に直す
+        float ndcTop = 1f - 2f * headTop;
+        float ndcBottom = 1f - 2f * bottom;
+        float ndcSide = 1f - 2f * side;
+
+        // カメラを二人の正面に置き、距離 d で全点が帯に収まるかを調べる（左右・上下の位置は区間の中央を取る）
+        bool TryFit(float d, out float cx, out float cy)
+        {
+            float minX = float.MinValue, maxX = float.MaxValue, minY = float.MinValue, maxY = float.MaxValue;
+            foreach (Vector3 point in points)
+            {
+                float depth = d + Vector3.Dot(point - center, forward);
+                if (depth < 0.2f) { cx = cy = 0f; return false; }
+                float x = Vector3.Dot(point, right);
+                float y = Vector3.Dot(point, up);
+                minX = Mathf.Max(minX, x - ndcSide * depth * tanH);
+                maxX = Mathf.Min(maxX, x + ndcSide * depth * tanH);
+                minY = Mathf.Max(minY, y - ndcTop * depth * tanV);
+                maxY = Mathf.Min(maxY, y - ndcBottom * depth * tanV);
+            }
+            cx = (minX + maxX) * 0.5f;
+            cy = (minY + maxY) * 0.5f;
+            return minX <= maxX && minY <= maxY;
+        }
+
+        float low = 0.6f, high = 8f;
+        if (!TryFit(high, out float bestX, out float bestY)) return false;
+        for (int i = 0; i < 24; i++)
+        {
+            float mid = (low + high) * 0.5f;
+            if (TryFit(mid, out float x, out float y)) { high = mid; bestX = x; bestY = y; }
+            else low = mid;
+        }
+        float distance = high * distanceScale;
+        if (!Mathf.Approximately(distanceScale, 1f)) TryFit(distance, out bestX, out bestY);
+
+        float centerForward = Vector3.Dot(center, forward);
+        cameraPosition = right * bestX + up * bestY + forward * (centerForward - distance);
+        return true;
+    }
+
+    // 縦長でのダンス構図：踊っているキャラの頭から膝までを大きく映す（全身を引きで映さない）。
+    // 手足の細かい揺れでカメラが揺れないよう、頭・腰・膝だけを使い、結果をさらにゆっくり追従させる。
+    private bool TryGetPortraitDanceFrame(bool kuroeDancing, bool ruruDancing, out Vector3 position, out Quaternion rotation)
+    {
+        position = Vector3.zero;
+        rotation = Quaternion.identity;
+        var points = new List<Vector3>();
+        foreach (Animator animator in new[] { kuroeDancing ? kuroeAnim : null, ruruDancing ? ruruAnim : null })
+        {
+            if (animator == null) continue;
+            Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+            if (head != null) points.Add(head.position + Vector3.up * 0.2f);
+            foreach (HumanBodyBones bone in new[] { HumanBodyBones.Hips, HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightLowerLeg })
+            {
+                Transform boneTransform = animator.GetBoneTransform(bone);
+                if (boneTransform != null) points.Add(boneTransform.position);
+            }
+        }
+        Vector3 forward = hasPortraitFrontForward ? portraitFrontForward : chatCameraBaseForward;
+        if (forward.sqrMagnitude < 0.01f) return false;
+        if (!SolvePortraitFrame(points, forward, portraitDanceHeadTop, portraitDanceKnees, portraitDanceSideMargin, 1f, out Vector3 solved))
+            return false;
+        float follow = 1f - Mathf.Exp(-danceCameraTargetFollowSpeed * Time.deltaTime);
+        portraitDanceCameraTarget = hasPortraitDanceCameraTarget ? Vector3.Lerp(portraitDanceCameraTarget, solved, follow) : solved;
+        hasPortraitDanceCameraTarget = true;
+        position = portraitDanceCameraTarget;
+        rotation = Quaternion.LookRotation(forward, Vector3.up);
+        return true;
     }
 
     // インスペクタの値を変えたら、次の雑談フレームで構図を作り直す（プレイ中に確認できる）。
@@ -1359,6 +1571,9 @@ public class AIManager : MonoBehaviour
         if (danceFocusCamera == null) return;
         if (!hasDefaultDanceCameraRotation || !hasDefaultChatCameraFrame)
             InitializeChatAndDanceCameraFrames();
+        // Game ビューの縦横比（16:9 ⇔ 9:16 など）が変わったら、踊っていないときに構図を作り直す。
+        else if (!kuroeDancing && !ruruDancing && Mathf.Abs(danceFocusCamera.aspect - lastFramedCameraAspect) > 0.01f)
+            InitializeChatAndDanceCameraFrames();
 
         // 雑談中に構図の値が変わっていたら、カメラを新しい構図へ即座に合わせ、基準として記録し直す。
         if (chatCameraReframePending && !kuroeDancing && !ruruDancing)
@@ -1386,7 +1601,20 @@ public class AIManager : MonoBehaviour
         float targetFieldOfView = anyDancing || !hasDefaultChatCameraFrame
             ? defaultDanceCameraFieldOfView
             : defaultChatCameraFieldOfView;
-        if (focusTarget != null || focusBothDancers)
+        Vector3 portraitDancePosition = Vector3.zero;
+        Quaternion portraitDanceRotation = Quaternion.identity;
+        bool portraitDance = anyDancing && IsPortraitCamera &&
+            TryGetPortraitDanceFrame(kuroeDancing, ruruDancing, out portraitDancePosition, out portraitDanceRotation);
+        if (!anyDancing) hasPortraitDanceCameraTarget = false;
+        if (portraitDance)
+        {
+            targetPosition = portraitDancePosition;
+            targetRotation = portraitDanceRotation;
+            targetFieldOfView = ChatCameraFov;
+            activeDanceCameraFocusTarget = null;
+            activeDanceCameraFocusPoint = Vector3.zero;
+        }
+        else if (focusTarget != null || focusBothDancers)
         {
             Vector3 desiredFocusPoint = focusBothDancers
                 ? (GetDancerBodyFocusPoint(kuroeAnim.transform) + GetDancerBodyFocusPoint(ruruAnim.transform)) * 0.5f
@@ -1419,7 +1647,8 @@ public class AIManager : MonoBehaviour
 
             // 実際のダンス用カメラ位置から注視角を算出し、ソロはキャラ自身、
             // 二人時は二人の中間点を左側表示領域の中央へ配置する。
-            float compositionOffset = focusBothDancers
+            // 縦長では右側に UI の列が無いため、ダンサーを画面中央に置く。
+            float compositionOffset = IsPortraitCamera ? 0f : focusBothDancers
                 ? twoPersonDanceCameraLeftCompositionOffset
                 : danceCameraLeftCompositionOffset;
             Vector3 compositionPoint = activeDanceCameraFocusPoint +
@@ -1669,14 +1898,14 @@ public class AIManager : MonoBehaviour
         if (kuroeLogoTexture == null)
             Debug.LogWarning("クロエ用の頭上ロゴを読み込めません。Assets/Resources/ChatGPTBadgeKuroe.png を確認してください。");
         else
-            OverheadCharacterBadge.Create("Kuroe ChatGPT Badge", kuroeAnim, CafeUi.FromTexture(kuroeLogoTexture),
+            kuroeOverheadBadge = OverheadCharacterBadge.Create("Kuroe ChatGPT Badge", kuroeAnim, CafeUi.FromTexture(kuroeLogoTexture),
                 overheadChatGptBadgeHeight, overheadChatGptBadgeUiWidth, overheadChatGptBadgeWorldScale,
                 overheadChatGptBadgeBrightness, danceFocusCamera, "KUROE", CafeUi.Kuroe, kuroeAudio, 0f);
 
         if (ruruLogoTexture == null)
             Debug.LogWarning("ルル用の頭上ロゴを読み込めません。Assets/Resources/ChatGPTBadgeRuru.png を確認してください。");
         else
-            OverheadCharacterBadge.Create("Ruru ChatGPT Badge", ruruAnim, CafeUi.FromTexture(ruruLogoTexture),
+            ruruOverheadBadge = OverheadCharacterBadge.Create("Ruru ChatGPT Badge", ruruAnim, CafeUi.FromTexture(ruruLogoTexture),
                 overheadChatGptBadgeHeight, overheadChatGptBadgeUiWidth, overheadChatGptBadgeWorldScale,
                 overheadChatGptBadgeBrightness, danceFocusCamera, "RURU", CafeUi.Ruru, ruruAudio, 0.5f);
     }
@@ -1711,22 +1940,29 @@ public class AIManager : MonoBehaviour
         subtitleLayoutGroup = new GameObject("Topic And Caption Layout", typeof(RectTransform)).GetComponent<RectTransform>();
         subtitleLayoutGroup.SetParent(subtitleDesignRoot, false);
 
-        japaneseSubtitlePanel = new GameObject("Japanese Subtitle Panel", typeof(RectTransform), typeof(CanvasRenderer), typeof(SubtitleCardGraphic), typeof(Shadow), typeof(RectMask2D));
+        japaneseSubtitlePanel = new GameObject("Japanese Subtitle Panel", typeof(RectTransform), typeof(CanvasRenderer), typeof(SubtitleCardGraphic), typeof(Shadow));
         japaneseSubtitlePanel.transform.SetParent(subtitleLayoutGroup, false);
         RectTransform panelRect = japaneseSubtitlePanel.GetComponent<RectTransform>();
         SetSubtitleElementRect(panelRect, 0f, SubtitleTopicHeight + SubtitleCardGap, subtitleLayoutWidth, SubtitleCardHeight);
 
         subtitleCard = japaneseSubtitlePanel.GetComponent<SubtitleCardGraphic>();
         subtitleCard.color = Color.white;
-        // エスプレッソ色の板（上がやや明るいミルクチョコ色）
-        float cardAlpha = Mathf.Max(0.97f, japaneseSubtitleBackgroundOpacity);
-        subtitleCard.top = new Color(0.29f, 0.2f, 0.15f, cardAlpha);
-        subtitleCard.bottom = new Color(0.17f, 0.11f, 0.08f, cardAlpha);
+        // ゲームの NPC 風の吹き出し：クリーム色の紙に、話者の色の縁
+        subtitleCard.top = SpeechBubbleTop;
+        subtitleCard.bottom = SpeechBubbleBottom;
+        subtitleCard.radius = 30f;
         subtitleCard.border = CafeUi.WithAlpha(CafeUi.Caramel, 0.8f);
         subtitleCard.raycastTarget = false;
         Shadow cardShadow = japaneseSubtitlePanel.GetComponent<Shadow>();
-        cardShadow.effectColor = new Color(0.1f, 0.06f, 0.03f, 0.3f);
-        cardShadow.effectDistance = new Vector2(0f, -7f);
+        cardShadow.effectColor = new Color(0.1f, 0.06f, 0.03f, 0.35f);
+        cardShadow.effectDistance = new Vector2(0f, -6f);
+
+        // 吹き出しのしっぽ（話しているキャラの頭を指す）。本体と同じ親に置き、本体の後に描いて縁の継ぎ目を隠す
+        speechBubbleTail = new GameObject("Speech Bubble Tail", typeof(RectTransform), typeof(CanvasRenderer), typeof(SpeechTailGraphic)).GetComponent<SpeechTailGraphic>();
+        speechBubbleTail.transform.SetParent(subtitleLayoutGroup, false);
+        speechBubbleTail.fill = SpeechBubbleBottom;
+        speechBubbleTail.raycastTarget = false;
+        speechBubbleTail.gameObject.SetActive(false);
 
         GameObject accentObject = new GameObject("Speaker Accent", typeof(RectTransform), typeof(Image));
         accentObject.transform.SetParent(japaneseSubtitlePanel.transform, false);
@@ -1749,21 +1985,19 @@ public class AIManager : MonoBehaviour
             pawRect.sizeDelta = new Vector2(26f, 26f);
             pawRect.localRotation = Quaternion.Euler(0f, 0f, 12f - i * 6f);
             paw.sprite = CafeUi.PawIcon();
-            paw.color = CafeUi.WithAlpha(CafeUi.Latte, 0.14f);
+            paw.color = CafeUi.WithAlpha(CafeUi.Caramel, 0.14f);
             paw.raycastTarget = false;
             pawGraphics[i] = paw;
         }
         CafePawWalk pawWalk = japaneseSubtitlePanel.AddComponent<CafePawWalk>();
         pawWalk.steps = pawGraphics;
-        pawWalk.color = CafeUi.WithAlpha(CafeUi.Latte, 0.2f);
+        pawWalk.color = CafeUi.WithAlpha(CafeUi.Caramel, 0.22f);
 
         subtitleSpeakerName = CreateSubtitleLabel("Speaker Name", japaneseSubtitlePanel.transform, 25, CafeUi.Latte);
         subtitleSpeakerName.verticalOverflow = VerticalWrapMode.Overflow;
         subtitleSpeakerName.horizontalOverflow = HorizontalWrapMode.Overflow;
         SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 82f, 16f, subtitleLayoutWidth - 108f, 42f);
-        Outline speakerOutline = subtitleSpeakerName.gameObject.AddComponent<Outline>();
-        speakerOutline.effectColor = CafeUi.WithAlpha(CafeUi.EspressoDeep, 0.95f);
-        speakerOutline.effectDistance = new Vector2(1f, -1f);
+        subtitleSpeakerName.fontStyle = FontStyle.Bold;
 
         GameObject iconObject = new GameObject("Speaker Icon Circle", typeof(RectTransform), typeof(SubtitleCircularImage));
         iconObject.transform.SetParent(japaneseSubtitlePanel.transform, false);
@@ -1807,9 +2041,8 @@ public class AIManager : MonoBehaviour
         japaneseSubtitleText.raycastTarget = false;
         japaneseSubtitleGradient = textObject.GetComponent<SubtitlePerGlyphGradientEffect>();
 
-        Outline outline = textObject.GetComponent<Outline>();
-        outline.effectColor = new Color(0.1f, 0.06f, 0.04f, 0.98f);
-        outline.effectDistance = new Vector2(0.8f, -0.8f);
+        // 明るい吹き出しなので縁取りは使わない（濃い文字色だけで読ませる）
+        textObject.GetComponent<Outline>().enabled = false;
 
         // 本文より後に描画し、小さい名前欄がフォント変更時にも隠れないようにする。
         iconObject.transform.SetAsLastSibling();
@@ -1973,49 +2206,222 @@ public class AIManager : MonoBehaviour
         subtitleDesignRoot.anchoredPosition = viewport.center;
         subtitleDesignRoot.localScale = Vector3.one * scale;
 
-        float width = Mathf.Clamp(subtitleLayoutWidth, 760f, 1080f);
-        float cardHeight = 170f;
-        float captionX = 54f;
-        width = Mathf.Min(width, 1160f);
-        float captionTop = SubtitleDesignHeight - cardHeight - 48f;
+        // 9:16 縦長：左上に TOPIC 札、その下にギフト集計（GiftBalanceHud）、右上にギフト案内。
+        // 字幕は画面下ではなく、話しているキャラの頭上に吹き出しで出す（下は TikTok のコメント欄で隠れるため）。
         const float topicWidth = 600f;
         const float topicHeight = topicWidth * 469f / 2156f;
         SetSubtitleElementRect(subtitleLayoutGroup, 0f, 0f, SubtitleDesignWidth, SubtitleDesignHeight);
-        if (japaneseSubtitlePanel != null)
-            SetSubtitleElementRect(japaneseSubtitlePanel.GetComponent<RectTransform>(), captionX, captionTop, width, cardHeight);
         if (conversationTopicPanel != null)
-            SetSubtitleElementRect(conversationTopicPanel.GetComponent<RectTransform>(), 48f, 44f, topicWidth, topicHeight);
+            SetSubtitleElementRect(conversationTopicPanel.GetComponent<RectTransform>(), 40f, 150f, topicWidth, topicHeight);
 
         if (japaneseSubtitleText != null)
         {
-            japaneseSubtitleText.fontSize = Mathf.Min(42, japaneseSubtitleFontSize);
-            japaneseSubtitleText.resizeTextMinSize = 28;
-            japaneseSubtitleText.resizeTextMaxSize = Mathf.Min(42, japaneseSubtitleFontSize);
+            japaneseSubtitleText.fontSize = (int)SpeechBubbleFontSize;
+            japaneseSubtitleText.resizeTextForBestFit = false;
+            japaneseSubtitleText.alignment = TextAnchor.UpperLeft;
             RectTransform textRect = japaneseSubtitleText.rectTransform;
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(52f, 20f);
-            textRect.offsetMax = new Vector2(-52f, -66f);
+            textRect.offsetMin = new Vector2(34f, 22f);
+            textRect.offsetMax = new Vector2(-34f, -62f);
         }
         if (subtitleSpeakerName != null)
         {
-            subtitleSpeakerName.fontSize = 20;
-            SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 82f, 22f, width - 124f, 40f);
+            subtitleSpeakerName.fontSize = 24;
+            SetSubtitleElementRect(subtitleSpeakerName.rectTransform, 80f, 16f, 300f, 40f);
         }
-        if (subtitleAccent != null)
-        {
-            SetSubtitleElementRect(subtitleAccent.rectTransform, 0f, 14f, 4f, cardHeight - 28f);
-        }
+        if (subtitleAccent != null) subtitleAccent.enabled = false;
         if (japaneseSubtitleIcon != null)
-        {
-            SetSubtitleElementRect(japaneseSubtitleIcon.rectTransform, 30f, 23f, 40f, 40f);
-        }
+            SetSubtitleElementRect(japaneseSubtitleIcon.rectTransform, 28f, 14f, 42f, 42f);
         if (conversationTopicText != null)
         {
             SetSubtitleElementRect(conversationTopicText.rectTransform, 35f, 52f, 530f, 54f);
             conversationTopicText.fontSize = 30;
             conversationTopicText.resizeTextMinSize = 22;
             conversationTopicText.resizeTextMaxSize = 30;
+        }
+        speechBubbleSnap = true;
+    }
+
+    private static readonly Color SpeechBubbleTop = new Color(1f, 0.985f, 0.95f, 0.97f);
+    private static readonly Color SpeechBubbleBottom = new Color(0.98f, 0.94f, 0.87f, 0.97f);
+
+    // セリフの長さに合わせた吹き出しの大きさ（短いセリフは小さく、長いセリフは折り返して高く）
+    private Vector2 MeasureSpeechBubble(ref string line)
+    {
+        if (japaneseSubtitleText == null || string.IsNullOrEmpty(line)) return new Vector2(SpeechBubbleMinWidth, 130f);
+        const float horizontalPadding = 68f;
+        const float verticalPadding = 84f;
+        float unitsPerPixel = 1f / Mathf.Max(0.01f, japaneseSubtitleText.pixelsPerUnit);
+        TextGenerationSettings single = japaneseSubtitleText.GetGenerationSettings(new Vector2(SpeechBubbleMaxWidth, 0f));
+        single.resizeTextForBestFit = false;
+        single.fontSize = (int)SpeechBubbleFontSize;
+        single.horizontalOverflow = HorizontalWrapMode.Overflow;
+        float lineWidth = japaneseSubtitleText.cachedTextGeneratorForLayout.GetPreferredWidth(line, single) * unitsPerPixel;
+        float width = Mathf.Clamp(lineWidth + horizontalPadding + 6f, SpeechBubbleMinWidth, SpeechBubbleMaxWidth);
+
+        TextGenerationSettings wrapped = japaneseSubtitleText.GetGenerationSettings(new Vector2(width - horizontalPadding, 0f));
+        wrapped.resizeTextForBestFit = false;
+        wrapped.fontSize = (int)SpeechBubbleFontSize;
+        wrapped.horizontalOverflow = HorizontalWrapMode.Wrap;
+        wrapped.verticalOverflow = VerticalWrapMode.Overflow;
+        line = ApplyKinsoku(line, wrapped);
+        float textHeight = japaneseSubtitleText.cachedTextGeneratorForLayout.GetPreferredHeight(line, wrapped) * unitsPerPixel;
+        // 3 行まで（それより長いセリフは文字を少し小さくして収める）
+        bool overflow = textHeight + verticalPadding > MaxSpeechBubbleHeight;
+        japaneseSubtitleText.resizeTextForBestFit = overflow;
+        japaneseSubtitleText.resizeTextMinSize = 26;
+        japaneseSubtitleText.resizeTextMaxSize = (int)SpeechBubbleFontSize;
+        return new Vector2(width, Mathf.Clamp(textHeight + verticalPadding, 130f, MaxSpeechBubbleHeight));
+    }
+
+    // 行頭禁則：「。」「、」「？」などが行の先頭に来たら、直前の文字ごと次の行へ送る（Unity の Text は日本語の禁則をしないため）
+    private const string KinsokuHead = "。、，．・：；？！ー～…‥」』）】〉》〕｝ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ!?,.)]";
+    private string ApplyKinsoku(string line, TextGenerationSettings settings)
+    {
+        TextGenerator generator = new TextGenerator();
+        for (int pass = 0; pass < 6; pass++)
+        {
+            generator.Populate(line, settings);
+            IList<UILineInfo> lines = generator.lines;
+            int fixAt = -1;
+            for (int i = 1; i < lines.Count; i++)
+            {
+                int start = lines[i].startCharIdx;
+                if (start <= 1 || start >= line.Length) continue;
+                if (line[start - 1] == '\n') continue;
+                if (KinsokuHead.IndexOf(line[start]) >= 0) { fixAt = start - 1; break; }
+            }
+            if (fixAt <= 0) break;
+            line = line.Insert(fixAt, "\n");
+        }
+        return line;
+    }
+
+    // 吹き出しを話しているキャラの頭上（名札の上）へ置く。カメラ移動の後（LateUpdate）に毎フレーム呼ぶ。
+    private void UpdateSpeechBubblePosition()
+    {
+        if (japaneseSubtitlePanel == null || subtitleDesignRoot == null) return;
+        bool visible = japaneseSubtitlePanel.activeSelf;
+        if (speechBubbleTail != null && speechBubbleTail.gameObject.activeSelf != visible)
+            speechBubbleTail.gameObject.SetActive(visible);
+        UpdateOverheadBadgeVisibility(visible);
+        if (!visible) { speechBubbleSnap = true; return; }
+
+        float scale = Mathf.Max(0.0001f, subtitleDesignRoot.localScale.x);
+        Vector2 frameCenter = lastSubtitleViewport.center;
+        Camera viewCamera = danceFocusCamera != null ? danceFocusCamera : Camera.main;
+        float anchorX = SubtitleDesignWidth * 0.5f;
+        float anchorY = speechBubbleMinTop + speechBubbleSize.y + SpeechBubbleTailHeight;
+        Vector3? worldAnchor = GetSpeechBubbleWorldAnchor(speechBubbleSpeakerIsKuroe);
+        if (viewCamera != null && worldAnchor.HasValue)
+        {
+            Vector3 screen = viewCamera.WorldToScreenPoint(worldAnchor.Value);
+            if (screen.z > 0f)
+            {
+                anchorX = (screen.x - frameCenter.x) / scale + SubtitleDesignWidth * 0.5f;
+                anchorY = SubtitleDesignHeight * 0.5f - (screen.y - frameCenter.y) / scale;
+            }
+        }
+
+        const float edge = 24f;
+        Vector2 size = speechBubbleSize;
+        // 頭（顔）にも、上の UI（TOPIC・ギフト累計・ギフト案内）にも重ならない位置を探す。
+        // 頭の真上（中央寄せ）→ 頭より左寄せ → 右寄せ の順に試し、UI を避けた上で一番高く置ける（=頭から離れない）ものを選ぶ。
+        CollectSpeechBubbleBlockers(scale, frameCenter);
+        float idealTop = anchorY - SpeechBubbleTailHeight - size.y;
+        float[] candidates =
+        {
+            anchorX - size.x * 0.5f,
+            anchorX - size.x + 70f,
+            anchorX - 70f,
+        };
+        float left = 0f, top = float.MaxValue;
+        foreach (float candidate in candidates)
+        {
+            float candidateLeft = Mathf.Clamp(candidate, edge, SubtitleDesignWidth - edge - size.x);
+            float candidateTop = Mathf.Max(speechBubbleMinTop, idealTop);
+            foreach (Rect blocker in speechBubbleBlockers)
+            {
+                bool overlapsHorizontally = candidateLeft < blocker.xMax + 10f && candidateLeft + size.x > blocker.xMin - 10f;
+                if (overlapsHorizontally && candidateTop < blocker.yMax + 12f) candidateTop = blocker.yMax + 12f;
+            }
+            if (candidateTop < top - 0.5f) { top = candidateTop; left = candidateLeft; }
+        }
+        Vector2 desired = new Vector2(left, top);
+        if (speechBubbleSnap) speechBubblePosition = desired;
+        else speechBubblePosition = Vector2.Lerp(speechBubblePosition, desired, 1f - Mathf.Exp(-10f * Time.unscaledDeltaTime));
+        speechBubbleSnap = false;
+
+        SetSubtitleElementRect(japaneseSubtitlePanel.GetComponent<RectTransform>(), speechBubblePosition.x, speechBubblePosition.y, size.x, size.y);
+        if (speechBubbleTail != null)
+        {
+            const float tailWidth = 44f;
+            float tipX = Mathf.Clamp(anchorX, speechBubblePosition.x + 46f, speechBubblePosition.x + size.x - 46f);
+            SetSubtitleElementRect(speechBubbleTail.rectTransform, tipX - tailWidth * 0.5f,
+                speechBubblePosition.y + size.y - 3f, tailWidth, SpeechBubbleTailHeight + 3f);
+            speechBubbleTail.transform.SetAsLastSibling();
+        }
+    }
+
+    // 吹き出しが避ける UI の矩形（1080×1920 の設計枠の座標。y は上から）
+    private readonly List<Rect> speechBubbleBlockers = new List<Rect>();
+    private readonly List<RectTransform> speechBubbleBlockerSources = new List<RectTransform>();
+    private float nextSpeechBubbleBlockerSearch;
+    private static readonly string[] SpeechBubbleBlockerNames = { "Gift Totals", "LiveClock", "RuruCard", "KuroeCard" };
+    private readonly Vector3[] blockerCorners = new Vector3[4];
+
+    private void CollectSpeechBubbleBlockers(float scale, Vector2 frameCenter)
+    {
+        speechBubbleBlockers.Clear();
+        if (conversationTopicPanel != null && conversationTopicPanel.activeInHierarchy)
+        {
+            RectTransform topic = conversationTopicPanel.GetComponent<RectTransform>();
+            speechBubbleBlockers.Add(new Rect(-topic.anchoredPosition.x * -1f, -topic.anchoredPosition.y, topic.sizeDelta.x, topic.sizeDelta.y));
+        }
+
+        // 別キャンバスの HUD は名前で探し（2 秒ごと）、画面上の四隅を設計枠の座標へ直す
+        if (Time.unscaledTime >= nextSpeechBubbleBlockerSearch)
+        {
+            nextSpeechBubbleBlockerSearch = Time.unscaledTime + 2f;
+            speechBubbleBlockerSources.Clear();
+            foreach (RectTransform rect in FindObjectsByType<RectTransform>(FindObjectsSortMode.None))
+                if (System.Array.IndexOf(SpeechBubbleBlockerNames, rect.name) >= 0) speechBubbleBlockerSources.Add(rect);
+        }
+        foreach (RectTransform rect in speechBubbleBlockerSources)
+        {
+            if (rect == null || !rect.gameObject.activeInHierarchy) continue;
+            Canvas canvas = rect.GetComponentInParent<Canvas>();
+            if (canvas == null || !canvas.enabled || canvas.renderMode != RenderMode.ScreenSpaceOverlay) continue;
+            rect.GetWorldCorners(blockerCorners);
+            float xMin = (blockerCorners[0].x - frameCenter.x) / scale + SubtitleDesignWidth * 0.5f;
+            float xMax = (blockerCorners[2].x - frameCenter.x) / scale + SubtitleDesignWidth * 0.5f;
+            float yTop = SubtitleDesignHeight * 0.5f - (blockerCorners[1].y - frameCenter.y) / scale;
+            float yBottom = SubtitleDesignHeight * 0.5f - (blockerCorners[0].y - frameCenter.y) / scale;
+            speechBubbleBlockers.Add(Rect.MinMaxRect(xMin, yTop, xMax, yBottom));
+        }
+    }
+
+    // 吹き出しの先端を向ける位置：話者の頭のてっぺん（猫耳の少し上）
+    private Vector3? GetSpeechBubbleWorldAnchor(bool kuroe)
+    {
+        Animator speaker = kuroe ? kuroeAnim : ruruAnim;
+        Transform head = speaker != null ? speaker.GetBoneTransform(HumanBodyBones.Head) : null;
+        return head != null ? head.position + Vector3.up * speechBubbleHeadOffset : (Vector3?)null;
+    }
+
+    // 吹き出しに名前とアイコンが出ている間は、その話者の頭上の名札を隠して重なりを防ぐ
+    private void UpdateOverheadBadgeVisibility(bool bubbleVisible)
+    {
+        if (kuroeOverheadBadge != null)
+        {
+            bool show = !(bubbleVisible && speechBubbleSpeakerIsKuroe);
+            if (kuroeOverheadBadge.gameObject.activeSelf != show) kuroeOverheadBadge.gameObject.SetActive(show);
+        }
+        if (ruruOverheadBadge != null)
+        {
+            bool show = !(bubbleVisible && !speechBubbleSpeakerIsKuroe);
+            if (ruruOverheadBadge.gameObject.activeSelf != show) ruruOverheadBadge.gameObject.SetActive(show);
         }
     }
 
@@ -2251,16 +2657,26 @@ public class AIManager : MonoBehaviour
         // 話者の色：クロエ＝抹茶、ルル＝ラベンダー。本文はクリーム色にほんのり話者の色を混ぜる
         Color accent = CafeUi.Character(isKuroeSpeaker);
         subtitleSpeakerName.text = isKuroeSpeaker ? "クロエ" : "ルル";
-        subtitleSpeakerName.color = CafeUi.CharacterLight(isKuroeSpeaker);
+        subtitleSpeakerName.color = CafeUi.CharacterInk(isKuroeSpeaker);
         subtitleAccent.color = accent;
-        subtitleCard.border = new Color(accent.r, accent.g, accent.b, 0.85f);
+        subtitleCard.border = new Color(accent.r, accent.g, accent.b, 1f);
         subtitleCard.SetVerticesDirty();
+        if (speechBubbleTail != null)
+        {
+            speechBubbleTail.border = subtitleCard.border;
+            speechBubbleTail.SetVerticesDirty();
+        }
         if (japaneseSubtitleGradient != null)
         {
-            Color textTop = CafeUi.Cream;
-            Color textBottom = Color.Lerp(CafeUi.Cream, CafeUi.CharacterLight(isKuroeSpeaker), 0.75f);
+            Color textTop = CafeUi.EspressoDeep;
+            Color textBottom = Color.Lerp(CafeUi.EspressoDeep, CafeUi.CharacterInk(isKuroeSpeaker), 0.55f);
             japaneseSubtitleGradient.SetColors(textTop, textBottom);
         }
+        // 話者が変わったら、吹き出しを新しい話者の頭上へすぐ移す（同じ話者なら滑らかに追従）
+        if (!japaneseSubtitlePanel.activeSelf || speechBubbleSpeakerIsKuroe != isKuroeSpeaker) speechBubbleSnap = true;
+        speechBubbleSpeakerIsKuroe = isKuroeSpeaker;
+        speechBubbleSize = MeasureSpeechBubble(ref safeLine);
+        japaneseSubtitleText.text = safeLine;
         if (japaneseSubtitleIcon != null)
         {
             japaneseSubtitleIcon.sprite = isKuroeSpeaker ? kuroeSubtitleIcon : ruruSubtitleIcon;
@@ -2620,10 +3036,11 @@ public class AIManager : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (EnvironmentController.Instance != null && EnvironmentController.Instance.ControlsMainCamera)
-            return;
         // Animatorの移動反映後に向きを更新する。
-        UpdateDanceCameraFocus(kuroeDancingForCamera, ruruDancingForCamera);
+        if (EnvironmentController.Instance == null || !EnvironmentController.Instance.ControlsMainCamera)
+            UpdateDanceCameraFocus(kuroeDancingForCamera, ruruDancingForCamera);
+        // カメラが動いた後に、吹き出しを話者の頭上へ合わせる。
+        UpdateSpeechBubblePosition();
     }
 
     private void AddGiftCoins(bool isKuroe, bool isRuru, int unitCoinCount, int quantity)

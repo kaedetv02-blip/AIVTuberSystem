@@ -18,15 +18,18 @@ public sealed class StreamChatHud : MonoBehaviour
     private int activeAvatarRequests;
     private const int MaxConcurrentAvatarRequests = 4;
     private Image statusDot;
-    private const float PanelWidth = 500f;
-    private const float PanelHeight = 700f;
-    private const float PanelX = -28f;
-    private const float PanelY = -24f;
+    // 9:16 縦長：左下、字幕カードのすぐ上に置く（右下はギフト案内カード）。
+    private const float PanelWidth = 540f;
+    private const float PanelHeight = 360f;
+    private const float PanelX = 28f;
+    private const float PanelY = 424f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Install()
     {
         if (FindFirstObjectByType<StreamChatHud>() != null) return;
+        // 9:16 縦長配信では、画面下に TikTok アプリ自身のコメント欄が重なるため、この HUD は出さない。
+        if (Screen.height > Screen.width) return;
         DontDestroyOnLoad(new GameObject("TikTok Live Chat HUD").AddComponent<StreamChatHud>());
     }
 
@@ -40,7 +43,8 @@ public sealed class StreamChatHud : MonoBehaviour
         canvas.sortingOrder = 160;
         CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.referenceResolution = new Vector2(1080f, 1920f); // 9:16縦長配信
+        scaler.matchWidthOrHeight = 0.5f;
         swipeClip = Resources.Load<AudioClip>("Audio/chat-swipe");
         swipeAudioSource = gameObject.AddComponent<AudioSource>();
         swipeAudioSource.playOnAwake = false;
@@ -49,10 +53,9 @@ public sealed class StreamChatHud : MonoBehaviour
 
         CafeUi.Mark(gameObject);
         RectTransform panel = CreateImage("Live Chat Panel", transform, new Color(0.07f, 0.075f, 0.1f, 0.98f));
-        // 右上基準・上端を画面内に固定し、縦方向には動かさない（はみ出し防止）。
-        // 高さ700のため下端は y=-724。右下の時計カードとは縦方向に離れている。
-        panel.anchorMin = panel.anchorMax = new Vector2(1f, 1f);
-        panel.pivot = new Vector2(1f, 1f);
+        // 左下基準・下端を字幕カードの上に固定し、縦方向には動かさない（はみ出し防止）。
+        panel.anchorMin = panel.anchorMax = new Vector2(0f, 0f);
+        panel.pivot = new Vector2(0f, 0f);
         panel.anchoredPosition = new Vector2(PanelX, PanelY);
         panel.sizeDelta = new Vector2(PanelWidth, PanelHeight);
         panel.GetComponent<Image>().sprite = GetRoundedSprite();
@@ -137,8 +140,8 @@ public sealed class StreamChatHud : MonoBehaviour
         scrollRect.movementType = ScrollRect.MovementType.Clamped;
         scrollRect.scrollSensitivity = 28f;
 
-        // 上下に浮遊させず、右からの登場だけを行う。縦位置は常に PanelY で固定。
-        StartCoroutine(SlideIn(panel, PanelX + 90f, PanelX, 0.45f));
+        // 上下に浮遊させず、左からの登場だけを行う。縦位置は常に PanelY で固定。
+        StartCoroutine(SlideIn(panel, PanelX - 90f, PanelX, 0.45f));
     }
 
     private static IEnumerator SlideIn(RectTransform rect, float fromX, float toX, float duration)

@@ -28,14 +28,17 @@ public sealed class GiftBalanceHud : MonoBehaviour
         hudCanvas.sortingOrder = 900;
         CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.referenceResolution = new Vector2(1080f, 1920f); // 9:16縦長配信
+        scaler.matchWidthOrHeight = 0.5f;
 
         // クリーム色の紙にキャラメル色の縁。コードで描いた板を使う
         RectTransform panel = ImageRect("Gift Totals", transform, Color.white);
-        panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 1f);
-        panel.pivot = new Vector2(0.5f, 1f);
-        // 右側のチャット欄を除いた、キャラクター表示領域の中央に合わせる。
-        panel.anchoredPosition = new Vector2(-320f, -20f);
+        // 9:16 縦長：ダンス中だけ表示し、そのとき TOPIC 札は隠れるので、TOPIC と同じ左上の位置・同じ幅（600）に置く。
+        // 上端 0〜140 付近は TikTok の配信者名・視聴者数の表示と重なるので空けている。
+        panel.anchorMin = panel.anchorMax = new Vector2(0f, 1f);
+        panel.pivot = new Vector2(0f, 1f);
+        panel.anchoredPosition = new Vector2(40f, -150f);
+        panel.localScale = Vector3.one * (600f / Width);
         panel.sizeDelta = new Vector2(Width, 116f);
         panel.GetComponent<Image>().sprite = CafeUi.Panel(CafeUi.WithAlpha(CafeUi.Cream, 0.97f), CafeUi.Caramel, 22, 4f);
         panel.GetComponent<Image>().type = Image.Type.Sliced;
