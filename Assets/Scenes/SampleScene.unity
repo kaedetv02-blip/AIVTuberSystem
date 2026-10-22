@@ -62984,7 +62984,7 @@ MonoBehaviour:
   - danceStateName: DancePack_Full2End_LoveIt Dance
     animationStartOffsetSeconds: -0.5
   seAudioSource: {fileID: 1177455995}
-  giftSE: {fileID: 8300000, guid: b20553ea666049ef954ffdbd5203b38a, type: 3}
+  giftSE: {fileID: 8300000, guid: fbe6b953a478fa545a84fcdc881e64fe, type: 3}
   tikTokPrefab: {fileID: 3703179264463565414, guid: c0d629b77e6ecdc47a4eb0bb4ea682fb, type: 3}
   rosePrefab: {fileID: 6232925868924174851, guid: 9e2b1535551f9d946983b7799267794a, type: 3}
   kuroeEffectPoint: {fileID: 415428655}
