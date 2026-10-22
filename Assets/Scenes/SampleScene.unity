@@ -62845,7 +62845,7 @@ MonoBehaviour:
   kuroeAudio: {fileID: 415428659}
   ruruAudio: {fileID: 1588447634}
   bgmAudioSource: {fileID: 1552533644}
-  danceBgmVolume: 0.22
+  danceBgmVolume: 0.26
   kuroeBGMs:
   - {fileID: 8300000, guid: 48c63c3568f1b944f987eee90dfa556f, type: 3}
   - {fileID: 8300000, guid: 1f451dab16137234eb18ba13daa1dfa7, type: 3}
@@ -62915,7 +62915,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: f7aa715d5eab97248943d6397688f51f, type: 3}
   - {fileID: 8300000, guid: e7a25cbe2226d65479992b0e933e8bb9, type: 3}
   lobbyBGM: {fileID: 1552533645}
-  lobbyBgmVolume: 0.08
+  lobbyBgmVolume: 0.1
   danceMotionTimings:
   - danceStateName: "01-TikTok_\u304B\u308F\u3044\u304F\u3066\u3054\u3081\u3093"
     animationStartOffsetSeconds: 0.5
@@ -62984,9 +62984,7 @@ MonoBehaviour:
   - danceStateName: DancePack_Full2End_LoveIt Dance
     animationStartOffsetSeconds: -0.5
   seAudioSource: {fileID: 1177455995}
-  giftSE: {fileID: 8300000, guid: fbe6b953a478fa545a84fcdc881e64fe, type: 3}
-  tikTokPrefab: {fileID: 3703179264463565414, guid: c0d629b77e6ecdc47a4eb0bb4ea682fb, type: 3}
-  rosePrefab: {fileID: 6232925868924174851, guid: 9e2b1535551f9d946983b7799267794a, type: 3}
+  giftSE: {fileID: 8300000, guid: b20553ea666049ef954ffdbd5203b38a, type: 3}
   kuroeEffectPoint: {fileID: 415428655}
   ruruEffectPoint: {fileID: 1588447639}
   moveDuration: 0.3
@@ -63017,6 +63015,10 @@ MonoBehaviour:
   longTermMemoryRelevanceThreshold: 0.42
   maxPendingActionCount: 12
   maxActionQueueAgeSeconds: 180
+  giftComboMergeSeconds: 10
+  maxPendingActionsPerViewer: 2
+  forceSwitchOnGiftNomination: 1
+  forcedSwitchMinDanceSeconds: 12
   maxPendingChatCount: 10
   maxViewerChatCharactersForReply: 400
   perViewerChatReplyCooldownSeconds: 6
@@ -63093,7 +63095,7 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: e7a25cbe2226d65479992b0e933e8bb9, type: 3}
   m_PlayOnAwake: 0
-  m_Volume: 0.22
+  m_Volume: 0.26
   m_Pitch: 1
   Loop: 0
   Mute: 0
@@ -63190,7 +63192,7 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: fbd105b124224a6eac76d3c2e22e9de8, type: 3}
   m_PlayOnAwake: 0
-  m_Volume: 0.15
+  m_Volume: 0.1
   m_Pitch: 1
   Loop: 1
   Mute: 0

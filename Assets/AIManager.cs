@@ -565,12 +565,7 @@ public class AIManager : MonoBehaviour
     public AudioSource seAudioSource;
     public AudioClip giftSE;
 
-    [Header("ダンス指名時の2D画像演出（TikTok・バラ）")]
-    [FormerlySerializedAs("iceCreamPrefab")]
-    public GameObject tikTokPrefab;
-    public GameObject rosePrefab;
-
-    [Header("画像のエフェクト出現位置")]
+    [Header("ギフト演出の出現位置（キャラの胸の骨が見つからない時の予備）")]
     public Transform kuroeEffectPoint;
     public Transform ruruEffectPoint;
 
@@ -643,6 +638,16 @@ public class AIManager : MonoBehaviour
     [Range(1, 64)] public int maxPendingActionCount = 12;
     [Tooltip("この秒数を超えて待機したアクションは、お礼やダンスが遅すぎるため省略します。ギフトのスコア・画像演出は受信時点で反映済みです。")]
     [Range(5f, 300f)] public float maxActionQueueAgeSeconds = 180f;
+
+    [Header("ギフトの連投対策・強制交代")]
+    [Tooltip("同じ視聴者が同じキャラへこの秒数以内に続けて送ったギフトは、1回分のお礼・ダンスにまとめます（コイン加算・演出・効果音は毎回出ます）。送り続ける間は延長されます。0で無効。")]
+    [Range(0f, 60f)] public float giftComboMergeSeconds = 10f;
+    [Tooltip("1人の視聴者が待ち行列に積めるお礼・ダンスの上限です。超えた分は、その視聴者の最後の待機分へまとめ、指名先を最新のギフトに合わせます。")]
+    [Range(1, 10)] public int maxPendingActionsPerViewer = 2;
+    [Tooltip("ダンス中に別のキャラ（または二人）がギフトで指名されたら、今のダンスを途中で切り上げて交代します。オフにすると踊り終わるまで待ちます。")]
+    public bool forceSwitchOnGiftNomination = true;
+    [Tooltip("強制交代の前に、今のダンスを最低この秒数は見せます。連投で交代が往復し続けるのを防ぎます。")]
+    [Range(0f, 60f)] public float forcedSwitchMinDanceSeconds = 4f;
     [Tooltip("チャットが集中した時に保持する最新コメント数です。古いコメントを省略し、配信の現在進行へ追いつきます。")]
     [Range(1, 30)] public int maxPendingChatCount = 10;
     [Range(100, 1000)] public int maxViewerChatCharactersForReply = 400;
@@ -771,7 +776,17 @@ public class AIManager : MonoBehaviour
         public int quantity;
         public int unitCoinCount;
         public float receivedAtTime;
+        public float lastMergedAtTime;
+        public bool danceStartedEarly; // 強制交代のダンスは受信時に開始済み（待ち行列ではお礼だけ行う）
     }
+
+    private ActionRequest currentActionRequest;
+    private float lastDanceStartedAt = -999f;
+    private bool wasKuroeDancing, wasRuruDancing;
+    private bool forcedSwitchInProgress;
+    private bool idleDemoDanceRunning; // 機能紹介の無料デモは雑談しながら踊る
+    private readonly Dictionary<string, ActionRequest> lastGiftByViewer = new Dictionary<string, ActionRequest>();
+    private int danceSwitchGeneration;
 
     private sealed class ChatRequest
     {
@@ -1793,12 +1808,6 @@ public class AIManager : MonoBehaviour
 
     void Start()
     {
-#if UNITY_EDITOR
-        // フィールド名変更前のシーンを開いたままでも、キー1の演出参照を失わないようにする。
-        if (tikTokPrefab == null)
-            tikTokPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/TikTok.prefab");
-#endif
-
         LoadViewerConversationMemory();
         SetupLongTermMemoryRag();
         if (!HasPhaseMusicController() && lobbyBGM != null && !lobbyBGM.isPlaying) lobbyBGM.Play();
@@ -3069,6 +3078,7 @@ public class AIManager : MonoBehaviour
     {
         if (request == null || isProcessingAction) return;
         currentActionStartedAt = Time.unscaledTime;
+        currentActionRequest = request;
         currentActionCoroutine = StartRestRoutine(ProcessActionWithCleanup(request));
     }
 
@@ -3083,6 +3093,7 @@ public class AIManager : MonoBehaviour
             isProcessingAction = false;
             currentActionCoroutine = null;
             currentActionStartedAt = -1f;
+            currentActionRequest = null;
             lastGiftAcceptedTime = Time.unscaledTime;
         }
     }
@@ -3189,6 +3200,13 @@ public class AIManager : MonoBehaviour
         // IsDancing を立てた時点で先にカメラを切り替え、立ち上がりが先に画面へ出るのを防ぐ。
         kuroeDancingForCamera = kuroeDancing;
         ruruDancingForCamera = ruruDancing;
+        // 強制交代の最低表示時間を測るため、誰かが踊り始めた時刻を記録する。
+        if ((kuroeDancing && !wasKuroeDancing) || (ruruDancing && !wasRuruDancing))
+            lastDanceStartedAt = Time.unscaledTime;
+        if (!kuroeDancing && !ruruDancing && (wasKuroeDancing || wasRuruDancing))
+            idleDemoDanceRunning = false;
+        wasKuroeDancing = kuroeDancing;
+        wasRuruDancing = ruruDancing;
 
         if (!kuroeDancing && !ruruDancing)
         {
@@ -3350,13 +3368,35 @@ public class AIManager : MonoBehaviour
             iconUrl = iconUrl ?? "",
             quantity = Mathf.Max(1, quantity),
             unitCoinCount = unitCoinCount > 0 ? unitCoinCount : Mathf.Max(1, fallbackGiftCoinCount),
-            receivedAtTime = Time.unscaledTime
+            receivedAtTime = Time.unscaledTime,
+            lastMergedAtTime = Time.unscaledTime
         };
 
         // 視聴者が送った直後に「届いた」と分かるよう、SE・画像は即時反映
         RegisterGiftReception(request);
 
         DiscardExpiredPendingActions();
+        if (TryMergeGiftSpam(request))
+        {
+            lastGiftNominationTime = Time.unscaledTime;
+            return;
+        }
+        if (request.userName != "名無し") lastGiftByViewer[request.userName] = request;
+
+        // 別のキャラ（または二人）への指名は、前のお礼が終わるのを待たずに受信した時点で交代を始める。
+        if (ShouldStartForcedSwitchNow(request))
+        {
+            // 交代前に今のダンサーを指名して待っていた分は、今のダンスに含めてお礼だけにする（交代の往復を防ぐ）。
+            foreach (ActionRequest pending in actionQueue)
+            {
+                if (!pending.danceStartedEarly && IsNominatedLineupDancing(pending.actionType))
+                    pending.danceStartedEarly = true;
+            }
+            request.danceStartedEarly = true;
+            forcedSwitchInProgress = true;
+            StartRestRoutine(ForcedSwitchAndDanceRoutine(request));
+        }
+
         int queueLimit = Mathf.Max(1, maxPendingActionCount);
         while (actionQueue.Count >= queueLimit)
         {
@@ -3367,6 +3407,138 @@ public class AIManager : MonoBehaviour
         actionQueue.Enqueue(request);
 
         lastGiftNominationTime = Time.unscaledTime;
+    }
+
+    /// <summary>
+    /// 連投対策。同じ視聴者からの連続ギフトは、待機中または処理中の1回分にまとめる。
+    /// コイン加算・効果音・演出は受信時点で反映済みなので、まとめるのはお礼とダンスだけ。
+    /// </summary>
+    private bool TryMergeGiftSpam(ActionRequest request)
+    {
+        string user = request.userName;
+        if (string.IsNullOrEmpty(user) || user == "名無し") return false;
+        float now = Time.unscaledTime;
+
+        ActionRequest latestPending = null;
+        int pendingCount = 0;
+        foreach (ActionRequest pending in actionQueue)
+        {
+            if (!string.Equals(pending.userName, user, System.StringComparison.Ordinal)) continue;
+            latestPending = pending;
+            pendingCount++;
+        }
+
+        // 1) 同じ視聴者・同じ指名先へのコンボ（送り続ける間は時間を延長）
+        float window = Mathf.Max(0f, giftComboMergeSeconds);
+        if (window > 0f)
+        {
+            if (latestPending != null &&
+                string.Equals(latestPending.actionType, request.actionType, System.StringComparison.OrdinalIgnoreCase) &&
+                now - latestPending.lastMergedAtTime <= window)
+            {
+                latestPending.quantity += request.quantity;
+                latestPending.lastMergedAtTime = now;
+                Debug.Log($"🎁 連投をまとめました（待機中へ合算）: {user} / {request.actionType} x{latestPending.quantity}");
+                return true;
+            }
+
+            ActionRequest current = isProcessingAction ? currentActionRequest : null;
+            if (latestPending == null && current != null &&
+                string.Equals(current.userName, user, System.StringComparison.Ordinal) &&
+                string.Equals(current.actionType, request.actionType, System.StringComparison.OrdinalIgnoreCase) &&
+                now - current.lastMergedAtTime <= window)
+            {
+                current.quantity += request.quantity;
+                current.lastMergedAtTime = now;
+                Debug.Log($"🎁 連投をまとめました（対応中のお礼に含めます）: {user} / {request.actionType}");
+                return true;
+            }
+        }
+
+        // 1b) お礼が済んだ後でも、同じ指名先のダンスがまだ続いていれば、その連投は今のダンスに含める。
+        if (window > 0f && latestPending == null &&
+            lastGiftByViewer.TryGetValue(user, out ActionRequest previous) &&
+            string.Equals(previous.actionType, request.actionType, System.StringComparison.OrdinalIgnoreCase) &&
+            now - previous.lastMergedAtTime <= window &&
+            IsNominatedLineupDancing(request.actionType))
+        {
+            previous.lastMergedAtTime = now;
+            Debug.Log($"🎁 連投をまとめました（踊っている最中のダンスに含めます）: {user} / {request.actionType}");
+            return true;
+        }
+
+        // 2) 1人あたりの待機上限。超えたら最後の待機分へまとめ、指名先は最新に合わせる。
+        if (latestPending != null && pendingCount >= Mathf.Max(1, maxPendingActionsPerViewer))
+        {
+            latestPending.actionType = request.actionType;
+            latestPending.quantity += request.quantity;
+            latestPending.lastMergedAtTime = now;
+            Debug.Log($"🎁 1人あたりの待機上限のため、最後の待機分へまとめました: {user} / 指名先 {request.actionType}");
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void GetNominatedLineup(string actionType, out bool wantKuroe, out bool wantRuru)
+    {
+        bool isBoth = actionType.StartsWith("Both", System.StringComparison.OrdinalIgnoreCase);
+        bool isKuroe = actionType.StartsWith("Kuroe", System.StringComparison.OrdinalIgnoreCase);
+        wantKuroe = isBoth || isKuroe;
+        wantRuru = isBoth || !isKuroe;
+    }
+
+    private bool IsNominatedLineupDancing(string actionType)
+    {
+        GetNominatedLineup(actionType, out bool wantKuroe, out bool wantRuru);
+        bool kuroeDancingNow = kuroeAnim != null && kuroeAnim.GetBool("IsDancing");
+        bool ruruDancingNow = ruruAnim != null && ruruAnim.GetBool("IsDancing");
+        return kuroeDancingNow == wantKuroe && ruruDancingNow == wantRuru;
+    }
+
+    private bool ShouldStartForcedSwitchNow(ActionRequest request)
+    {
+        if (!forceSwitchOnGiftNomination || forcedSwitchInProgress) return false;
+        bool kuroeDancingNow = kuroeAnim != null && kuroeAnim.GetBool("IsDancing");
+        bool ruruDancingNow = ruruAnim != null && ruruAnim.GetBool("IsDancing");
+        if (!kuroeDancingNow && !ruruDancingNow) return false;
+        bool isBoth = request.actionType.StartsWith("Both", System.StringComparison.OrdinalIgnoreCase);
+        bool isKuroe = request.actionType.StartsWith("Kuroe", System.StringComparison.OrdinalIgnoreCase);
+        bool wantKuroe = isBoth || isKuroe;
+        bool wantRuru = isBoth || !isKuroe;
+        return kuroeDancingNow != wantKuroe || ruruDancingNow != wantRuru;
+    }
+
+    private IEnumerator ForcedSwitchAndDanceRoutine(ActionRequest request)
+    {
+        try
+        {
+            bool isBoth = request.actionType.StartsWith("Both", System.StringComparison.OrdinalIgnoreCase);
+            bool isKuroe = isBoth || request.actionType.StartsWith("Kuroe", System.StringComparison.OrdinalIgnoreCase);
+            yield return StartCoroutine(ForceEndDanceForNomination(isBoth, isKuroe));
+            if (isBoth)
+            {
+                yield return WaitForBothCharactersSeated(60f);
+            }
+            else
+            {
+                // 交代される側が座る動作に入ったら、指名されたキャラは立ち上がり始めてよい（座り切るまで待たない）。
+                Animator outgoing = isKuroe ? ruruAnim : kuroeAnim;
+                float deadline = Time.unscaledTime + 15f;
+                while (Time.unscaledTime < deadline && outgoing != null && !outgoing.GetBool("IsDancing") &&
+                       !IsSittingIdle(outgoing) && !outgoing.GetCurrentAnimatorStateInfo(0).IsName("SittingDown"))
+                    yield return null;
+                if (Time.unscaledTime >= deadline) yield return WaitForBothCharactersSeated(5f);
+            }
+            InterruptRuruAfkIfActive();
+            yield return StartCoroutine(StartGiftDanceRoutine(
+                isBoth, isKuroe, false, -1, request.userName, request.iconUrl,
+                Mathf.Max(1, request.quantity), isKuroe ? kuroeAnim : ruruAnim));
+        }
+        finally
+        {
+            forcedSwitchInProgress = false;
+        }
     }
 
     private static bool IsSupportedGiftAction(string actionType)
@@ -3421,19 +3593,26 @@ public class AIManager : MonoBehaviour
         }
 
         PlaySE(giftSE);
-        if (isBothTarget)
+        long burstCoins = (long)Mathf.Max(1, request.unitCoinCount) * Mathf.Max(1, request.quantity);
+        if (isBothTarget || isKuroeTarget) PlayGiftCoinBurst(true, burstCoins);
+        if (isBothTarget || isRuruTarget) PlayGiftCoinBurst(false, burstCoins);
+    }
+
+    /// <summary>ギフトを受け取ったキャラの胸元から、お金の効果音に合わせたコイン演出を出す。</summary>
+    private void PlayGiftCoinBurst(bool kuroe, long coins)
+    {
+        Animator anim = kuroe ? kuroeAnim : ruruAnim;
+        Transform anchor = null;
+        if (anim != null && anim.isHuman)
         {
-            if (tikTokPrefab != null && kuroeEffectPoint != null) StartCoroutine(Animate2DEffect(tikTokPrefab, kuroeEffectPoint));
-            if (rosePrefab != null && ruruEffectPoint != null) StartCoroutine(Animate2DEffect(rosePrefab, ruruEffectPoint));
+            anchor = anim.GetBoneTransform(HumanBodyBones.UpperChest);
+            if (anchor == null) anchor = anim.GetBoneTransform(HumanBodyBones.Chest);
         }
-        else if (isKuroeTarget)
-        {
-            if (tikTokPrefab != null && kuroeEffectPoint != null) StartCoroutine(Animate2DEffect(tikTokPrefab, kuroeEffectPoint));
-        }
-        else if (isRuruTarget)
-        {
-            if (rosePrefab != null && ruruEffectPoint != null) StartCoroutine(Animate2DEffect(rosePrefab, ruruEffectPoint));
-        }
+        if (anchor == null) anchor = kuroe ? kuroeEffectPoint : ruruEffectPoint;
+        if (anchor == null && anim != null) anchor = anim.transform;
+        if (anchor == null) return;
+        Camera viewCamera = danceFocusCamera != null ? danceFocusCamera : Camera.main;
+        GiftCoinBurstFx.Play(viewCamera, anchor.position, coins, kuroe);
     }
 
     public void EnqueueChat(string userName, string chatMessage, string viewerId = "", string avatarUrl = "")
@@ -3892,6 +4071,7 @@ public class AIManager : MonoBehaviour
         // Animator の遷移条件がわずかにずれても、IsDancing が解除済みなら
         // 次の雑談まで永久に止めない。ギフトダンス中だけは従来どおり待つ。
         if (!IsIdleConversationPoseReady(kuroeAnim) || !IsIdleConversationPoseReady(ruruAnim)) return;
+        if (IsGiftDanceInProgress()) return;
 
         // 視聴者チャット返信直後、またはギフト直後は、指定秒数の間を空けてから雑談に戻る。
         if (Time.unscaledTime - lastChatResponseTime < chatResponseToIdleDelaySeconds)
@@ -4416,7 +4596,16 @@ public class AIManager : MonoBehaviour
 
     private bool ShouldAbortIdleConversation()
     {
-        return actionQueue.Count > 0 || chatQueue.Count > 0 || isProcessingAction;
+        return actionQueue.Count > 0 || chatQueue.Count > 0 || isProcessingAction || IsGiftDanceInProgress();
+    }
+
+    /// <summary>ギフトのダンス中（交代・次のダンス待ちを含む）は雑談をしない。無料デモだけは雑談しながら踊る。</summary>
+    private bool IsGiftDanceInProgress()
+    {
+        if (forcedSwitchInProgress || pendingKuroeDanceIndex >= 0 || pendingRuruDanceIndex >= 0) return true;
+        bool dancing = (kuroeAnim != null && kuroeAnim.GetBool("IsDancing")) ||
+                       (ruruAnim != null && ruruAnim.GetBool("IsDancing"));
+        return dancing && !idleDemoDanceRunning;
     }
 
     private bool ShouldImmediatelyAbortIdleConversation()
@@ -5251,6 +5440,7 @@ public class AIManager : MonoBehaviour
         int nextIndex = ChooseConfiguredDanceIndex(danceNames, currentIndex);
         if (nextIndex < 0) return false;
 
+        idleDemoDanceRunning = true;
         PreviewDanceSynchronization(nextIndex, demoKuroe);
         Animator target = demoKuroe ? kuroeAnim : ruruAnim;
         StartGiftDanceCompletionWatchdog(target, danceNames[nextIndex], nextIndex, demoKuroe);
@@ -5318,11 +5508,15 @@ public class AIManager : MonoBehaviour
         // ダンス中の新しい指名は現在のモーションを中断しない。
         // 同じキャラへの連続ダンス指名だけは、踊り終えた瞬間にセンターで次のダンスを始める。
         // 別キャラ／2人への指名は衝突を防ぐため、先に両者を座席へ戻してから開始する。
+        // 受信時に始めた強制交代が終わるまでは、ダンスの判定をしない（競合防止）。
+        while (forcedSwitchInProgress && !request.danceStartedEarly) yield return null;
+        bool danceAlreadyHandled = request.danceStartedEarly;
+
         bool kuroeIsDancing = kuroeAnim != null && kuroeAnim.GetBool("IsDancing");
         bool ruruIsDancing = ruruAnim != null && ruruAnim.GetBool("IsDancing");
-        bool someoneIsDancing = kuroeIsDancing || ruruIsDancing;
+        bool someoneIsDancing = !danceAlreadyHandled && (kuroeIsDancing || ruruIsDancing);
         // 同じキャラへの指名は、待機ダンス中も含めて現在のセンター位置で次のダンスへ継続する。
-        bool continueAtCenter = isGift && !isBothTarget &&
+        bool continueAtCenter = !danceAlreadyHandled && isGift && !isBothTarget &&
                                 ((speakerIsKuroe && kuroeIsDancing && IsSittingIdle(ruruAnim)) ||
                                  (!speakerIsKuroe && ruruIsDancing && IsSittingIdle(kuroeAnim)));
         int scheduledDanceIndex = -1;
@@ -5352,13 +5546,16 @@ public class AIManager : MonoBehaviour
             }
             else
             {
+                // 別のキャラ（または二人）への指名は、最低表示時間を待ってから今のダンスを切り上げて交代する。
+                if (isGift && forceSwitchOnGiftNomination)
+                    yield return StartCoroutine(ForceEndDanceForNomination(isBothTarget, speakerIsKuroe));
                 yield return WaitForBothCharactersSeated(60f);
             }
         }
 
         // ダンスはAI/Voice Boxの通信と並行して先に始める。
         Coroutine giftDanceCoroutine = null;
-        if (isGift)
+        if (isGift && !danceAlreadyHandled)
         {
             InterruptRuruAfkIfActive();
             giftDanceCoroutine = StartRestRoutine(StartGiftDanceRoutine(
@@ -5531,11 +5728,13 @@ public class AIManager : MonoBehaviour
         int quantity,
         Animator targetAnim)
     {
+        idleDemoDanceRunning = false; // ギフトのダンスになったら雑談は止める
         if (continueAtCenter)
         {
             // Update() がダンス終了フレームで予約済みモーションへ切り替えるまで待つ。
             float deadline = Time.unscaledTime + 60f;
-            while (Time.unscaledTime < deadline && (speakerIsKuroe
+            int switchGeneration = danceSwitchGeneration;
+            while (Time.unscaledTime < deadline && switchGeneration == danceSwitchGeneration && (speakerIsKuroe
                 ? pendingKuroeDanceIndex >= 0 || currentKuroeDanceIndex != scheduledDanceIndex
                 : pendingRuruDanceIndex >= 0 || currentRuruDanceIndex != scheduledDanceIndex))
                 yield return null;
@@ -5616,6 +5815,44 @@ public class AIManager : MonoBehaviour
         StartRestRoutine(WaitAndPlayBGM(targetAnim, danceNames[nextDanceIndex], speakerIsKuroe, true));
     }
 
+    private IEnumerator ForceEndDanceForNomination(bool isBothTarget, bool speakerIsKuroe)
+    {
+        bool wantKuroe = isBothTarget || speakerIsKuroe;
+        bool wantRuru = isBothTarget || !speakerIsKuroe;
+        bool kuroeDancingNow = kuroeAnim != null && kuroeAnim.GetBool("IsDancing");
+        bool ruruDancingNow = ruruAnim != null && ruruAnim.GetBool("IsDancing");
+        if (!kuroeDancingNow && !ruruDancingNow) yield break;
+        // 今踊っている顔ぶれと同じ指名なら、従来どおり踊り終わりを待つ。
+        if (kuroeDancingNow == wantKuroe && ruruDancingNow == wantRuru) yield break;
+
+        float earliestSwitch = lastDanceStartedAt + Mathf.Max(0f, forcedSwitchMinDanceSeconds);
+        if (earliestSwitch > Time.unscaledTime)
+            Debug.Log($"🔁 強制交代まで最低表示時間の残り {earliestSwitch - Time.unscaledTime:0.0} 秒を待ちます。");
+        while (Time.unscaledTime < earliestSwitch &&
+               ((kuroeAnim != null && kuroeAnim.GetBool("IsDancing")) || (ruruAnim != null && ruruAnim.GetBool("IsDancing"))))
+            yield return null;
+
+        pendingKuroeDanceIndex = pendingRuruDanceIndex = -1;
+        danceSwitchGeneration++; // 交代で取り消した「続けて次のダンス」待ちを解放する
+        bool switched = false;
+        if (kuroeAnim != null && kuroeAnim.GetBool("IsDancing"))
+        {
+            kuroeDanceLoopCount = 0;
+            kuroeLoopCooldown = 0f;
+            EndDanceAndEnsureReturn(kuroeAnim);
+            switched = true;
+        }
+        if (ruruAnim != null && ruruAnim.GetBool("IsDancing"))
+        {
+            ruruDanceLoopCount = 0;
+            ruruLoopCooldown = 0f;
+            EndDanceAndEnsureReturn(ruruAnim);
+            switched = true;
+        }
+        if (switched)
+            Debug.Log($"🔁 ギフト指名により{(isBothTarget ? "二人" : speakerIsKuroe ? "クロエ" : "ルル")}へ強制交代します。");
+    }
+
     private IEnumerator WaitForBothCharactersSeated(float timeoutSeconds)
     {
         float deadline = Time.unscaledTime + Mathf.Max(1f, timeoutSeconds);
@@ -5651,10 +5888,12 @@ public class AIManager : MonoBehaviour
     {
         int nextIndex = pendingKuroeDanceIndex;
         pendingKuroeDanceIndex = -1;
+        idleDemoDanceRunning = false;
         if (kuroeAnim == null || kuroeDanceStateNames == null || nextIndex < 0 || nextIndex >= kuroeDanceStateNames.Length) return;
 
         currentKuroeDanceIndex = nextIndex;
         kuroeDanceLoopCount = 1;
+        lastDanceStartedAt = Time.unscaledTime;
         kuroeAnim.SetInteger("DanceType", nextIndex);
         kuroeDancingForCamera = true;
         kuroeAnim.SetBool("IsDancing", true);
@@ -5667,10 +5906,12 @@ public class AIManager : MonoBehaviour
     {
         int nextIndex = pendingRuruDanceIndex;
         pendingRuruDanceIndex = -1;
+        idleDemoDanceRunning = false;
         if (ruruAnim == null || ruruDanceStateNames == null || nextIndex < 0 || nextIndex >= ruruDanceStateNames.Length) return;
 
         currentRuruDanceIndex = nextIndex;
         ruruDanceLoopCount = 1;
+        lastDanceStartedAt = Time.unscaledTime;
         ruruAnim.SetInteger("DanceType", nextIndex);
         ruruDancingForCamera = true;
         ruruAnim.SetBool("IsDancing", true);
@@ -6079,26 +6320,6 @@ public class AIManager : MonoBehaviour
     {
         kuroeStreamingExpressionPrimed = false;
         ruruStreamingExpressionPrimed = false;
-    }
-
-    private IEnumerator Animate2DEffect(GameObject prefab, Transform spawnPoint)
-    {
-        GameObject effect = Instantiate(prefab, spawnPoint.position, spawnPoint.rotation);
-        float duration = 1.5f;
-        float elapsed = 0f;
-        Vector3 startPos = effect.transform.position;
-        Vector3 endPos = startPos + new Vector3(0, 1.5f, 0);
-        SpriteRenderer spriteRenderer = effect.GetComponent<SpriteRenderer>();
-
-        while (elapsed < duration)
-        {
-            elapsed += Time.deltaTime;
-            float timeRatio = elapsed / duration;
-            effect.transform.position = Vector3.Lerp(startPos, endPos, timeRatio);
-            if (spriteRenderer != null) { Color c = spriteRenderer.color; c.a = 1.0f - timeRatio; spriteRenderer.color = c; }
-            yield return null;
-        }
-        Destroy(effect);
     }
 
     private IEnumerator GenerateOpenAIText(string systemMessage, string userMessage, System.Action<string> callback)
