@@ -2722,6 +2722,7 @@ public class AIManager : MonoBehaviour
     private string subtitleSourceLine = "";
     private readonly Dictionary<string, string> viewerSubtitleLanguages = new Dictionary<string, string>(); // 名前 → 言語（日本語は ""）
     private readonly HashSet<string> viewerLanguageDetectionsInFlight = new HashSet<string>();
+    private readonly HashSet<string> viewerNameLanguageChecked = new HashSet<string>();
     private readonly Dictionary<string, string> subtitleTranslationCache = new Dictionary<string, string>();
     private readonly HashSet<string> subtitleTranslationsInFlight = new HashSet<string>();
 
@@ -2752,8 +2753,14 @@ public class AIManager : MonoBehaviour
         if (messageNeedsAi) { StartCoroutine(DetectViewerLanguageWithAi(message, name)); return; }
         // コメントが絵文字だけ・ギフトなどで判断できないときは、ユーザー名の文字で判断する。
         // ローマ字や漢字だけの名前は日本の視聴者も多いので、それだけでは決めない（前に分かった言語があればそれを使う）。
-        string byName = DetectLanguageByScript(name, false, out _);
-        if (byName != null) RecordViewerLanguage(name, byName);
+        string byName = DetectLanguageByScript(name, true, out bool nameNeedsAi);
+        if (byName != null) { RecordViewerLanguage(name, byName); return; }
+
+        // ギフトのようにコメントが無く、名前がローマ字・漢字だけの場合は、名前からAIで推定する（1人1回だけ）。
+        // ローマ字の日本人名は ja、判断できない名前は unknown として字幕は日本語のままにする。
+        if (nameNeedsAi && string.IsNullOrWhiteSpace(message) &&
+            !viewerSubtitleLanguages.ContainsKey(name) && viewerNameLanguageChecked.Add(name))
+            StartCoroutine(DetectViewerLanguageWithAi(name, name, true));
     }
 
     private void RecordViewerLanguage(string name, string code)
@@ -2794,20 +2801,26 @@ public class AIManager : MonoBehaviour
         return null;
     }
 
-    private IEnumerator DetectViewerLanguageWithAi(string message, string userName)
+    private IEnumerator DetectViewerLanguageWithAi(string message, string userName, bool fromNameOnly = false)
     {
         viewerLanguageDetectionsInFlight.Add(userName);
         try
         {
-            const string system = "Identify the language of a TikTok LIVE comment. Reply with ONLY a lowercase code: an ISO 639-1 code " +
-                "(en, es, pt, id, vi, fr, de, ...), or zh-cn / zh-tw for Chinese (simplified / traditional characters). " +
-                "Reply 'ja' if it is Japanese, including Japanese written in romaji or kanji-only Japanese. " +
-                "Reply 'unknown' if it is only names, emoji, numbers, laughter (lol, www, 草) or too short to tell.";
+            string system = fromNameOnly
+                ? "Guess the most likely language of a TikTok LIVE viewer from their display name only (they sent a gift without a comment). " +
+                  "Reply with ONLY a lowercase code: an ISO 639-1 code (en, es, pt, id, vi, fr, de, tl, ...), or zh-cn / zh-tw for Chinese names. " +
+                  "Reply 'ja' if the name looks Japanese, including romaji Japanese names or words (e.g. yuki, takuya_0821, sakura, neko). " +
+                  "Reply 'unknown' if the name gives no clear hint (random letters, numbers, or generic handles like gamer123)."
+                : "Identify the language of a TikTok LIVE comment. Reply with ONLY a lowercase code: an ISO 639-1 code " +
+                  "(en, es, pt, id, vi, fr, de, ...), or zh-cn / zh-tw for Chinese (simplified / traditional characters). " +
+                  "Reply 'ja' if it is Japanese, including Japanese written in romaji or kanji-only Japanese. " +
+                  "Reply 'unknown' if it is only names, emoji, numbers, laughter (lol, www, 草) or too short to tell.";
             string result = "";
             yield return StartCoroutine(GenerateOpenAIText(system, message, r => result = r));
             string code = (result ?? "").Trim().Trim('.', '"', '\'', '`').ToLowerInvariant();
             if (Regex.IsMatch(code, @"^[a-z]{2,3}(-[a-z]{2,4})?$") && code != "unknown")
                 RecordViewerLanguage(userName, code);
+            if (fromNameOnly) Debug.Log($"🌐 名前から言語を推定: {userName} → {code}");
         }
         finally
         {
