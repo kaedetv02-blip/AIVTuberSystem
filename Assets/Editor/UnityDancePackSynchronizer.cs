@@ -277,6 +277,9 @@ public static class UnityDancePackSynchronizer
     /// BGMの末尾で波形がほぼ無音になる時刻と、モーションの最後の動きが終わる時刻を合わせる。
     /// 正の補正値はモーションの冒頭を飛ばし、負の補正値は初期ポーズを保持する。
     /// </summary>
+    // 終端合わせの補正がこれより大きいときは、曲とモーションが別物とみなして先頭合わせにする。
+    private const float MaxEndSyncOffsetSeconds = 6f;
+
     private static bool TryCalibrateDanceEndTimings()
     {
         AnimatorController kuroeController = AssetDatabase.LoadAssetAtPath<AnimatorController>(KuroeControllerPath);
@@ -297,9 +300,19 @@ public static class UnityDancePackSynchronizer
         var timings = new List<AIManager.DanceMotionTiming>();
         bool waitingForAudioData = false;
 
+        // 手で調整した既存の値は上書きしない（自動計算は、まだ値の無い曲だけに使う）。
+        var existing = new Dictionary<string, float>();
+        foreach (AIManager.DanceMotionTiming timing in manager.danceMotionTimings ?? Array.Empty<AIManager.DanceMotionTiming>())
+            if (timing != null && !string.IsNullOrEmpty(timing.danceStateName)) existing[timing.danceStateName] = timing.animationStartOffsetSeconds;
+
         for (int i = 0; i < names.Length; i++)
         {
             string stateName = names[i];
+            if (existing.TryGetValue(stateName, out float keptOffset))
+            {
+                timings.Add(new AIManager.DanceMotionTiming { danceStateName = stateName, animationStartOffsetSeconds = keptOffset });
+                continue;
+            }
             AnimatorState state = FindState(stateMachine, stateName);
             AudioClip bgm = i < bgms.Length ? bgms[i] : null;
             AnimationClip motion = state != null ? state.motion as AnimationClip : null;
@@ -316,10 +329,18 @@ public static class UnityDancePackSynchronizer
             }
 
             float animationEndTime = GetAnimationActiveEndTime(motion);
+            float offset = animationEndTime - audioEndTime;
+            // 曲とモーションの長さが大きく違う（例: Love It はプロモ用の 35 秒の曲に 16 秒のモーション）ときは、
+            // 終端合わせにするとモーションが十数秒止まったままになるため、先頭合わせ（0 秒）にする。
+            if (Mathf.Abs(offset) > MaxEndSyncOffsetSeconds)
+            {
+                Debug.Log($"曲とモーションの長さが {offset:0.0} 秒ずれているため、先頭合わせにします: {stateName}");
+                offset = 0f;
+            }
             timings.Add(new AIManager.DanceMotionTiming
             {
                 danceStateName = stateName,
-                animationStartOffsetSeconds = animationEndTime - audioEndTime
+                animationStartOffsetSeconds = offset
             });
         }
 

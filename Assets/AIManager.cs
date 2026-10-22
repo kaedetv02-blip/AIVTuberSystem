@@ -390,6 +390,11 @@ public class AIManager : MonoBehaviour
     [Header("Azure Speech: 視聴者チャット読み上げ")]
     [Tooltip("視聴者コメントをAzure Speechで読み上げてから、クロエまたはルルが返信します。キー未設定時は読み上げだけを安全に省略します。")]
     public bool enableAzureViewerChatTts = true;
+    [Tooltip("Azure が使えないときに視聴者コメントを読む VOICEVOX の話者ID（既定 14 = 冥鳴ひまり ノーマル）。クロエ・ルルとは別の声にする。")]
+    public int viewerChatVoicevoxSpeakerId = 14;
+    [Tooltip("日本語以外のコメントを、その言語のまま読み上げる OpenAI 音声合成のモデルと声。")]
+    public string openAiTtsModel = "gpt-4o-mini-tts";
+    public string openAiTtsVoice = "nova";
     [Tooltip("Azure Portalで作成したSpeechリソースのキー。Unity Inspectorから手動で設定してください。")]
     public string azureSpeechKey = "";
     [Tooltip("Azure Speechリソースのリージョン。例: japaneast, eastus")]
@@ -704,6 +709,9 @@ public class AIManager : MonoBehaviour
     [Range(0.4f, 1f)] public float portraitDanceKnees = 0.82f;
     [Tooltip("縦長画面のダンス中に左右へ残す余白（画面幅に対する割合）。手足を振っても切れにくいよう少し広め。")]
     [Range(-0.1f, 0.3f)] public float portraitDanceSideMargin = 0.08f;
+    [Header("海外の視聴者向け字幕")]
+    [Tooltip("日本語以外のチャット、または日本語以外の文字のユーザー名からのチャット・ギフトが来たら、その人への返事・お礼の字幕だけをその言語にする（声は日本語のまま）。雑談に戻ると日本語。")]
+    public bool autoTranslateSubtitlesForForeignViewers = true;
     [Header("頭上の吹き出し字幕")]
     [Tooltip("吹き出しは必ずキャラの頭の上に出す。これは吹き出しの上端の限界（1080×1920 の設計枠の上からの px）。TikTok の配信者名の表示の下。")]
     [Range(0f, 900f)] public float speechBubbleMinTop = 130f;
@@ -983,6 +991,7 @@ public class AIManager : MonoBehaviour
     private bool ruruStreamingExpressionPrimed;
     private StreamingVoiceSession activeStreamingVoiceSession;
     private bool azureSpeechConfigurationWarningShown;
+    private bool azureViewerChatTtsUnavailable;
     private Quaternion defaultDanceCameraRotation;
     private Vector3 defaultDanceCameraPosition;
     private Vector3 defaultDanceCameraFocusPoint;
@@ -1060,7 +1069,7 @@ public class AIManager : MonoBehaviour
     private const float SpeechBubbleMinWidth = 380f;
     private const float SpeechBubbleTailHeight = 26f;
     private const float SpeechBubbleFontSize = 38f;
-    private const float MaxSpeechBubbleHeight = 84f + 144f; // 本文 3 行ぶん
+    private const int SpeechBubbleMinFontSize = 26;
     private Rect lastSubtitleViewport;
     private Vector2 lastSubtitleLayoutPosition;
     private float lastSubtitleLayoutWidth = -1f;
@@ -2216,7 +2225,7 @@ public class AIManager : MonoBehaviour
 
         if (japaneseSubtitleText != null)
         {
-            japaneseSubtitleText.fontSize = (int)SpeechBubbleFontSize;
+            // 文字サイズはセリフごとに MeasureSpeechBubble が決める
             japaneseSubtitleText.resizeTextForBestFit = false;
             japaneseSubtitleText.alignment = TextAnchor.UpperLeft;
             RectTransform textRect = japaneseSubtitleText.rectTransform;
@@ -2260,19 +2269,29 @@ public class AIManager : MonoBehaviour
         float lineWidth = japaneseSubtitleText.cachedTextGeneratorForLayout.GetPreferredWidth(line, single) * unitsPerPixel;
         float width = Mathf.Clamp(lineWidth + horizontalPadding + 6f, SpeechBubbleMinWidth, SpeechBubbleMaxWidth);
 
-        TextGenerationSettings wrapped = japaneseSubtitleText.GetGenerationSettings(new Vector2(width - horizontalPadding, 0f));
-        wrapped.resizeTextForBestFit = false;
-        wrapped.fontSize = (int)SpeechBubbleFontSize;
-        wrapped.horizontalOverflow = HorizontalWrapMode.Wrap;
-        wrapped.verticalOverflow = VerticalWrapMode.Overflow;
-        line = ApplyKinsoku(line, wrapped);
-        float textHeight = japaneseSubtitleText.cachedTextGeneratorForLayout.GetPreferredHeight(line, wrapped) * unitsPerPixel;
-        // 3 行まで（それより長いセリフは文字を少し小さくして収める）
-        bool overflow = textHeight + verticalPadding > MaxSpeechBubbleHeight;
-        japaneseSubtitleText.resizeTextForBestFit = overflow;
-        japaneseSubtitleText.resizeTextMinSize = 26;
-        japaneseSubtitleText.resizeTextMaxSize = (int)SpeechBubbleFontSize;
-        return new Vector2(width, Mathf.Clamp(textHeight + verticalPadding, 130f, MaxSpeechBubbleHeight));
+        // 3 行に収まる一番大きい文字サイズを探し、その文字サイズで実際に何行になるかから吹き出しの高さを決める。
+        // （以前は自動縮小に任せていたため、縮んで 2 行になっても 3 行分の高さが残ることがあった）
+        string original = line;
+        float textHeight = 0f;
+        int chosenSize = SpeechBubbleMinFontSize;
+        TextGenerator lineCounter = new TextGenerator();
+        for (int size = (int)SpeechBubbleFontSize; size >= SpeechBubbleMinFontSize; size -= 2)
+        {
+            TextGenerationSettings wrapped = japaneseSubtitleText.GetGenerationSettings(new Vector2(width - horizontalPadding, 0f));
+            wrapped.resizeTextForBestFit = false;
+            wrapped.fontSize = size;
+            wrapped.horizontalOverflow = HorizontalWrapMode.Wrap;
+            wrapped.verticalOverflow = VerticalWrapMode.Overflow;
+            string candidate = ApplyKinsoku(original, wrapped);
+            lineCounter.Populate(candidate, wrapped);
+            chosenSize = size;
+            line = candidate;
+            textHeight = japaneseSubtitleText.cachedTextGeneratorForLayout.GetPreferredHeight(candidate, wrapped) * unitsPerPixel;
+            if (lineCounter.lineCount <= 3) break;
+        }
+        japaneseSubtitleText.resizeTextForBestFit = false;
+        japaneseSubtitleText.fontSize = chosenSize;
+        return new Vector2(width, Mathf.Max(130f, Mathf.Ceil(textHeight) + verticalPadding));
     }
 
     // 行頭禁則：「。」「、」「？」などが行の先頭に来たら、直前の文字ごと次の行へ送る（Unity の Text は日本語の禁則をしないため）
@@ -2475,49 +2494,89 @@ public class AIManager : MonoBehaviour
         azureViewerChatAudio.volume = azureViewerSpeechVolume;
     }
 
+    // 視聴者コメントの読み上げ。どの言語のコメントも日本語に訳して、日本語の声で読む。
+    // Azure が使えないとき（キー切れ・401 など）は VOICEVOX の声で読む。
     private IEnumerator ReadViewerChatWithAzure(string userName, string chatMessage)
     {
         if (!enableAzureViewerChatTts || string.IsNullOrWhiteSpace(chatMessage)) yield break;
-        if (string.IsNullOrWhiteSpace(azureSpeechKey) || string.IsNullOrWhiteSpace(azureSpeechRegion))
-        {
-            if (!azureSpeechConfigurationWarningShown)
-            {
-                azureSpeechConfigurationWarningShown = true;
-                Debug.LogWarning("[Azure Speech] 視聴者チャット読み上げを有効にするには、AIManagerのAzure Speech KeyとRegionを設定してください。");
-            }
-            yield break;
-        }
-
         if (azureViewerChatAudio == null) SetupAzureViewerChatAudio();
         if (azureViewerChatAudio == null) yield break;
 
-        bool isEnglishChat = IsEnglishViewerChat(chatMessage);
-        string voice = isEnglishChat
-            ? (string.IsNullOrWhiteSpace(azureEnglishViewerVoiceName) ? "en-US-JennyNeural" : azureEnglishViewerVoiceName.Trim())
-            : (string.IsNullOrWhiteSpace(azureViewerVoiceName) ? "ja-JP-NanamiNeural" : azureViewerVoiceName.Trim());
-        // English-only voices can return HTTP 200 with an empty body for Japanese.
-        if (ContainsJapaneseCharacters(chatMessage) && !voice.StartsWith("ja-JP-", System.StringComparison.OrdinalIgnoreCase) &&
+        string displayName = string.IsNullOrWhiteSpace(userName) ? "視聴者" : userName.Trim();
+        string message = chatMessage.Trim();
+
+        // 日本語以外のコメントは、名前の紹介だけ日本語の声で読み、コメント本文はその言語のまま OpenAI の音声で読む
+        if (!ContainsJapaneseCharacters(message) && HasReadableLetters(message))
+        {
+            RequestViewerNameReading(displayName);
+            float readingDeadline = Time.unscaledTime + 3f;
+            while (viewerNameReadingsInFlight.Contains(displayName) && Time.unscaledTime < readingDeadline) yield return null;
+
+            AudioClip introClip = null, commentClip = null;
+            Coroutine intro = StartCoroutine(GenerateVoicevoxClip(displayName + "さんからのコメント。", viewerChatVoicevoxSpeakerId, c => introClip = c, "Neutral"));
+            yield return StartCoroutine(SynthesizeWithOpenAiTts(message, c => commentClip = c));
+            yield return intro;
+            foreach (AudioClip part in new[] { introClip, commentClip })
+            {
+                if (part == null || azureViewerChatAudio == null) continue;
+                azureViewerChatAudio.Stop();
+                azureViewerChatAudio.volume = azureViewerSpeechVolume;
+                azureViewerChatAudio.clip = part;
+                azureViewerChatAudio.Play();
+                yield return new WaitWhile(() => azureViewerChatAudio != null && azureViewerChatAudio.isPlaying);
+            }
+            yield break;
+        }
+        string spokenText = displayName + "さんからのコメント。" + message;
+
+        AudioClip clip = null;
+        bool azureConfigured = !string.IsNullOrWhiteSpace(azureSpeechKey) && !string.IsNullOrWhiteSpace(azureSpeechRegion);
+        if (azureConfigured && !azureViewerChatTtsUnavailable)
+            yield return StartCoroutine(SynthesizeViewerChatWithAzure(spokenText, c => clip = c));
+        else if (!azureConfigured && !azureSpeechConfigurationWarningShown)
+        {
+            azureSpeechConfigurationWarningShown = true;
+            Debug.LogWarning("[Azure Speech] キーまたはリージョンが未設定のため、視聴者コメントは VOICEVOX の声で読み上げます。");
+        }
+
+        if (clip == null)
+            yield return StartCoroutine(GenerateVoicevoxClip(spokenText, viewerChatVoicevoxSpeakerId, c => clip = c, "Neutral"));
+
+        if (clip == null || azureViewerChatAudio == null) yield break;
+        azureViewerChatAudio.Stop();
+        azureViewerChatAudio.volume = azureViewerSpeechVolume;
+        azureViewerChatAudio.clip = clip;
+        azureViewerChatAudio.Play();
+        yield return new WaitWhile(() => azureViewerChatAudio != null && azureViewerChatAudio.isPlaying);
+    }
+
+    private static bool HasReadableLetters(string text)
+    {
+        foreach (char c in text)
+            if (char.IsLetter(c)) return true;
+        return false;
+    }
+
+    private IEnumerator SynthesizeViewerChatWithAzure(string text, System.Action<AudioClip> callback)
+    {
+        string voice = string.IsNullOrWhiteSpace(azureViewerVoiceName) ? "ja-JP-NanamiNeural" : azureViewerVoiceName.Trim();
+        if (!voice.StartsWith("ja-JP-", System.StringComparison.OrdinalIgnoreCase) &&
             voice.IndexOf("Multilingual", System.StringComparison.OrdinalIgnoreCase) < 0)
             voice = "ja-JP-NanamiNeural";
-        string speechLanguage = voice.Length >= 5 ? voice.Substring(0, 5) : "ja-JP";
         string region = azureSpeechRegion.Trim().ToLowerInvariant();
-        string escapedName = System.Security.SecurityElement.Escape(string.IsNullOrWhiteSpace(userName) ? (isEnglishChat ? "viewer" : "視聴者") : userName.Trim());
-        string escapedMessage = System.Security.SecurityElement.Escape(chatMessage.Trim());
         string rate = Mathf.RoundToInt((Mathf.Clamp(azureViewerSpeechRate, 0.5f, 1.5f) - 1f) * 100f).ToString("+#;-#;0", CultureInfo.InvariantCulture) + "%";
         string ssml =
-            "<speak version=\"1.0\" xml:lang=\"" + speechLanguage + "\">" +
+            "<speak version=\"1.0\" xml:lang=\"ja-JP\">" +
             "<voice name=\"" + System.Security.SecurityElement.Escape(voice) + "\"><prosody rate=\"" + rate + "\">" +
-            (isEnglishChat ? "Comment from " + escapedName + ". " : escapedName + "さんからのコメント。") + escapedMessage +
+            System.Security.SecurityElement.Escape(text) +
             "</prosody></voice></speak>";
         string endpoint = "https://" + region + ".tts.speech.microsoft.com/cognitiveservices/v1";
 
-        AudioClip clip = null;
         using (UnityWebRequest request = new UnityWebRequest(endpoint, "POST"))
         {
             request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(ssml));
             request.uploadHandler.contentType = "application/ssml+xml";
-            // Azureの生PCMを受け取り、WAVヘッダーやUnityのFMODデコーダーに
-            // 依存せず直接AudioClipへ変換する。
+            // Azureの生PCMを受け取り、WAVヘッダーやUnityのFMODデコーダーに依存せず直接AudioClipへ変換する。
             request.downloadHandler = new DownloadHandlerBuffer();
             request.SetRequestHeader("Ocp-Apim-Subscription-Key", azureSpeechKey.Trim());
             request.SetRequestHeader("X-Microsoft-OutputFormat", "raw-24khz-16bit-mono-pcm");
@@ -2526,22 +2585,27 @@ public class AIManager : MonoBehaviour
             yield return request.SendWebRequest();
             if (request.result != UnityWebRequest.Result.Success)
             {
-                Debug.LogWarning("[Azure Speech] 視聴者チャットの音声生成に失敗しました: " + request.error);
+                // 401/403 はキーやリージョンの誤り・期限切れ。毎回待たされないよう、以後は VOICEVOX に切り替える。
+                if (request.responseCode == 401 || request.responseCode == 403)
+                {
+                    azureViewerChatTtsUnavailable = true;
+                    Debug.LogWarning($"[Azure Speech] 認証に失敗しました（HTTP {request.responseCode}）。キーとリージョン（{region}）を確認してください。今回の配信中は VOICEVOX の声で読み上げます。");
+                }
+                else
+                {
+                    Debug.LogWarning("[Azure Speech] 視聴者チャットの音声生成に失敗しました。VOICEVOX の声で読み上げます: " + request.error);
+                }
+                callback(null);
                 yield break;
             }
-            if (!TryCreateRawPcmClip(request.downloadHandler.data, 24000, 1, out clip))
+            if (!TryCreateRawPcmClip(request.downloadHandler.data, 24000, 1, out AudioClip clip))
             {
                 Debug.LogWarning($"[Azure Speech] 音声生成結果が空または不正です。voice={voice}, HTTP={request.responseCode}, bytes={request.downloadHandler.data?.Length ?? 0}");
+                callback(null);
                 yield break;
             }
+            callback(clip);
         }
-
-        if (clip == null) yield break;
-        azureViewerChatAudio.Stop();
-        azureViewerChatAudio.volume = azureViewerSpeechVolume;
-        azureViewerChatAudio.clip = clip;
-        azureViewerChatAudio.Play();
-        yield return new WaitWhile(() => azureViewerChatAudio != null && azureViewerChatAudio.isPlaying);
     }
 
     private static bool TryCreateRawPcmClip(byte[] data, int sampleRate, int channels, out AudioClip clip)
@@ -2644,6 +2708,198 @@ public class AIManager : MonoBehaviour
         ShowJapaneseSubtitle(audio, isKuroeSpeaker, spokenLine);
     }
 
+    // ===== 海外の視聴者向け字幕（その視聴者への返事の字幕だけを、視聴者の言語にする） =====
+    private string responseSubtitleLanguage;   // いま話している返事の字幕の言語（日本語なら null）
+    private string subtitleSourceLine = "";
+    private readonly Dictionary<string, string> viewerSubtitleLanguages = new Dictionary<string, string>(); // 名前 → 言語（日本語は ""）
+    private readonly HashSet<string> viewerLanguageDetectionsInFlight = new HashSet<string>();
+    private readonly Dictionary<string, string> subtitleTranslationCache = new Dictionary<string, string>();
+    private readonly HashSet<string> subtitleTranslationsInFlight = new HashSet<string>();
+
+    private static readonly Dictionary<string, string> SubtitleLanguageNames = new Dictionary<string, string>
+    {
+        { "en", "English" }, { "ko", "Korean" }, { "zh", "Simplified Chinese" }, { "zh-cn", "Simplified Chinese" },
+        { "zh-tw", "Traditional Chinese (Taiwan)" }, { "zh-hk", "Traditional Chinese (Hong Kong)" }, { "es", "Spanish" },
+        { "pt", "Portuguese" }, { "pt-br", "Brazilian Portuguese" }, { "id", "Indonesian" }, { "ms", "Malay" },
+        { "th", "Thai" }, { "vi", "Vietnamese" }, { "tl", "Filipino" }, { "ru", "Russian" }, { "uk", "Ukrainian" },
+        { "ar", "Arabic" }, { "he", "Hebrew" }, { "hi", "Hindi" }, { "fr", "French" }, { "de", "German" },
+        { "it", "Italian" }, { "tr", "Turkish" }, { "el", "Greek" }, { "pl", "Polish" }, { "nl", "Dutch" },
+    };
+
+    /// <summary>今の字幕の言語（日本語のときは null）。海外の視聴者への返事・お礼を話している間だけ設定される。</summary>
+    private string ActiveSubtitleLanguage =>
+        autoTranslateSubtitlesForForeignViewers && !string.IsNullOrEmpty(responseSubtitleLanguage) ? responseSubtitleLanguage : null;
+
+    private static string SubtitleTranslationKey(string language, string line) => language + "\n" + line;
+
+    // チャット・ギフトの送り主の言語を調べて覚えておく（字幕を切り替えるのは、その人への返事のときだけ）
+    private void NotifyViewerLanguage(string userName, string message)
+    {
+        RequestViewerNameReading(userName);
+        if (!autoTranslateSubtitlesForForeignViewers || string.IsNullOrWhiteSpace(userName)) return;
+        string name = userName.Trim();
+        string byMessage = DetectLanguageByScript(message, true, out bool messageNeedsAi);
+        if (byMessage != null) { RecordViewerLanguage(name, byMessage); return; }
+        if (messageNeedsAi) { StartCoroutine(DetectViewerLanguageWithAi(message, name)); return; }
+        // コメントが絵文字だけ・ギフトなどで判断できないときは、ユーザー名の文字で判断する。
+        // ローマ字や漢字だけの名前は日本の視聴者も多いので、それだけでは決めない（前に分かった言語があればそれを使う）。
+        string byName = DetectLanguageByScript(name, false, out _);
+        if (byName != null) RecordViewerLanguage(name, byName);
+    }
+
+    private void RecordViewerLanguage(string name, string code)
+    {
+        viewerSubtitleLanguages[name] = code == "ja" ? "" : code;
+    }
+
+    // 文字の種類から言語を判定する。かな=日本語、ハングル=韓国語など。
+    // ラテン文字や漢字だけの文章は文字だけでは決められないので needsAi=true を返す（名前では使わない）。
+    private static string DetectLanguageByScript(string text, bool allowAi, out bool needsAi)
+    {
+        needsAi = false;
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        int kana = 0, hangul = 0, thai = 0, cyrillic = 0, arabic = 0, hebrew = 0, devanagari = 0, greek = 0, han = 0, latin = 0;
+        foreach (char c in text)
+        {
+            if (c >= '\u3040' && c <= '\u30FF') kana++;
+            else if ((c >= '\uAC00' && c <= '\uD7AF') || (c >= '\u1100' && c <= '\u11FF') || (c >= '\u3130' && c <= '\u318F')) hangul++;
+            else if (c >= '\u0E00' && c <= '\u0E7F') thai++;
+            else if (c >= '\u0400' && c <= '\u04FF') cyrillic++;
+            else if (c >= '\u0600' && c <= '\u06FF') arabic++;
+            else if (c >= '\u0590' && c <= '\u05FF') hebrew++;
+            else if (c >= '\u0900' && c <= '\u097F') devanagari++;
+            else if (c >= '\u0370' && c <= '\u03FF') greek++;
+            else if (c >= '\u4E00' && c <= '\u9FFF') han++;
+            else if (char.IsLetter(c) && c < '\u0250') latin++;
+        }
+        if (kana > 0) return "ja";
+        if (hangul > 0) return "ko";
+        if (thai > 0) return "th";
+        if (cyrillic > 0) return "ru";
+        if (arabic > 0) return "ar";
+        if (hebrew > 0) return "he";
+        if (devanagari > 0) return "hi";
+        if (greek > 0) return "el";
+        // 漢字だけ（中国語か日本語か不明）・ラテン文字（英語・スペイン語・ローマ字など）は AI で判定する
+        if (allowAi && (han >= 2 || latin >= 2)) needsAi = true;
+        return null;
+    }
+
+    private IEnumerator DetectViewerLanguageWithAi(string message, string userName)
+    {
+        viewerLanguageDetectionsInFlight.Add(userName);
+        try
+        {
+            const string system = "Identify the language of a TikTok LIVE comment. Reply with ONLY a lowercase code: an ISO 639-1 code " +
+                "(en, es, pt, id, vi, fr, de, ...), or zh-cn / zh-tw for Chinese (simplified / traditional characters). " +
+                "Reply 'ja' if it is Japanese, including Japanese written in romaji or kanji-only Japanese. " +
+                "Reply 'unknown' if it is only names, emoji, numbers, laughter (lol, www, 草) or too short to tell.";
+            string result = "";
+            yield return StartCoroutine(GenerateOpenAIText(system, message, r => result = r));
+            string code = (result ?? "").Trim().Trim('.', '"', '\'', '`').ToLowerInvariant();
+            if (Regex.IsMatch(code, @"^[a-z]{2,3}(-[a-z]{2,4})?$") && code != "unknown")
+                RecordViewerLanguage(userName, code);
+        }
+        finally
+        {
+            viewerLanguageDetectionsInFlight.Remove(userName);
+        }
+    }
+
+    // その視聴者への返事・お礼を話し始める前に呼ぶ。言語の判定が終わるまで少しだけ待つ。
+    private IEnumerator BeginResponseSubtitleLanguage(string userName)
+    {
+        responseSubtitleLanguage = null;
+        if (!autoTranslateSubtitlesForForeignViewers || string.IsNullOrWhiteSpace(userName)) yield break;
+        string name = userName.Trim();
+        float deadline = Time.unscaledTime + 3f;
+        while (viewerLanguageDetectionsInFlight.Contains(name) && Time.unscaledTime < deadline) yield return null;
+        if (viewerSubtitleLanguages.TryGetValue(name, out string code) && !string.IsNullOrEmpty(code))
+        {
+            responseSubtitleLanguage = code;
+            Debug.Log($"🌐 {name} さんへの返事の字幕を {SubtitleLanguageName(code)} で表示します（声は日本語）。");
+        }
+    }
+
+    private void EndResponseSubtitleLanguage()
+    {
+        responseSubtitleLanguage = null;
+    }
+
+    private static string SubtitleLanguageName(string code)
+    {
+        return SubtitleLanguageNames.TryGetValue(code, out string name) ? name : code;
+    }
+
+    // 声を流す前に字幕の訳をそろえておく（timeout 秒まで待つ）
+    private IEnumerator EnsureSubtitleTranslationReady(string line, float timeout)
+    {
+        string language = ActiveSubtitleLanguage;
+        if (language == null || string.IsNullOrWhiteSpace(line)) yield break;
+        string source = line.Trim();
+        if (!ContainsJapaneseCharacters(source) || subtitleTranslationCache.ContainsKey(SubtitleTranslationKey(language, source))) yield break;
+        bool done = false;
+        StartCoroutine(TranslateSubtitle(source, language, _ => done = true));
+        float deadline = Time.unscaledTime + timeout;
+        while (!done && Time.unscaledTime < deadline) yield return null;
+    }
+
+    // 訳が届いてから吹き出しを出す（日本語が一瞬映らないように）。届かないときは日本語で出す。
+    private IEnumerator TranslateSubtitleAndSwap(string sourceLine, string language)
+    {
+        string translated = null;
+        bool finished = false;
+        StartCoroutine(TranslateSubtitle(sourceLine, language, t => { translated = t; finished = true; }));
+        float deadline = Time.unscaledTime + 4f;
+        while (!finished && Time.unscaledTime < deadline) yield return null;
+        if (japaneseSubtitlePanel == null || japaneseSubtitleText == null) yield break;
+        // 待っている間に次の台詞へ進んでいたら出さない
+        if (subtitleSourceLine != sourceLine) yield break;
+        // 訳が声より遅れて届いても、最低 2.5 秒は表示して読めるようにする
+        japaneseSubtitleHoldUntil = Mathf.Max(japaneseSubtitleHoldUntil, Time.unscaledTime + 2.5f);
+        string shown = string.IsNullOrEmpty(translated) ? sourceLine : translated;
+        speechBubbleSize = MeasureSpeechBubble(ref shown);
+        japaneseSubtitleText.text = shown;
+        speechBubbleSnap = true;
+        japaneseSubtitlePanel.SetActive(true);
+    }
+
+    private IEnumerator TranslateSubtitle(string sourceLine, string language, System.Action<string> callback)
+    {
+        string key = SubtitleTranslationKey(language, sourceLine);
+        if (subtitleTranslationCache.TryGetValue(key, out string cached)) { callback?.Invoke(cached); yield break; }
+        // 同じ台詞の訳を同時に何度も頼まない（先読み中なら終わるのを待つ）
+        if (subtitleTranslationsInFlight.Contains(key))
+        {
+            float deadline = Time.unscaledTime + 15f;
+            while (subtitleTranslationsInFlight.Contains(key) && Time.unscaledTime < deadline) yield return null;
+            subtitleTranslationCache.TryGetValue(key, out cached);
+            callback?.Invoke(cached);
+            yield break;
+        }
+
+        subtitleTranslationsInFlight.Add(key);
+        try
+        {
+            string system = "You translate subtitles for a Japanese VTuber stream with two cat-girl characters, Kuroe (calm, low-energy) and Ruru (cheeky, teasing). " +
+                $"Translate the Japanese line into natural, standard {SubtitleLanguageName(language)} as a short spoken subtitle, keeping the character's tone. " +
+                "The line is spoken by the character directly to the viewer; a leading \"Nameさん、\" is the character calling the viewer by name, so translate it as \"Name, ...\" (never \"Name says\"). " +
+                "Keep viewer names and character names as written. Return ONLY the translated line, with no quotes or notes.";
+            string result = "";
+            yield return StartCoroutine(GenerateOpenAIText(system, sourceLine, r => result = r));
+            result = (result ?? "").Replace("```", "").Trim().Trim('"', '「', '」');
+            // API キー未設定時の定型文などは訳として使わない
+            if (result.Length == 0 || result.StartsWith("Kuroe|") || result.StartsWith("Ruru|")) { callback?.Invoke(null); yield break; }
+            subtitleTranslationCache[key] = result;
+            if (subtitleTranslationCache.Count > 2000) subtitleTranslationCache.Clear();
+            callback?.Invoke(result);
+        }
+        finally
+        {
+            subtitleTranslationsInFlight.Remove(key);
+        }
+    }
+
     private void ShowJapaneseSubtitle(AudioSource audio, bool isKuroeSpeaker, string line)
     {
         if (!showJapaneseSubtitles) return;
@@ -2653,6 +2909,17 @@ public class AIManager : MonoBehaviour
         UpdateSubtitleLayout();
 
         string safeLine = string.IsNullOrWhiteSpace(line) ? "" : line.Trim();
+        // 海外の視聴者向けモード中は、訳がそろっていれば訳を出す。まだなら日本語を出して、訳が届いたら差し替える。
+        subtitleSourceLine = safeLine;
+        string subtitleLanguage = ActiveSubtitleLanguage;
+        bool waitForTranslation = false;
+        if (subtitleLanguage != null && safeLine.Length > 0 && ContainsJapaneseCharacters(safeLine))
+        {
+            if (subtitleTranslationCache.TryGetValue(SubtitleTranslationKey(subtitleLanguage, safeLine), out string translated))
+                safeLine = translated;
+            else
+                waitForTranslation = true;
+        }
         japaneseSubtitleText.text = safeLine;
         // 話者の色：クロエ＝抹茶、ルル＝ラベンダー。本文はクリーム色にほんのり話者の色を混ぜる
         Color accent = CafeUi.Character(isKuroeSpeaker);
@@ -2686,6 +2953,13 @@ public class AIManager : MonoBehaviour
         japaneseSubtitleHoldUntil = Time.unscaledTime +
             (audio != null && audio.clip != null ? audio.clip.length / Mathf.Max(0.1f, Mathf.Abs(audio.pitch)) : 0f) +
             subtitleEndHoldSeconds;
+        if (waitForTranslation)
+        {
+            // 訳が届くまで吹き出しは出さない（日本語を一瞬見せない）
+            japaneseSubtitlePanel.SetActive(false);
+            StartCoroutine(TranslateSubtitleAndSwap(subtitleSourceLine, subtitleLanguage));
+            return;
+        }
         japaneseSubtitlePanel.SetActive(true);
     }
 
@@ -3063,6 +3337,7 @@ public class AIManager : MonoBehaviour
             Debug.LogWarning($"未対応のアクションを破棄しました: {actionType}");
             return;
         }
+        NotifyViewerLanguage(userName, null);
 
         // TikTokブリッジ側でイベントID重複と連続ギフト途中通知を除外済み。
         // ここで時間ベースに破棄すると、別ユーザーの正規ギフトまで失われる。
@@ -3171,6 +3446,7 @@ public class AIManager : MonoBehaviour
 
         // 画面表示は間引かない。大量受信時も実際のライブチャットをそのまま見せる。
         OnViewerChatReceived?.Invoke(safeUserName, safeMessage, avatarUrl ?? "");
+        NotifyViewerLanguage(safeUserName, safeMessage);
 
         // 異常に長い投稿をそのままAI・読み上げへ渡すと、API応答と音声生成が
         // 監視期限を超えて配信全体が停止したように見える。画面には全文を表示し、
@@ -3678,6 +3954,7 @@ public class AIManager : MonoBehaviour
         }
 
         activeIdleConversationDialogue = dialogue;
+        EndResponseSubtitleLanguage(); // 雑談は日本語の字幕に戻す
         activeIdleConversationCurrentLineIndex = -1;
         activeIdleConversationNextLineIndex = startLineIndex;
         if (!isResuming)
@@ -4177,6 +4454,30 @@ public class AIManager : MonoBehaviour
         pausedIdleConversationNextLineIndex = -1;
     }
 
+    // 話に戻るときのひと言：{ セリフ, 英語字幕, 感情 }。クロエはダウナー、ルルはメスガキ。
+    private static readonly string[][] KuroeResumeFillers =
+    {
+        new[] { "えっと、さっきの続きなんだけど。", "Anyway, getting back to what we were saying.", "Neutral" },
+        new[] { "……で、なんの話だっけ。ああ、そうだった。", "...So, what were we on? Oh, right.", "Neutral" },
+        new[] { "話、戻すね。", "Let me get back to it.", "Neutral" },
+        new[] { "ふぅ……じゃあ、さっきの話。", "Phew... okay, back to that.", "Neutral" },
+        new[] { "続き、いい？", "Mind if I pick it back up?", "Neutral" },
+        new[] { "途中だったよね。続けるよ。", "We were in the middle of something. I'll keep going.", "Neutral" },
+        new[] { "まあ、それはそれとして……さっきの話。", "Anyway, setting that aside... back to before.", "Neutral" },
+    };
+    private static readonly string[][] RuruResumeFillers =
+    {
+        new[] { "あのね、さっきの続きなんだけど。", "So, getting back to what I was saying.", "Neutral" },
+        new[] { "ねえねえ、まだ話の途中だったでしょ？", "Hey, we weren't done talking, remember?", "Fun" },
+        new[] { "はいはい、話戻すよー。", "Okay, okay, back to the topic!", "Fun" },
+        new[] { "で、さっきの話！忘れてないよね？", "So, about before! You didn't forget, right?", "Joy" },
+        new[] { "ちょっとー、ルルの話まだ終わってないんだけど？", "Hey, I wasn't finished yet, you know?", "Angry" },
+        new[] { "えへへ、さっきの続き、いっくよー！", "Hehe, picking up where we left off!", "Joy" },
+        new[] { "じゃ、気を取り直して続きね。", "Alright, let's pick it back up.", "Neutral" },
+    };
+    private int lastKuroeResumeFillerIndex = -1;
+    private int lastRuruResumeFillerIndex = -1;
+
     private IEnumerator PlayIdleConversationResumeFiller(string[] dialogue, int nextLineIndex)
     {
         if (dialogue == null || nextLineIndex < 0 || nextLineIndex >= dialogue.Length)
@@ -4187,13 +4488,17 @@ public class AIManager : MonoBehaviour
         string ignoredEmotion;
         ResolveIdleDialogueLine(dialogue[nextLineIndex], nextLineIndex, out isKuroeSpeaker, out ignoredLine, out ignoredEmotion);
 
-        string filler = isKuroeSpeaker
-            ? "えっと、さっきの続きなんだけど。"
-            : "あのね、さっきの続きなんだけど。";
-        string fillerSubtitle = isKuroeSpeaker
-            ? "Anyway, getting back to what we were saying."
-            : "So, getting back to what I was saying.";
-        string fillerEmotion = "Neutral";
+        // 話に戻るときのひと言は、キャラごとの候補からランダムに選ぶ（直前と同じものは避ける）
+        string[][] fillers = isKuroeSpeaker ? KuroeResumeFillers : RuruResumeFillers;
+        int fillerIndex = Random.Range(0, fillers.Length);
+        int lastIndex = isKuroeSpeaker ? lastKuroeResumeFillerIndex : lastRuruResumeFillerIndex;
+        if (fillers.Length > 1 && fillerIndex == lastIndex)
+            fillerIndex = (fillerIndex + 1 + Random.Range(0, fillers.Length - 1)) % fillers.Length;
+        if (isKuroeSpeaker) lastKuroeResumeFillerIndex = fillerIndex;
+        else lastRuruResumeFillerIndex = fillerIndex;
+        string filler = fillers[fillerIndex][0];
+        string fillerSubtitle = fillers[fillerIndex][1];
+        string fillerEmotion = fillers[fillerIndex][2];
         AudioClip fillerClip = null;
         int speakerId = isKuroeSpeaker ? kuroeSpeakerId : ruruSpeakerId;
         yield return GenerateIdleConversationClip(filler, speakerId, clip => fillerClip = clip, fillerEmotion);
@@ -4353,9 +4658,10 @@ public class AIManager : MonoBehaviour
 
         string userName = request == null || string.IsNullOrWhiteSpace(request.userName) ? "名無し" : request.userName;
         string viewerId = request == null ? "" : request.userId;
+        yield return StartCoroutine(BeginResponseSubtitleLanguage(userName));
         string chatMessage = request == null ? "" : request.message;
 
-        const string replyLanguageRule = "出力ルール（Replyに対する最優先）: チャットはどの言語でも理解する。Replyは原則として視聴者チャットの主な言語で自然に返す。混在文は視聴者が最も多く使う言語に合わせる。絵文字だけ・言語を判別できない時だけ日本語で返す。翻訳を求められない限り、他言語のチャットを日本語へ勝手に翻訳しない。必ず視聴者名から自然に呼びかける。";
+        const string replyLanguageRule = "出力ルール（Replyに対する最優先）: チャットはどの言語でも理解する。ただしReplyはチャットの言語に関係なく、必ず自然な日本語で返す（声は日本語の音声で読み上げ、字幕は別に視聴者の言語へ訳すため）。英語・韓国語・中国語などのチャットにも日本語で答える。視聴者名は書かれたまま使い、必ず視聴者名から自然に呼びかける。視聴者名以外の部分には、ハングル・タイ文字・キリル文字など日本語以外の文字を入れない（外国語のあいさつも日本語に言い換える）。";
 
         string systemMsg = @"あなたはVTuber配信の裏側AIです。ユーザーのチャットを分析し、以下のパイプ(|)区切りで出力してください。
 ※重要※ 項目名や余計な説明、Markdownなどは一切含めず、値だけを3つ並べてください。
@@ -4412,7 +4718,7 @@ public class AIManager : MonoBehaviour
                             streamingState,
                             streamingVoiceSession,
                             userName,
-                            !ContainsJapaneseCharacters(chatMessage),
+                            false,
                             false);
                     }
                 },
@@ -4513,7 +4819,7 @@ public class AIManager : MonoBehaviour
                 streamingState,
                 streamingVoiceSession,
                 userName,
-                !ContainsJapaneseCharacters(chatMessage),
+                false,
                 true);
             if (!streamingState.firstSpeechChunkQueued)
             {
@@ -4534,13 +4840,17 @@ public class AIManager : MonoBehaviour
             if (targetIsKuroe)
             {
                 currentKuroeEmotion = ResolveNaturalFaceEmotion(replyText, emotion);
+                Coroutine translation = StartCoroutine(EnsureSubtitleTranslationReady(replyText, 4f));
                 yield return StartCoroutine(GenerateVoicevoxClip(replyText, kuroeSpeakerId, clip => generatedClip = clip, currentKuroeEmotion));
+                yield return translation;
                 if (generatedClip != null && kuroeAudio != null) { PlayVoiceWithJapaneseSubtitle(kuroeAudio, generatedClip, true, replyText); yield return new WaitWhile(() => kuroeAudio.isPlaying); }
             }
             else
             {
                 currentRuruEmotion = ResolveNaturalFaceEmotion(replyText, emotion);
+                Coroutine translation = StartCoroutine(EnsureSubtitleTranslationReady(replyText, 4f));
                 yield return StartCoroutine(GenerateVoicevoxClip(replyText, ruruSpeakerId, clip => generatedClip = clip, currentRuruEmotion));
+                yield return translation;
                 if (generatedClip != null && ruruAudio != null) { PlayVoiceWithJapaneseSubtitle(ruruAudio, generatedClip, false, replyText); yield return new WaitWhile(() => ruruAudio.isPlaying); }
             }
         }
@@ -4762,7 +5072,10 @@ public class AIManager : MonoBehaviour
         if (session == null || chunk == null || session.cancelled) yield break;
 
         AudioClip clip = null;
+        // 海外の視聴者への返事は、声の合成と同時に字幕を訳し、両方そろってから再生する（字幕が遅れて出ない・消えないように）
+        Coroutine translation = StartCoroutine(EnsureSubtitleTranslationReady(chunk.text, 4f));
         yield return StartCoroutine(GenerateVoicevoxClip(chunk.text, session.speakerId, result => clip = result, session.emotion));
+        yield return translation;
         if (session.cancelled) yield break;
 
         chunk.clip = clip;
@@ -4987,6 +5300,7 @@ public class AIManager : MonoBehaviour
         isProcessingAction = true;
         string actionType = request.actionType;
         string userName = request.userName;
+        yield return StartCoroutine(BeginResponseSubtitleLanguage(userName));
         string iconUrl = request.iconUrl;
         int quantity = Mathf.Max(1, request.quantity);
 
@@ -5185,7 +5499,9 @@ public class AIManager : MonoBehaviour
         }
 
         AudioClip generatedClip = null;
+        Coroutine translation = StartCoroutine(EnsureSubtitleTranslationReady(aiText, 4f));
         yield return StartCoroutine(GenerateVoicevoxClip(aiText, speakerId, clip => generatedClip = clip, resolvedFaceEmotion));
+        yield return translation;
 
         if (generatedClip != null && targetAudio != null)
         {
@@ -6041,10 +6357,113 @@ public class AIManager : MonoBehaviour
         }
     }
 
+    private const string UnreadableScriptPattern =
+        @"[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F\u0E00-\u0E7F\u0400-\u04FF\u0600-\u06FF\u0590-\u05FF\u0900-\u097F\u0370-\u03FF]+";
+    private readonly Dictionary<string, string> viewerNameReadings = new Dictionary<string, string>();
+    private readonly HashSet<string> viewerNameReadingsInFlight = new HashSet<string>();
+
+    private string ApplyViewerNameReadings(string text)
+    {
+        foreach (KeyValuePair<string, string> reading in viewerNameReadings)
+            if (text.IndexOf(reading.Key, System.StringComparison.Ordinal) >= 0)
+                text = text.Replace(reading.Key, reading.Value);
+        return text;
+    }
+
+    // ハングルなど日本語の声で読めない文字を含むユーザー名の、カタカナ読みを AI に聞いておく
+    private void RequestViewerNameReading(string userName)
+    {
+        if (string.IsNullOrWhiteSpace(userName)) return;
+        string name = userName.Trim();
+        if (!Regex.IsMatch(name, UnreadableScriptPattern)) return;
+        if (viewerNameReadings.ContainsKey(name) || viewerNameReadingsInFlight.Contains(name)) return;
+        StartCoroutine(FetchViewerNameReading(name));
+    }
+
+    private IEnumerator FetchViewerNameReading(string name)
+    {
+        viewerNameReadingsInFlight.Add(name);
+        try
+        {
+            string result = "";
+            const string system = "TikTok のユーザー名を、日本語の配信で呼びかけるときの読み方に直してください。元の言語の発音に近いカタカナだけを返してください（記号・説明・「さん」は付けない）。";
+            yield return StartCoroutine(GenerateOpenAIText(system, name, r => result = r));
+            result = (result ?? "").Trim().Trim('"', '「', '」', '。');
+            if (Regex.IsMatch(result, @"^[\u30A0-\u30FF\s・ー]{1,20}$"))
+                viewerNameReadings[name] = result.Replace(" ", "");
+            else
+                viewerNameReadings[name] = "";
+        }
+        finally
+        {
+            viewerNameReadingsInFlight.Remove(name);
+        }
+    }
+
+    // 日本語以外のコメントを、その言語のまま OpenAI の音声合成で読む（VOICEVOX は日本語しか読めないため）
+    private IEnumerator SynthesizeWithOpenAiTts(string text, System.Action<AudioClip> callback)
+    {
+        string key = (openAiApiKey ?? "").Trim();
+        if (string.IsNullOrEmpty(key) || string.IsNullOrWhiteSpace(text)) { callback(null); yield break; }
+        string[] models = { string.IsNullOrWhiteSpace(openAiTtsModel) ? "gpt-4o-mini-tts" : openAiTtsModel.Trim(), "tts-1" };
+        foreach (string model in models)
+        {
+            string payload = "{\"model\":\"" + EscapeJsonString(model) + "\",\"voice\":\"" + EscapeJsonString(string.IsNullOrWhiteSpace(openAiTtsVoice) ? "nova" : openAiTtsVoice.Trim()) +
+                             "\",\"input\":\"" + EscapeJsonString(text) + "\",\"response_format\":\"pcm\"}";
+            using (UnityWebRequest request = new UnityWebRequest("https://api.openai.com/v1/audio/speech", "POST"))
+            {
+                request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(payload));
+                request.downloadHandler = new DownloadHandlerBuffer();
+                request.SetRequestHeader("Content-Type", "application/json");
+                request.SetRequestHeader("Authorization", "Bearer " + key);
+                request.timeout = 20;
+                yield return request.SendWebRequest();
+                if (request.result == UnityWebRequest.Result.Success &&
+                    TryCreateRawPcmClip(request.downloadHandler.data, 24000, 1, out AudioClip clip))
+                {
+                    callback(clip);
+                    yield break;
+                }
+                Debug.LogWarning($"[OpenAI TTS] コメントの読み上げ音声を作れませんでした（model={model}, HTTP {request.responseCode}）: {request.error}");
+                if (request.responseCode != 400 && request.responseCode != 404) break;
+            }
+        }
+        callback(null);
+    }
+
+    private static string EscapeJsonString(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        var builder = new StringBuilder(value.Length + 8);
+        foreach (char c in value)
+        {
+            switch (c)
+            {
+                case '"': builder.Append("\\\""); break;
+                case '\\': builder.Append("\\\\"); break;
+                case '\n': builder.Append("\\n"); break;
+                case '\r': builder.Append("\\r"); break;
+                case '\t': builder.Append("\\t"); break;
+                default:
+                    if (c < ' ') builder.Append("\\u").Append(((int)c).ToString("x4"));
+                    else builder.Append(c);
+                    break;
+            }
+        }
+        return builder.ToString();
+    }
+
     private string PrepareVoiceText(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return string.Empty;
         text = SpeechPronunciationRule.Apply(text, speechPronunciations);
+        // VOICEVOX は日本語の音声なので、ハングル・タイ文字などは読めずノイズになる。
+        // 海外の視聴者名はカタカナ読みに置き換え、残った読めない文字は取り除く。
+        text = ApplyViewerNameReadings(text);
+        text = Regex.Replace(text, UnreadableScriptPattern, string.Empty);
+        text = Regex.Replace(text, @"([、，,])\s*(?=[、，,。！？!?])", string.Empty);
+        text = Regex.Replace(text.Trim(), @"^[\s、，,。！？!?]+", string.Empty);
+        if (!Regex.IsMatch(text, @"[\p{L}\p{N}]")) return string.Empty;
         text = Regex.Replace(text.Trim(), @"(?:…+|\.{2,})(?=[。！？!?]?$)", string.Empty);
         if (!Regex.IsMatch(text, @"[。！？!?]$")) text += "。";
         return text;
