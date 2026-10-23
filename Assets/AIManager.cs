@@ -3380,6 +3380,12 @@ public class AIManager : MonoBehaviour
         // ここで時間ベースに破棄すると、別ユーザーの正規ギフトまで失われる。
         lastGiftAcceptedTime = Time.unscaledTime;
         lastGiftReceivedAt = Time.unscaledTime; // 交代判定の「最後のギフト」（連投でまとめた分も含む）
+        if (!string.IsNullOrWhiteSpace(userName))
+        {
+            string giftViewer = userName.Trim();
+            giftCountByViewer.TryGetValue(giftViewer, out int giftTimes);
+            giftCountByViewer[giftViewer] = giftTimes + 1;
+        }
 
         ActionRequest request = new ActionRequest
         {
@@ -5690,8 +5696,7 @@ public class AIManager : MonoBehaviour
                 targetAnim));
         }
 
-        string itemName = isBothTarget ? "二人宛の特別なギフト" : (speakerIsKuroe ? "TikTok" : "バラ");
-        string restUserPrompt = $"「{userName}」さんからダンスのギフト「{itemName}」をもらいました。名前を呼んで短く感謝してください。ダンスは既に始まっている、または終わっている可能性があります。「これから」「今から」「踊るね」「踊ってみせる」など時機に依存する表現は絶対に使わないでください。(30文字以内)。";
+        string restUserPrompt = BuildGiftThanksUserPrompt(request, speakerIsKuroe, isBothTarget);
         string restFallbackSubtitle = $"Thank you so much for the gift, {userName}!";
 
         yield return StartCoroutine(GenerateAndSpeakActionReply(
@@ -5718,6 +5723,100 @@ public class AIManager : MonoBehaviour
     /// 既存の休憩フェーズで利用されているセリフ生成、CJK文字検証・自己修復、視聴者名プレフィックス付与、
     /// Voice Box音声合成、字幕表示（PlayVoiceWithJapaneseSubtitle）の一連の共通パイプライン。
     /// </summary>
+    // ===== ギフトのお礼セリフ（毎回同じ言い回しにならないよう、切り口と直近のセリフを渡す） =====
+    private const string KuroeGiftThanksPersona =
+        "あなたは猫獣人の女性「クロエ」です。年齢不詳、身長148.8cm。冷静、真面目、常識的、合理的で、プログラミング、ゲーム、漫画・アニメ、機械工学が趣味の研究員です。\n" +
+        "話し方: 冷静でも無感情な解説係にはならない。細かいこだわり、呆れ、つい乗ってしまう反応、照れ隠しを自然に出す。毎回正論や教訓で締めない。" +
+        "テンションは低めで淡々としているが、嬉しさは隠しきれずに少し漏れる。大げさに叫ばない。\n" +
+        "設定にない経歴や関係性は作らない。";
+    private const string RuruGiftThanksPersona =
+        "あなたは猫獣人の女性「ルル」です。年齢不詳、身長155cm。天然、メンヘラ、天才肌で、スイーツ巡り、ゲーム、漫画・アニメ、推し活が趣味です。\n" +
+        "話し方: かなりクレイジー。小さな欲望を大げさな理屈で押し通す、妙なルールを即決する、具体的な一点に執着するなど、突飛な発想を本気で言う。" +
+        "自信満々から急にしょげたり、鋭いことを言った直後に褒めてほしがったりする。素直な本音も混ぜる。視聴者への脅しや課金の強要はしない。\n" +
+        "設定にない経歴や関係性は作らない。";
+
+    // お礼の切り口。毎回ランダムに1つ選び、同じ型のセリフが続かないようにする。
+    private static readonly string[] KuroeGiftThanksAngles =
+    {
+        "ギフトの数やコインを冷静に数え上げてから、照れ隠しでお礼を言う",
+        "プログラミング・機械工学・ゲームの実在の用語で、うれしさを例える（例: 処理落ち、バフ、ログに残す）",
+        "呆れたふりをしながら、うれしさが語尾に漏れる",
+        "素っ気ない一言のあとに、短い本音を付け足す",
+        "相手の名前に一言だけ反応してからお礼を言う（名前の読みや印象など、失礼にならない範囲で）",
+        "「ありがとう」を使わずに、別の言い方で感謝を伝える（助かる、恩に着る、うれしい、記録しておく など）",
+        "研究員らしく、もらったギフトを観察・分析するような言い方で感謝する",
+        "一緒に踊っている・踊ったダンスへのこだわりを一言添えて感謝する（時機に依存する表現は使わない）",
+        "ルルのことに軽く触れつつ、自分あてのギフトを少し誇らしげに受け取る",
+    };
+    private static readonly string[] RuruGiftThanksAngles =
+    {
+        "大げさな理屈で、このギフトがどれだけすごいかを本気で主張する",
+        "相手に関する妙なルールを即決する（例: 今日から○○さんはルルの専属〜）",
+        "お礼を言った直後に、褒めてほしがる",
+        "自信満々に喜んだあと、急にしょげる（すぐ元気に戻る）",
+        "推し活目線で、ギフトをくれた相手を逆に推す",
+        "スイーツに例えて喜ぶ（実在のスイーツ名を使う）",
+        "「ありがとう」を使わずに、別の言い方で感謝を伝える",
+        "クロエに自慢する・張り合うような一言を混ぜて喜ぶ",
+        "少し重めの愛情表現で、相手を離さない感じを出す（怖くならない範囲で）",
+        "鋭いひと言を言ってから、素直な本音で感謝する",
+    };
+    private readonly List<string> recentKuroeGiftThanks = new List<string>();
+    private readonly List<string> recentRuruGiftThanks = new List<string>();
+    private readonly Dictionary<string, int> giftCountByViewer = new Dictionary<string, int>();
+    private int lastKuroeGiftAngle = -1, lastRuruGiftAngle = -1;
+
+    private string BuildGiftThanksUserPrompt(ActionRequest request, bool speakerIsKuroe, bool isBothTarget)
+    {
+        string userName = request.userName;
+        int quantity = Mathf.Max(1, request.quantity);
+        long coins = (long)Mathf.Max(1, request.unitCoinCount) * quantity;
+        bool bigGift = quantity >= 10 || coins >= 100;
+
+        string[] angles = speakerIsKuroe ? KuroeGiftThanksAngles : RuruGiftThanksAngles;
+        int previous = speakerIsKuroe ? lastKuroeGiftAngle : lastRuruGiftAngle;
+        // 数を数える切り口（クロエの0番）は、まとまった数のギフトのときだけ使う。
+        var choices = new List<int>();
+        for (int i = 0; i < angles.Length; i++)
+        {
+            if (i == previous) continue;
+            if (speakerIsKuroe && i == 0 && !bigGift) continue;
+            choices.Add(i);
+        }
+        int angle = choices.Count > 0 ? choices[Random.Range(0, choices.Count)] : 0;
+        if (speakerIsKuroe) lastKuroeGiftAngle = angle; else lastRuruGiftAngle = angle;
+        giftCountByViewer.TryGetValue(userName, out int timesFromViewer);
+        string target = isBothTarget ? "クロエとルルの二人宛て" : (speakerIsKuroe ? "クロエ宛て" : "ルル宛て");
+
+        var sb = new StringBuilder();
+        sb.Append($"「{userName}」さんから{target}のギフトが届きました（{quantity}個、合計{coins:N0}コイン");
+        if (timesFromViewer >= 2) sb.Append($"、この配信で{timesFromViewer}回目");
+        sb.Append("）。ギフトはダンスの指名です。\n");
+        sb.Append($"今回のお礼の切り口: {angles[angle]}\n");
+        sb.Append("ルール: 視聴者名を必ず1回入れる（文頭でなくてよい）。40文字以内の1〜2文。" +
+                  "「ありがとう」で始めない。ダンスは既に始まっている、または終わっている可能性があるので、" +
+                  "「これから」「今から」「踊るね」「踊ってみせる」など時機に依存する表現は使わない。" +
+                  "コイン数や個数は、10個以上か合計100コイン以上のときだけ触れてよい（少ないときは数に触れない）。" +
+                  "切り口に書かれていない比喩（スイーツなど）は使わない。毎回同じ語尾（にゃ、ね など）を使わない。" +
+                  "「ダンス」「指名」「ありがとう」「嬉しい」は直近のお礼で使っていたら別の言葉にする。" +
+                  "このルールや切り口のことは口に出さない。\n");
+        List<string> recent = speakerIsKuroe ? recentKuroeGiftThanks : recentRuruGiftThanks;
+        if (recent.Count > 0)
+        {
+            sb.Append("直近のお礼（書き出し・言い回し・語尾・比喩・使った単語を似せない）:\n");
+            foreach (string line in recent) sb.Append("- ").Append(line).Append("\n");
+        }
+        return sb.ToString();
+    }
+
+    private void RememberGiftThanks(bool speakerIsKuroe, string line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return;
+        List<string> recent = speakerIsKuroe ? recentKuroeGiftThanks : recentRuruGiftThanks;
+        recent.Add(line.Trim());
+        while (recent.Count > 8) recent.RemoveAt(0);
+    }
+
     private IEnumerator GenerateAndSpeakActionReply(
         bool speakerIsKuroe,
         string userName,
@@ -5737,7 +5836,8 @@ public class AIManager : MonoBehaviour
         if (targetAudio == null) targetAudio = speakerIsKuroe ? kuroeAudio : ruruAudio;
 
         bool needsEnglishSubtitle = false;
-        string prompt = (speakerIsKuroe ? kuroeSystemPrompt : ruruSystemPrompt) +
+        // ギフトのお礼は、通常チャットと同じ現在のキャラ設定を使う（シーンに残った古い設定文は使わない）。
+        string prompt = (speakerIsKuroe ? KuroeGiftThanksPersona : RuruGiftThanksPersona) +
             "\n\n出力ルール（最優先）:\n" +
             "1. 返信内容の感情に合わせて、行頭に必ず感情タグ [Joy] / [Fun] / [Angry] / [Sorrow] / [Neutral] のいずれか1つを付けてください。\n" +
             "   - 納得・肯定・感謝・喜び ➔ [Joy]\n" +
@@ -5746,8 +5846,8 @@ public class AIManager : MonoBehaviour
             "   - 強い怒り・抗議 ➔ [Angry]\n" +
             "   - 通常・落ち着いた返答 ➔ [Neutral]\n" +
             (needsEnglishSubtitle
-                ? "2. フォーマット: 『[感情タグ]日本語返信|||English』の1行だけで返してください。日本語は必ず視聴者名から呼びかけてください。"
-                : "2. フォーマット: 『[感情タグ]日本語返信』の1行だけで返してください。必ず視聴者名から呼びかけてください。");
+                ? "2. フォーマット: 『[感情タグ]日本語返信|||English』の1行だけで返してください。日本語には視聴者名を必ず入れてください（文頭でなくてよい）。"
+                : "2. フォーマット: 『[感情タグ]日本語返信』の1行だけで返してください。視聴者名を必ず入れてください（文頭でなくてよい）。");
 
         string aiText = "";
         yield return StartCoroutine(GenerateOpenAIText(prompt, userPrompt, result => aiText = result));
@@ -5798,6 +5898,7 @@ public class AIManager : MonoBehaviour
         }
 
         aiText = EnsureViewerNamePrefix(aiText, userName, false);
+        RememberGiftThanks(speakerIsKuroe, aiText);
 
         string resolvedFaceEmotion = ResolveNaturalFaceEmotion(aiText, detectedEmotion);
         if (speakerIsKuroe) currentKuroeEmotion = resolvedFaceEmotion;
