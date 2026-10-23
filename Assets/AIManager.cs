@@ -644,7 +644,7 @@ public class AIManager : MonoBehaviour
     [Range(0f, 60f)] public float giftComboMergeSeconds = 10f;
     [Tooltip("1人の視聴者が待ち行列に積めるお礼・ダンスの上限です。超えた分は、その視聴者の最後の待機分へまとめ、指名先を最新のギフトに合わせます。")]
     [Range(1, 10)] public int maxPendingActionsPerViewer = 2;
-    [Tooltip("ダンス中に別のキャラが指名されたとき、そのキャラのギフト累計が今踊っているキャラより多ければ、今のダンスを切り上げて交代します。累計が同じか少なければ、今のダンスが終わるまで待ちます。二人宛てのギフトは常に交代します。オフにすると常に踊り終わるまで待ちます。")]
+    [Tooltip("ダンス中に別のキャラが指名されたとき、そのキャラのギフト累計が今踊っているキャラより多ければ、今のダンスを切り上げて交代します。累計が同じか少なければ、今のダンスが終わるまで待ちます。二人宛てのギフトは割り込まず、二人のダンスも最後まで踊ります。オフにすると常に踊り終わるまで待ちます。")]
     public bool forceSwitchOnGiftNomination = true;
     [Tooltip("ギフト合戦の決着を待つ秒数です。最後のギフトが届いてからこの秒数たった時点で、累計の多いキャラへ交代するかを判定します。")]
     [Range(0f, 30f)] public float giftSwitchSettleSeconds = 5f;
@@ -3250,6 +3250,9 @@ public class AIManager : MonoBehaviour
             FinishIdleConversation();
         }
 
+        // 次に待っている指名が今と同じ顔ぶれなら、席に戻らずその場で次のダンスへつなぐ。
+        TryChainQueuedDance(kuroeDancing, ruruDancing);
+
         // CharacterMover が先に IsDancing を false にした場合にも、予約済みの次ダンスを確実に引き継ぐ。
         if (pendingKuroeDanceIndex >= 0 && (!kuroeDancing ||
             (kuroeLoopCooldown <= 0f && IsDanceFinished(kuroeAnim, kuroeDanceStateNames[Mathf.Max(0, currentKuroeDanceIndex)]))))
@@ -3534,6 +3537,77 @@ public class AIManager : MonoBehaviour
         StartRestRoutine(ForcedSwitchAndDanceRoutine(candidate));
     }
 
+    /// <summary>
+    /// ダンスが終わる瞬間に、待ち行列の先頭の指名が今踊っている顔ぶれと同じなら、
+    /// 席へ戻らずその場で次のダンスを始める（その指名のお礼は順番が来たときに言う）。
+    /// </summary>
+    private void TryChainQueuedDance(bool kuroeDancing, bool ruruDancing)
+    {
+        if (forcedSwitchInProgress || (!kuroeDancing && !ruruDancing)) return;
+        if (pendingKuroeDanceIndex >= 0 || pendingRuruDanceIndex >= 0) return;
+        // 処理中の指名がダンスの空き待ちなら、それが次の順番（同じ顔ぶれならつなぐ、違えばつながない）。
+        ActionRequest waitingCurrent = isProcessingAction && currentActionRequest != null &&
+            currentActionRequest.waitingForDanceSlot && !currentActionRequest.danceStartedEarly ? currentActionRequest : null;
+
+        bool kuroeFinished = kuroeDancing && kuroeLoopCooldown <= 0f && kuroeDanceLoopCount <= 1 &&
+            HasConfiguredDance(kuroeDanceStateNames, currentKuroeDanceIndex) &&
+            IsDanceFinished(kuroeAnim, kuroeDanceStateNames[currentKuroeDanceIndex]);
+        bool ruruFinished = ruruDancing && ruruLoopCooldown <= 0f && ruruDanceLoopCount <= 1 &&
+            HasConfiguredDance(ruruDanceStateNames, currentRuruDanceIndex) &&
+            IsDanceFinished(ruruAnim, ruruDanceStateNames[currentRuruDanceIndex]);
+        bool bothDancing = kuroeDancing && ruruDancing;
+        // 二人ダンスはどちらかが終わった瞬間、一人ダンスは本人が終わった瞬間に判定する。
+        if (!kuroeFinished && !ruruFinished) return;
+
+        ActionRequest next = waitingCurrent;
+        if (next == null)
+        {
+            foreach (ActionRequest pending in actionQueue)
+            {
+                if (pending.danceStartedEarly) continue;
+                next = pending;
+                break;
+            }
+        }
+        if (next == null) return;
+        GetNominatedLineup(next.actionType, out bool wantKuroe, out bool wantRuru);
+        if (wantKuroe != kuroeDancing || wantRuru != ruruDancing) return;
+
+        if (bothDancing)
+        {
+            int index = ChooseCommonConfiguredDanceIndex(currentKuroeDanceIndex);
+            if (index < 0) return;
+            next.danceStartedEarly = true;
+            idleDemoDanceRunning = false;
+            currentKuroeDanceIndex = currentRuruDanceIndex = index;
+            kuroeAnim.SetInteger("DanceType", index);
+            ruruAnim.SetInteger("DanceType", index);
+            kuroeDanceLoopCount = ruruDanceLoopCount = 1;
+            kuroeLoopCooldown = ruruLoopCooldown = 1f;
+            lastDanceStartedAt = Time.unscaledTime;
+            PlayDanceAtConfiguredStart(kuroeAnim, kuroeDanceStateNames[index], index, true);
+            PlayDanceAtConfiguredStart(ruruAnim, ruruDanceStateNames[index], index, false);
+            PlayKuroeBGM();
+            StartGiftDanceCompletionWatchdog(kuroeAnim, kuroeDanceStateNames[index], index, true);
+            StartGiftDanceCompletionWatchdog(ruruAnim, ruruDanceStateNames[index], index, false);
+        }
+        else if (kuroeDancing)
+        {
+            int index = ChooseConfiguredDanceIndex(kuroeDanceStateNames, currentKuroeDanceIndex);
+            if (index < 0) return;
+            next.danceStartedEarly = true;
+            pendingKuroeDanceIndex = index; // 直後の処理で、この場から次のダンスを始める
+        }
+        else
+        {
+            int index = ChooseConfiguredDanceIndex(ruruDanceStateNames, currentRuruDanceIndex);
+            if (index < 0) return;
+            next.danceStartedEarly = true;
+            pendingRuruDanceIndex = index;
+        }
+        Debug.Log($"💃 続けて踊ります（席に戻らずその場で）: {next.actionType} / {next.userName}");
+    }
+
     /// <summary>この指名で今のダンスに割り込めるか。外れるキャラより累計が多いときだけ交代する（同数は今のキャラ優先）。</summary>
     private bool CanTakeOverDance(string actionType)
     {
@@ -3541,8 +3615,10 @@ public class AIManager : MonoBehaviour
         bool kuroeDancingNow = kuroeAnim != null && kuroeAnim.GetBool("IsDancing");
         bool ruruDancingNow = ruruAnim != null && ruruAnim.GetBool("IsDancing");
         if (!kuroeDancingNow && !ruruDancingNow) return false;
+        // 二人宛てのギフトで二人が踊っている間は例外として、累計に関係なく最後まで踊らせる。
+        if (kuroeDancingNow && ruruDancingNow) return false;
         if (kuroeDancingNow == wantKuroe && ruruDancingNow == wantRuru) return false;
-        if (wantKuroe && wantRuru) return true; // 二人指名は誰も外れないので交代する
+        if (wantKuroe && wantRuru) return false; // 二人宛ての指名は割り込まず、今のダンスが終わってから踊る
         return wantKuroe ? kuroeCoinCount > ruruCoinCount : ruruCoinCount > kuroeCoinCount;
     }
 

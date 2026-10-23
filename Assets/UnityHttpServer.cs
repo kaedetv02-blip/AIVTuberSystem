@@ -41,7 +41,20 @@ public class UnityHttpServer : MonoBehaviour
     void OnEnable()
     {
         nextStartAttempt = 0;
+#if UNITY_EDITOR
+        // スクリプトの再コンパイルやPlay終了で listener を閉じずにドメインが破棄されると、
+        // エディタを再起動するまで 8080 番ポートが掴まれたままになり、TikTokブリッジが繋がらなくなる。
+        UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += StopServer;
+        UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+#endif
     }
+
+#if UNITY_EDITOR
+    private void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange change)
+    {
+        if (change == UnityEditor.PlayModeStateChange.ExitingPlayMode) StopServer();
+    }
+#endif
 
     private void StartServer()
     {
@@ -339,7 +352,14 @@ public class UnityHttpServer : MonoBehaviour
         return JsonUtility.ToJson(data);
     }
 
-    void OnDisable() => StopServer();
+    void OnDisable()
+    {
+#if UNITY_EDITOR
+        UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= StopServer;
+        UnityEditor.EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+#endif
+        StopServer();
+    }
     void OnDestroy() => StopServer();
     void OnApplicationQuit() => StopServer();
 
