@@ -644,10 +644,10 @@ public class AIManager : MonoBehaviour
     [Range(0f, 60f)] public float giftComboMergeSeconds = 10f;
     [Tooltip("1人の視聴者が待ち行列に積めるお礼・ダンスの上限です。超えた分は、その視聴者の最後の待機分へまとめ、指名先を最新のギフトに合わせます。")]
     [Range(1, 10)] public int maxPendingActionsPerViewer = 2;
-    [Tooltip("ダンス中に別のキャラ（または二人）がギフトで指名されたら、今のダンスを途中で切り上げて交代します。オフにすると踊り終わるまで待ちます。")]
+    [Tooltip("ダンス中に別のキャラが指名されたとき、そのキャラのギフト累計が今踊っているキャラより多ければ、今のダンスを切り上げて交代します。累計が同じか少なければ、今のダンスが終わるまで待ちます。二人宛てのギフトは常に交代します。オフにすると常に踊り終わるまで待ちます。")]
     public bool forceSwitchOnGiftNomination = true;
-    [Tooltip("強制交代の前に、今のダンスを最低この秒数は見せます。連投で交代が往復し続けるのを防ぎます。")]
-    [Range(0f, 60f)] public float forcedSwitchMinDanceSeconds = 4f;
+    [Tooltip("ギフト合戦の決着を待つ秒数です。最後のギフトが届いてからこの秒数たった時点で、累計の多いキャラへ交代するかを判定します。")]
+    [Range(0f, 30f)] public float giftSwitchSettleSeconds = 5f;
     [Tooltip("チャットが集中した時に保持する最新コメント数です。古いコメントを省略し、配信の現在進行へ追いつきます。")]
     [Range(1, 30)] public int maxPendingChatCount = 10;
     [Range(100, 1000)] public int maxViewerChatCharactersForReply = 400;
@@ -777,13 +777,15 @@ public class AIManager : MonoBehaviour
         public int unitCoinCount;
         public float receivedAtTime;
         public float lastMergedAtTime;
-        public bool danceStartedEarly; // 強制交代のダンスは受信時に開始済み（待ち行列ではお礼だけ行う）
+        public bool danceStartedEarly; // 強制交代でダンスを開始済み（待ち行列ではお礼だけ行う）
+        public bool waitingForDanceSlot; // 今のダンスが終わるのを待っている（累計で上回れば交代できる）
     }
 
     private ActionRequest currentActionRequest;
     private float lastDanceStartedAt = -999f;
     private bool wasKuroeDancing, wasRuruDancing;
     private bool forcedSwitchInProgress;
+    private float lastGiftReceivedAt = -999f;
     private bool idleDemoDanceRunning; // 機能紹介の無料デモは雑談しながら踊る
     private readonly Dictionary<string, ActionRequest> lastGiftByViewer = new Dictionary<string, ActionRequest>();
     private int danceSwitchGeneration;
@@ -2756,9 +2758,9 @@ public class AIManager : MonoBehaviour
         string byName = DetectLanguageByScript(name, true, out bool nameNeedsAi);
         if (byName != null) { RecordViewerLanguage(name, byName); return; }
 
-        // ギフトのようにコメントが無く、名前がローマ字・漢字だけの場合は、名前からAIで推定する（1人1回だけ）。
+        // ギフトや絵文字だけのコメントで判断できず、名前がローマ字・漢字だけの場合は、名前からAIで推定する（1人1回だけ）。
         // ローマ字の日本人名は ja、判断できない名前は unknown として字幕は日本語のままにする。
-        if (nameNeedsAi && string.IsNullOrWhiteSpace(message) &&
+        if (nameNeedsAi &&
             !viewerSubtitleLanguages.ContainsKey(name) && viewerNameLanguageChecked.Add(name))
             StartCoroutine(DetectViewerLanguageWithAi(name, name, true));
     }
@@ -3311,6 +3313,7 @@ public class AIManager : MonoBehaviour
             }
         }
 
+        UpdateGiftPrioritySwitch();
         TryStartIdleConversation();
         TryWarmUpImmediateVoiceFillers();
     }
@@ -3373,6 +3376,7 @@ public class AIManager : MonoBehaviour
         // TikTokブリッジ側でイベントID重複と連続ギフト途中通知を除外済み。
         // ここで時間ベースに破棄すると、別ユーザーの正規ギフトまで失われる。
         lastGiftAcceptedTime = Time.unscaledTime;
+        lastGiftReceivedAt = Time.unscaledTime; // 交代判定の「最後のギフト」（連投でまとめた分も含む）
 
         ActionRequest request = new ActionRequest
         {
@@ -3395,20 +3399,6 @@ public class AIManager : MonoBehaviour
             return;
         }
         if (request.userName != "名無し") lastGiftByViewer[request.userName] = request;
-
-        // 別のキャラ（または二人）への指名は、前のお礼が終わるのを待たずに受信した時点で交代を始める。
-        if (ShouldStartForcedSwitchNow(request))
-        {
-            // 交代前に今のダンサーを指名して待っていた分は、今のダンスに含めてお礼だけにする（交代の往復を防ぐ）。
-            foreach (ActionRequest pending in actionQueue)
-            {
-                if (!pending.danceStartedEarly && IsNominatedLineupDancing(pending.actionType))
-                    pending.danceStartedEarly = true;
-            }
-            request.danceStartedEarly = true;
-            forcedSwitchInProgress = true;
-            StartRestRoutine(ForcedSwitchAndDanceRoutine(request));
-        }
 
         int queueLimit = Mathf.Max(1, maxPendingActionCount);
         while (actionQueue.Count >= queueLimit)
@@ -3509,17 +3499,51 @@ public class AIManager : MonoBehaviour
         return kuroeDancingNow == wantKuroe && ruruDancingNow == wantRuru;
     }
 
-    private bool ShouldStartForcedSwitchNow(ActionRequest request)
+    /// <summary>
+    /// ギフト累計による強制交代の判定。最後のギフトから giftSwitchSettleSeconds 秒たったら、
+    /// 今踊っているキャラより累計の多いキャラへの指名（待機中・待ち行列のもの）があれば交代を始める。
+    /// </summary>
+    private void UpdateGiftPrioritySwitch()
     {
-        if (!forceSwitchOnGiftNomination || forcedSwitchInProgress) return false;
+        if (!forceSwitchOnGiftNomination || forcedSwitchInProgress) return;
+        if (Time.unscaledTime - lastGiftReceivedAt < Mathf.Max(0f, giftSwitchSettleSeconds)) return;
+        bool kuroeDancingNow = kuroeAnim != null && kuroeAnim.GetBool("IsDancing");
+        bool ruruDancingNow = ruruAnim != null && ruruAnim.GetBool("IsDancing");
+        if (!kuroeDancingNow && !ruruDancingNow) return;
+
+        ActionRequest candidate = null;
+        if (isProcessingAction && currentActionRequest != null && currentActionRequest.waitingForDanceSlot &&
+            !currentActionRequest.danceStartedEarly && CanTakeOverDance(currentActionRequest.actionType))
+        {
+            candidate = currentActionRequest;
+        }
+        if (candidate == null)
+        {
+            foreach (ActionRequest pending in actionQueue)
+            {
+                if (pending.danceStartedEarly || !CanTakeOverDance(pending.actionType)) continue;
+                candidate = pending;
+                break;
+            }
+        }
+        if (candidate == null) return;
+
+        Debug.Log($"🔁 ギフト累計で交代します（クロエ {kuroeCoinCount:N0} / ルル {ruruCoinCount:N0}）: {candidate.actionType} / {candidate.userName}");
+        candidate.danceStartedEarly = true;
+        forcedSwitchInProgress = true;
+        StartRestRoutine(ForcedSwitchAndDanceRoutine(candidate));
+    }
+
+    /// <summary>この指名で今のダンスに割り込めるか。外れるキャラより累計が多いときだけ交代する（同数は今のキャラ優先）。</summary>
+    private bool CanTakeOverDance(string actionType)
+    {
+        GetNominatedLineup(actionType, out bool wantKuroe, out bool wantRuru);
         bool kuroeDancingNow = kuroeAnim != null && kuroeAnim.GetBool("IsDancing");
         bool ruruDancingNow = ruruAnim != null && ruruAnim.GetBool("IsDancing");
         if (!kuroeDancingNow && !ruruDancingNow) return false;
-        bool isBoth = request.actionType.StartsWith("Both", System.StringComparison.OrdinalIgnoreCase);
-        bool isKuroe = request.actionType.StartsWith("Kuroe", System.StringComparison.OrdinalIgnoreCase);
-        bool wantKuroe = isBoth || isKuroe;
-        bool wantRuru = isBoth || !isKuroe;
-        return kuroeDancingNow != wantKuroe || ruruDancingNow != wantRuru;
+        if (kuroeDancingNow == wantKuroe && ruruDancingNow == wantRuru) return false;
+        if (wantKuroe && wantRuru) return true; // 二人指名は誰も外れないので交代する
+        return wantKuroe ? kuroeCoinCount > ruruCoinCount : ruruCoinCount > kuroeCoinCount;
     }
 
     private IEnumerator ForcedSwitchAndDanceRoutine(ActionRequest request)
@@ -5559,10 +5583,18 @@ public class AIManager : MonoBehaviour
             }
             else
             {
-                // 別のキャラ（または二人）への指名は、最低表示時間を待ってから今のダンスを切り上げて交代する。
-                if (isGift && forceSwitchOnGiftNomination)
-                    yield return StartCoroutine(ForceEndDanceForNomination(isBothTarget, speakerIsKuroe));
-                yield return WaitForBothCharactersSeated(60f);
+                // 別のキャラ（または二人）への指名は、今のダンスが終わるまで待つ。
+                // 待っている間にギフト累計で上回れば、UpdateGiftPrioritySwitch が交代させる。
+                request.waitingForDanceSlot = true;
+                float safetyDeadline = Time.unscaledTime + 600f;
+                while (!request.danceStartedEarly && Time.unscaledTime < safetyDeadline &&
+                       (forcedSwitchInProgress ||
+                        (kuroeAnim != null && kuroeAnim.GetBool("IsDancing")) ||
+                        (ruruAnim != null && ruruAnim.GetBool("IsDancing"))))
+                    yield return null;
+                request.waitingForDanceSlot = false;
+                danceAlreadyHandled = request.danceStartedEarly;
+                if (!danceAlreadyHandled) yield return WaitForBothCharactersSeated(30f);
             }
         }
 
@@ -5837,13 +5869,6 @@ public class AIManager : MonoBehaviour
         if (!kuroeDancingNow && !ruruDancingNow) yield break;
         // 今踊っている顔ぶれと同じ指名なら、従来どおり踊り終わりを待つ。
         if (kuroeDancingNow == wantKuroe && ruruDancingNow == wantRuru) yield break;
-
-        float earliestSwitch = lastDanceStartedAt + Mathf.Max(0f, forcedSwitchMinDanceSeconds);
-        if (earliestSwitch > Time.unscaledTime)
-            Debug.Log($"🔁 強制交代まで最低表示時間の残り {earliestSwitch - Time.unscaledTime:0.0} 秒を待ちます。");
-        while (Time.unscaledTime < earliestSwitch &&
-               ((kuroeAnim != null && kuroeAnim.GetBool("IsDancing")) || (ruruAnim != null && ruruAnim.GetBool("IsDancing"))))
-            yield return null;
 
         pendingKuroeDanceIndex = pendingRuruDanceIndex = -1;
         danceSwitchGeneration++; // 交代で取り消した「続けて次のダンス」待ちを解放する
