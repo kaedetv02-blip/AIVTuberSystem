@@ -63018,7 +63018,7 @@ MonoBehaviour:
   giftComboMergeSeconds: 10
   maxPendingActionsPerViewer: 2
   forceSwitchOnGiftNomination: 1
-  forcedSwitchMinDanceSeconds: 12
+  giftSwitchSettleSeconds: 5
   maxPendingChatCount: 10
   maxViewerChatCharactersForReply: 400
   perViewerChatReplyCooldownSeconds: 6
@@ -65552,6 +65552,54 @@ PrefabInstance:
       propertyPath: m_AABB.m_Extent.z
       value: 0.020935081
       objectReference: {fileID: 0}
+    - target: {fileID: -8200040322592906227, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: -8200040322592906227, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: -8200040322592906227, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: -7755603090120667476, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: -7755603090120667476, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: -7755603090120667476, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: -7545159619658853142, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: -7545159619658853142, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: -7545159619658853142, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: -7342911680875194785, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: -7342911680875194785, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: -7342911680875194785, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
     - target: {fileID: -6395899493904777835, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_DirtyAABB
       value: 0
@@ -65579,6 +65627,30 @@ PrefabInstance:
     - target: {fileID: -6395899493904777835, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_AABB.m_Extent.z
       value: 0.3258419
+      objectReference: {fileID: 0}
+    - target: {fileID: -6019164205834933784, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: -6019164205834933784, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: -6019164205834933784, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: -5683042514522820890, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: -5683042514522820890, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: -5683042514522820890, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
       objectReference: {fileID: 0}
     - target: {fileID: -3861336091485323901, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_DirtyAABB
@@ -65636,6 +65708,30 @@ PrefabInstance:
       propertyPath: m_AABB.m_Extent.z
       value: 0.05630558
       objectReference: {fileID: 0}
+    - target: {fileID: -3647513605463946455, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: -3647513605463946455, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: -3647513605463946455, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: -2599910559918537163, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: -2599910559918537163, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: -2599910559918537163, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
     - target: {fileID: -2082314277002222795, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_DirtyAABB
       value: 0
@@ -65664,9 +65760,97 @@ PrefabInstance:
       propertyPath: m_AABB.m_Extent.z
       value: 0.011148669
       objectReference: {fileID: 0}
+    - target: {fileID: -2021291824233153375, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: -2021291824233153375, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: -2021291824233153375, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
     - target: {fileID: -1728013695380148634, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_Name
       value: Ruru_v32_20261015
+      objectReference: {fileID: 0}
+    - target: {fileID: -1668619519652648390, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_DirtyAABB
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -1668619519652648390, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_AABB.m_Center.x
+      value: -0.00000014901161
+      objectReference: {fileID: 0}
+    - target: {fileID: -1668619519652648390, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_AABB.m_Center.y
+      value: 0.806072
+      objectReference: {fileID: 0}
+    - target: {fileID: -1668619519652648390, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_AABB.m_Center.z
+      value: 0.08687158
+      objectReference: {fileID: 0}
+    - target: {fileID: -1668619519652648390, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_AABB.m_Extent.x
+      value: 0.33268902
+      objectReference: {fileID: 0}
+    - target: {fileID: -1668619519652648390, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_AABB.m_Extent.y
+      value: 0.1851111
+      objectReference: {fileID: 0}
+    - target: {fileID: -1668619519652648390, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_AABB.m_Extent.z
+      value: 0.25824338
+      objectReference: {fileID: 0}
+    - target: {fileID: -1491099737307922247, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: -1491099737307922247, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: -1491099737307922247, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: -1124694328396493963, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: -1124694328396493963, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: -1124694328396493963, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: -269245162166941786, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: -269245162166941786, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: -269245162166941786, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 218908061231588384, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: 218908061231588384, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 218908061231588384, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
       objectReference: {fileID: 0}
     - target: {fileID: 1356201478883664472, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_DirtyAABB
@@ -65695,6 +65879,42 @@ PrefabInstance:
     - target: {fileID: 1356201478883664472, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_AABB.m_Extent.z
       value: 0.00338611
+      objectReference: {fileID: 0}
+    - target: {fileID: 1948263074415038197, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: 1948263074415038197, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 1948263074415038197, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 2079194663043752248, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: 2079194663043752248, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 2079194663043752248, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 3032216594563882516, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: 3032216594563882516, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 3032216594563882516, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
       objectReference: {fileID: 0}
     - target: {fileID: 3561404329694893595, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_DirtyAABB
@@ -65816,6 +66036,18 @@ PrefabInstance:
       propertyPath: m_AABB.m_Extent.z
       value: 0.007167071
       objectReference: {fileID: 0}
+    - target: {fileID: 6089342665244432949, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: 6089342665244432949, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 6089342665244432949, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
     - target: {fileID: 6274091979513053585, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_DirtyAABB
       value: 0
@@ -65843,6 +66075,18 @@ PrefabInstance:
     - target: {fileID: 6274091979513053585, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_AABB.m_Extent.z
       value: 0.020917647
+      objectReference: {fileID: 0}
+    - target: {fileID: 6933958968338622792, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: 6933958968338622792, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 6933958968338622792, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
       objectReference: {fileID: 0}
     - target: {fileID: 7051401838289370209, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_DirtyAABB
@@ -65872,6 +66116,66 @@ PrefabInstance:
       propertyPath: m_AABB.m_Extent.z
       value: 0.0061219335
       objectReference: {fileID: 0}
+    - target: {fileID: 7351608638955256902, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: 7351608638955256902, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 7351608638955256902, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 7943198459387943991, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: 7943198459387943991, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 7943198459387943991, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 8147578009285446335, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: 8147578009285446335, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 8147578009285446335, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 8438357493372528373, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: 8438357493372528373, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 8438357493372528373, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 8507563016711575870, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: 8507563016711575870, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 8507563016711575870, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
+      objectReference: {fileID: 0}
     - target: {fileID: 8695835907532574786, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_DirtyAABB
       value: 0
@@ -65899,6 +66203,18 @@ PrefabInstance:
     - target: {fileID: 8695835907532574786, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_AABB.m_Extent.z
       value: 0.020935081
+      objectReference: {fileID: 0}
+    - target: {fileID: 9022812609028822916, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_dragForce
+      value: 0.55
+      objectReference: {fileID: 0}
+    - target: {fileID: 9022812609028822916, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_gravityPower
+      value: 0.12
+      objectReference: {fileID: 0}
+    - target: {fileID: 9022812609028822916, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_stiffnessForce
+      value: 0.8
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
