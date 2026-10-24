@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using UnityEngine;
 
@@ -13,8 +14,10 @@ public static class IdleConversationLibrary
     // v4 は日本語の読み上げ台詞と英語字幕を一対一で保持する。
     // 旧キャッシュには英語字幕がないため、当日分でも再利用しない。
     // v15 はVoice Boxの自然なアクセントを保つため、読み上げ本文を通常の日本語に戻す。
-    // v18 は最大50本のアーカイブ。v19 はダウナー系クロエ／メスガキのルルの台本。v20 はクロエの表情変化を増やした台本。v19以前は再生しない。
-    public const int GeneratedCacheSchemaVersion = 20;
+    // v18 は最大50本のアーカイブ。v19 はダウナー系クロエ／メスガキのルルの台本。v20 はクロエの表情変化を増やした台本。
+    // v21 は喫茶店の店員同士の雑談コラボ（敬語でダウナーなクロエ／タメ口で今どきJKっぽいルル）。
+    // v22 はクロエもタメ口（ダウナー系のまま）。v21以前は再生しない。
+    public const int GeneratedCacheSchemaVersion = 22;
     // API混雑などで一部だけ生成できた日も、正常な台本が1本あれば採用する。
     public const int MinimumRuntimeGeneratedScriptCount = 1;
     public static bool IsSupportedGeneratedCacheSchema(int version) =>
@@ -33,25 +36,41 @@ public static class IdleConversationLibrary
     private static Dictionary<string[], RuntimeGeneratedConversationInfo> runtimeGeneratedInfoBySet;
     // 生成台本だけは、音声用の日本語とは別に英語字幕を持つ。
     private static Dictionary<string[], string[]> runtimeGeneratedEnglishSubtitlesBySet;
+    // 台本キャッシュは生成中・日付変更時に何度も読み直され、そのたびに台本配列が新しくなる。
+    // 再生中・ギフトで一時停止中の台本は古い配列のままなので、読み直した後も話題名と英語字幕を
+    // 引けるよう、過去に読み込んだ台本の情報を弱参照で持ち続ける（使われなくなれば自動で消える）。
+    private static readonly ConditionalWeakTable<string[], RuntimeGeneratedConversationInfo> retainedInfoBySet =
+        new ConditionalWeakTable<string[], RuntimeGeneratedConversationInfo>();
+    private static readonly ConditionalWeakTable<string[], string[]> retainedEnglishSubtitlesBySet =
+        new ConditionalWeakTable<string[], string[]>();
+
+    private static bool TryGetGeneratedInfo(string[] dialogue, out RuntimeGeneratedConversationInfo info)
+    {
+        info = null;
+        if (dialogue == null) return false;
+        if (runtimeGeneratedInfoBySet != null && runtimeGeneratedInfoBySet.TryGetValue(dialogue, out info) && info != null)
+            return true;
+        return retainedInfoBySet.TryGetValue(dialogue, out info) && info != null;
+    }
     // APIを使わず必ず再生できる、現在の配信機能の紹介台本。
     private static readonly string[] featureIntroductionSet =
     {
-        E("R", "Joy", "右の配信チャットには、みんなの名前とアイコンも表示されるよ。"),
-        E("K", "Neutral", "コメントが届くと通知音が鳴って、私たちのどちらかが声で返事をする。"),
-        E("R", "Fun", "コメントが増えても自動でスクロールするから、会話を追いやすいよ。"),
-        E("K", "Joy", "今の話題は左上、私たちのセリフは画面下の字幕で確認できるよ。"),
-        E("R", "Joy", "それからギフトが届くと、種類に合わせて私たちが踊るの。"),
-        E("K", "Neutral", "その時は送ってくれた人の名前も呼んで、お礼を伝えるよ。"),
-        E("R", "Fun", "これは無料のお試しダンス！どんな動きか見ててね。"),
-        E("K", "Joy", "見るだけでも、コメント参加でも歓迎。気軽に話しかけてね。")
+        E("R", "Joy", "ねえねえ、お客さんのコメント、左下にアイコン付きで出るんだよ。"),
+        E("K", "Neutral", "……ん。届いたら、私かルルが声で返事する。"),
+        E("R", "Fun", "今の話題は左上ね。あたしたちのセリフは頭の上に出るよ。"),
+        E("K", "Neutral", "あと、ギフトが届くと、指名された方が踊る。"),
+        E("R", "Joy", "続けて送ってくれたら、コンボの数も出るの。エグくない？"),
+        E("K", "Joy", "……送ってくれた人の名前も呼んで、ちゃんとお礼は言うよ。"),
+        E("R", "Fun", "じゃあ今だけ無料のお試しダンス！マジで見ててね！"),
+        E("K", "Joy", "見るだけでも、コメントで注文してもいい。……ゆっくりしてって。")
     };
 
     private static readonly string[] featureIntroductionSubtitles =
     {
-        "The chat shows each viewer's name and icon.", "A notification plays, then one of us answers aloud.",
-        "New comments scroll automatically, so they're easy to follow.", "The topic is at the top left, and our dialogue appears below.",
-        "Gifts also make us dance according to their type.", "We thank the sender by name when we dance.",
-        "Here is a free sample dance—watch closely!", "Watching or chatting are both welcome. Talk to us anytime!"
+        "Hey, your comments show up at the bottom left with your icon!", "...Yes. When one arrives, Ruru or I will answer out loud.",
+        "The current topic is at the top left, and our lines appear above our heads.", "Also, when you send a gift, the clerk you picked will dance.",
+        "Send them in a row and a combo counter shows up. Isn't that wild?", "...We'll call out your name and thank you, too.",
+        "So here's a free sample dance, just for now! Watch closely!", "Just watching or chatting is welcome. Please take your time and relax."
     };
     private static DateTime runtimeGeneratedSourceWriteTimeUtc = DateTime.MinValue;
     private static string runtimeGeneratedForDateJst = string.Empty;
@@ -102,7 +121,7 @@ public static class IdleConversationLibrary
         if (TryGetRuntimeGeneratedConversationInfo(dialogue, out topic, out _, out _))
         {
             // 「〇〇の日」等の記念日名ではなく、実際の会話内容に合わせた話題名を表示する。
-            if (runtimeGeneratedInfoBySet.TryGetValue(dialogue, out RuntimeGeneratedConversationInfo info) &&
+            if (TryGetGeneratedInfo(dialogue, out RuntimeGeneratedConversationInfo info) &&
                 !string.IsNullOrWhiteSpace(info.topicJapanese))
                 return TrimDisplayContext(info.topicJapanese, 86);
             return string.Empty;
@@ -156,7 +175,9 @@ public static class IdleConversationLibrary
     /// </summary>
     public static bool IsRuntimeGeneratedSet(string[] dialogue)
     {
-        if (dialogue == null || runtimeGeneratedSets == null) return false;
+        if (dialogue == null) return false;
+        if (retainedInfoBySet.TryGetValue(dialogue, out _)) return true;
+        if (runtimeGeneratedSets == null) return false;
 
         foreach (string[] generatedSet in runtimeGeneratedSets)
         {
@@ -180,9 +201,8 @@ public static class IdleConversationLibrary
         topic = string.Empty;
         summary = string.Empty;
         imageSearchKeyword = string.Empty;
-        if (dialogue == null || runtimeGeneratedInfoBySet == null ||
-            !runtimeGeneratedInfoBySet.TryGetValue(dialogue, out RuntimeGeneratedConversationInfo info) ||
-            info == null || string.IsNullOrWhiteSpace(info.trend))
+        if (!TryGetGeneratedInfo(dialogue, out RuntimeGeneratedConversationInfo info) ||
+            string.IsNullOrWhiteSpace(info.trend))
         {
             return false;
         }
@@ -208,6 +228,12 @@ public static class IdleConversationLibrary
 
         if (TryGetEnglishSubtitle(runtimeGeneratedEnglishSubtitlesBySet, dialogue, turnIndex, out subtitle))
             return true;
+        if (retainedEnglishSubtitlesBySet.TryGetValue(dialogue, out string[] retained) &&
+            retained != null && turnIndex < retained.Length && !string.IsNullOrWhiteSpace(retained[turnIndex]))
+        {
+            subtitle = retained[turnIndex];
+            return true;
+        }
 
         if (IsFeatureIntroductionSet(dialogue))
         {
@@ -258,8 +284,8 @@ public static class IdleConversationLibrary
             return false;
         }
 
-        topic = "配信機能紹介：コメントとギフト";
-        summary = "クロエとルルが、視聴者チャットへの音声返信とギフトダンスを紹介する。";
+        topic = "お店の案内：コメントとギフト";
+        summary = "喫茶店の店員クロエとルルが、お客様のコメントへの音声返信とギフトダンス・コンボ表示を案内する。";
         imageSearchKeyword = "Live streaming chat";
         return true;
     }
@@ -398,6 +424,16 @@ public static class IdleConversationLibrary
             if (skippedScripts > 0)
                 Debug.LogWarning($"記念日台本 {skippedScripts} 本を不正な形式のため除外し、残り {parsedSets.Count} 本を使います（{skipReason}）");
 
+            foreach (var pair in parsedInfoBySet)
+            {
+                retainedInfoBySet.Remove(pair.Key);
+                retainedInfoBySet.Add(pair.Key, pair.Value);
+            }
+            foreach (var pair in parsedEnglishSubtitlesBySet)
+            {
+                retainedEnglishSubtitlesBySet.Remove(pair.Key);
+                retainedEnglishSubtitlesBySet.Add(pair.Key, pair.Value);
+            }
             runtimeGeneratedSets = parsedSets.ToArray();
             runtimeGeneratedInfoBySet = parsedInfoBySet;
             runtimeGeneratedEnglishSubtitlesBySet = parsedEnglishSubtitlesBySet;

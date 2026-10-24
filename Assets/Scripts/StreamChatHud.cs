@@ -242,15 +242,14 @@ public sealed class StreamChatHud : MonoBehaviour
         activeAvatarRequests++;
         try
         {
-            using UnityWebRequest request = UnityWebRequestTexture.GetTexture(url);
-            request.timeout = 8;
-            yield return request.SendWebRequest();
-            if (request.result != UnityWebRequest.Result.Success || target == null) yield break;
-            Texture2D texture = DownloadHandlerTexture.GetContent(request);
-            Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), Vector2.one * 0.5f, 100f);
-            avatarCache[url] = sprite;
-            target.sprite = sprite;
-            target.color = Color.white;
+            // webp など Unity で読めない形式は jpeg 版を試す（ViewerAvatarLoader）
+            yield return ViewerAvatarLoader.Load(url, sprite =>
+            {
+                avatarCache[url] = sprite;
+                if (target == null) return;
+                target.sprite = sprite;
+                target.color = Color.white;
+            });
         }
         finally
         {

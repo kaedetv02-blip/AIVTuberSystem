@@ -63017,6 +63017,7 @@ MonoBehaviour:
   maxActionQueueAgeSeconds: 180
   giftComboMergeSeconds: 10
   maxPendingActionsPerViewer: 2
+  giftComboDisplaySeconds: 8
   forceSwitchOnGiftNomination: 1
   giftSwitchSettleSeconds: 5
   maxPendingChatCount: 10
@@ -65599,6 +65600,34 @@ PrefabInstance:
     - target: {fileID: -7342911680875194785, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_stiffnessForce
       value: 0.8
+      objectReference: {fileID: 0}
+    - target: {fileID: -6515912193643710883, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_DirtyAABB
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6515912193643710883, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_AABB.m_Center.x
+      value: 0.00000016391277
+      objectReference: {fileID: 0}
+    - target: {fileID: -6515912193643710883, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_AABB.m_Center.y
+      value: 1.2023712
+      objectReference: {fileID: 0}
+    - target: {fileID: -6515912193643710883, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_AABB.m_Center.z
+      value: 0.06459598
+      objectReference: {fileID: 0}
+    - target: {fileID: -6515912193643710883, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_AABB.m_Extent.x
+      value: 0.26999998
+      objectReference: {fileID: 0}
+    - target: {fileID: -6515912193643710883, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_AABB.m_Extent.y
+      value: 0.035737276
+      objectReference: {fileID: 0}
+    - target: {fileID: -6515912193643710883, guid: 717578acde960db4c8393481f98bc27c, type: 3}
+      propertyPath: m_AABB.m_Extent.z
+      value: 0.037105482
       objectReference: {fileID: 0}
     - target: {fileID: -6395899493904777835, guid: 717578acde960db4c8393481f98bc27c, type: 3}
       propertyPath: m_DirtyAABB

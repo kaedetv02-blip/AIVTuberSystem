@@ -128,18 +128,54 @@ def user_unique_id(event: Any) -> str:
     return str(attribute(user, "id", "user_id", "uid", "sec_uid", "unique_id", default="")).strip()
 
 
+def pick_decodable_image_url(urls: Any) -> str:
+    """Unity が読める形式（jpeg / png）の URL を優先して選ぶ。webp / heic は Unity で読めない。"""
+    if isinstance(urls, str):
+        urls = [urls]
+    if not isinstance(urls, (list, tuple)):
+        return ""
+    candidates = [str(url).strip() for url in urls if isinstance(url, str) and str(url).strip().startswith("http")]
+    if not candidates:
+        return ""
+    for url in candidates:
+        path = url.split("?", 1)[0].lower()
+        if path.endswith((".jpeg", ".jpg", ".png")):
+            return url
+    for url in candidates:
+        path = url.split("?", 1)[0].lower()
+        if not path.endswith((".webp", ".heic", ".avif")):
+            return url
+    # すべて webp などの場合は、TikTok の画像サーバーで jpeg 版を指定してみる。
+    first = candidates[0]
+    head, sep, query = first.partition("?")
+    for ext in (".webp", ".heic", ".avif"):
+        if head.lower().endswith(ext):
+            return head[: -len(ext)] + ".jpeg" + sep + query
+    return first
+
+
 def user_avatar_url(event: Any) -> str:
     """Best-effort avatar extraction across TikTokLive schema revisions."""
     user = getattr(event, "user", None)
-    avatar = attribute(user, "avatar_thumb", "avatar", "profile_picture", default=None)
-    if isinstance(avatar, str):
-        return avatar
-
-    urls = attribute(avatar, "url_list", "urlList", default=None)
-    if isinstance(urls, (list, tuple)) and urls:
-        return str(urls[0])
-
-    return str(attribute(avatar, "url", "uri", default=""))
+    if user is None:
+        return ""
+    # TikTokLive 7.x（v3 proto）は avatar_jpg に jpeg 版のアイコンを持つことがあるので最優先にする。
+    # 空の画像情報が入っていることもあるため、URL が取れるまで順に試す。
+    for field in ("avatar_jpg", "avatar_thumb", "avatar_medium", "avatar_large", "avatar", "profile_picture"):
+        avatar = getattr(user, field, None)
+        if avatar in (None, ""):
+            continue
+        if isinstance(avatar, str):
+            picked = pick_decodable_image_url(avatar)
+        else:
+            picked = ""
+            for key in ("url_list", "urlList", "url", "m_url"):
+                picked = pick_decodable_image_url(getattr(avatar, key, None))
+                if picked:
+                    break
+        if picked:
+            return picked
+    return ""
 
 
 def event_id(event: Any, event_type: str) -> str:
