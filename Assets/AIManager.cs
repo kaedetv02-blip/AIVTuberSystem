@@ -7415,6 +7415,10 @@ public class OverheadCharacterBadge : MonoBehaviour
     private Transform head;
     private Camera targetCamera;
     private float verticalOffset;
+    private float metersPerUnit;   // 名札1単位あたりの実寸（m）
+    private Canvas canvas;
+    private CanvasScaler scaler;
+    private RectTransform holder;
     private AudioSource voice;
     private RectTransform plate;
     private Outline glow;
@@ -7442,28 +7446,36 @@ public class OverheadCharacterBadge : MonoBehaviour
         string label = string.IsNullOrEmpty(displayName) ? badgeName : displayName;
         float plateWidth = 128f + label.Length * 48f;
 
+        // 3D空間に置くと、背景ぼかし（被写界深度）で奥の背景と一緒にぼやけてしまうため、
+        // 画面に直接描く名札にして、毎フレーム頭の位置へ合わせる。大きさは3Dに置いていた時と同じ見え方になるよう、
+        // カメラからの距離で計算する（文字はその大きさで描き直すのでくっきり）。
         var badgeObject = new GameObject(badgeName, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
         CafeUi.Mark(badgeObject);
         var badge = badgeObject.AddComponent<OverheadCharacterBadge>();
-        var root = badgeObject.GetComponent<RectTransform>();
-        root.sizeDelta = new Vector2(plateWidth, PlateHeight);
-        // 旧デザイン(uiWidth)の約60%の実寸に縮小。文字は高解像度で生成して縮めるのでにじみにくい。
-        root.localScale = Vector3.one * (worldScale * uiWidth * 0.6f / ReferencePlateWidth);
+        // 旧デザイン(uiWidth)の約60%の実寸。
+        badge.metersPerUnit = worldScale * uiWidth * 0.6f / ReferencePlateWidth;
 
         var canvas = badgeObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.WorldSpace;
-        canvas.worldCamera = camera;
-        canvas.overrideSorting = true;
-        canvas.sortingOrder = short.MaxValue;
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = -100; // ほかのHUD（チャット・字幕など）より下
+        badge.canvas = canvas;
         var scaler = badgeObject.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
-        scaler.dynamicPixelsPerUnit = 2f;
+        scaler.scaleFactor = 1f;
+        badge.scaler = scaler;
+
+        var holderObject = new GameObject("Holder", typeof(RectTransform));
+        holderObject.transform.SetParent(badgeObject.transform, false);
+        badge.holder = holderObject.GetComponent<RectTransform>();
+        badge.holder.anchorMin = badge.holder.anchorMax = Vector2.zero;
+        badge.holder.pivot = new Vector2(0.5f, 0.5f);
+        badge.holder.sizeDelta = new Vector2(plateWidth, PlateHeight);
 
         badge.accent = accentColor ?? Color.white;
 
         // プレート
         var plateObject = new GameObject("Plate", typeof(RectTransform), typeof(Image), typeof(Outline));
-        plateObject.transform.SetParent(badgeObject.transform, false);
+        plateObject.transform.SetParent(badge.holder, false);
         badge.plate = plateObject.GetComponent<RectTransform>();
         badge.plate.anchorMin = Vector2.zero;
         badge.plate.anchorMax = Vector2.one;
@@ -7585,12 +7597,30 @@ public class OverheadCharacterBadge : MonoBehaviour
     {
         if (head == null) return;
 
-        float bob = Mathf.Sin((Time.unscaledTime / 3.2f + phase) * Mathf.PI * 2f) * 0.012f;
-        transform.position = head.position + Vector3.up * (verticalOffset + bob + speaking * 0.02f);
+        if (holder == null) return;
 
-        if (targetCamera == null) targetCamera = Camera.main;
-        if (targetCamera != null)
-            transform.rotation = targetCamera.transform.rotation;
+        float bob = Mathf.Sin((Time.unscaledTime / 3.2f + phase) * Mathf.PI * 2f) * 0.012f;
+        Vector3 world = head.position + Vector3.up * (verticalOffset + bob + speaking * 0.02f);
+
+        Camera cam = targetCamera != null && targetCamera.isActiveAndEnabled ? targetCamera : Camera.main;
+        if (cam == null) return;
+        Vector3 screen = cam.WorldToScreenPoint(world);
+        bool visible = screen.z > 0.05f;
+        if (canvas.enabled != visible) canvas.enabled = visible;
+        if (!visible) return;
+
+        // 3Dに置いた時と同じ大きさ：その距離での「1mあたりの画面ピクセル数」から倍率を出す。
+        float pixelsPerMeter = cam.orthographic
+            ? cam.pixelHeight / (2f * cam.orthographicSize)
+            : cam.pixelHeight / (2f * screen.z * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad));
+        float scale = Mathf.Max(0.05f, metersPerUnit * pixelsPerMeter);
+        // 細かく変わるたびに文字を作り直さないよう、2%刻みにそろえる。
+        scale = Mathf.Pow(1.02f, Mathf.Round(Mathf.Log(scale, 1.02f)));
+        if (!Mathf.Approximately(scaler.scaleFactor, scale)) scaler.scaleFactor = scale;
+
+        // 画面に対する位置（カメラが画面の一部だけに映している場合も考慮）
+        Vector2 pixel = new Vector2(screen.x, screen.y);
+        holder.anchoredPosition = pixel / scale;
     }
 
     private void UpdateSpeakingVisual()

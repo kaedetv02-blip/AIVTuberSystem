@@ -12,8 +12,10 @@ public sealed class StreamingVisualEnhancer : MonoBehaviour
 {
     private const float DefaultBloomIntensity = 0.35f;
     // 顔の白飛び対策：旧 520 / 220。キー:フィル ≒ 2:1 を維持しつつ全体を下げる。
-    private const float KeyIntensity = 150f;
-    private const float FillIntensity = 70f;
+    // 暖炉の火の光（CafeFireLight）が主役になるよう、正面のキーは控えめ（旧 150）。
+    private const float KeyIntensity = 115f;
+    // 反対側から窓の朝の光がうっすら回り込む程度のフィル（旧 70）。
+    private const float FillIntensity = 40f;
 
     [Header("キャラクター別リム（マテリアル）")]
     [Range(0f, 1.5f)] public float rimStrength = 0.85f;
@@ -84,8 +86,10 @@ public sealed class StreamingVisualEnhancer : MonoBehaviour
         rigObject.transform.SetParent(transform, false);
         rig = rigObject.transform;
 
-        keyLight = CreateSpotLight("Character Key Softbox", new Color(1f, 0.82f, 0.92f), true);
-        fillLight = CreateSpotLight("Character Lavender Fill", new Color(0.48f, 0.50f, 1f), false);
+        // 暖炉の火に照らされた店内：キーは火の色（ゆらぎは CafeFireLight に合わせる）、
+        // フィルは窓から入る朝の青白い光（旧：ピンク寄りのキー／ラベンダーのフィル）
+        keyLight = CreateSpotLight("Character Key Softbox", new Color(1f, 0.70f, 0.45f), true);
+        fillLight = CreateSpotLight("Character Lavender Fill", new Color(0.70f, 0.78f, 0.95f), false);
         ConfigurePostProcessing();
     }
 
@@ -120,20 +124,20 @@ public sealed class StreamingVisualEnhancer : MonoBehaviour
             bloom.scatter.Override(0.68f);
             // GTX1060向け：高品質フィルタは負荷の割に見た目の差が小さいのでオフ。
             bloom.highQualityFiltering.Override(false);
-            bloom.tint.Override(new Color(0.88f, 0.83f, 1f));
+            bloom.tint.Override(new Color(1f, 0.85f, 0.65f));
 
             ColorAdjustments colors = profile.Add<ColorAdjustments>(true);
             colors.postExposure.Override(0f);
             colors.contrast.Override(10f);
             colors.saturation.Override(5f);
-            colors.colorFilter.Override(new Color(0.97f, 0.94f, 1f));
+            colors.colorFilter.Override(new Color(1f, 0.96f, 0.89f));
 
             Tonemapping tonemapping = profile.Add<Tonemapping>(true);
             // ACESはトゥーン肌をくすませ色相もずらすため、Neutralで原色を保つ。
             tonemapping.mode.Override(TonemappingMode.Neutral);
 
             Vignette vignette = profile.Add<Vignette>(true);
-            vignette.color.Override(new Color(0.025f, 0.012f, 0.06f));
+            vignette.color.Override(new Color(0.08f, 0.04f, 0.02f));
             vignette.intensity.Override(0.16f);
             vignette.smoothness.Override(0.32f);
             vignette.rounded.Override(true);
@@ -192,7 +196,7 @@ public sealed class StreamingVisualEnhancer : MonoBehaviour
         Vector3 right = streamCamera.transform.right.normalized;
 
         PlaceLight(keyLight, target - forward * 2.4f - right * 1.15f + Vector3.up * 2.25f,
-            target + Vector3.up * 0.95f, KeyIntensity * lightingStrength);
+            target + Vector3.up * 0.95f, KeyIntensity * lightingStrength * CafeFireLight.Flicker);
         PlaceLight(fillLight, target - forward * 1.25f + right * 2.35f + Vector3.up * 1.25f,
             target + Vector3.up * 1.05f, FillIntensity * lightingStrength);
     }

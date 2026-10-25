@@ -11,6 +11,15 @@ Shader "AIVTuber/LiveStudioForestView"
         _Aspect("Aspect (width / height)", Float) = 1.45
         _ArchHeight("Arch Height (0-0.5, height ratio)", Float) = 0.32
         _Variant("Time Offset", Float) = 0
+        [Header(Time of day)]
+        _FogLow("Haze Low", Color) = (0.62, 0.72, 0.58, 1)
+        _FogHigh("Haze High (sky glow)", Color) = (0.9, 0.93, 0.74, 1)
+        _RayTint("Light Ray Tint", Color) = (1, 0.95, 0.72, 1)
+        _RayStrength("Light Ray Strength", Float) = 0.18
+        _MistColor("Ground Mist Color", Color) = (0.82, 0.88, 0.8, 1)
+        _MistAmount("Ground Mist Amount", Float) = 0.35
+        _FireflyAmount("Firefly Amount", Float) = 0.9
+        _SceneTint("Overall Tint", Color) = (1, 1, 1, 1)
     }
     SubShader
     {
@@ -33,6 +42,14 @@ Shader "AIVTuber/LiveStudioForestView"
                 float _Aspect;
                 float _ArchHeight;
                 float _Variant;
+                float4 _FogLow;
+                float4 _FogHigh;
+                float4 _RayTint;
+                float _RayStrength;
+                float4 _MistColor;
+                float _MistAmount;
+                float _FireflyAmount;
+                float4 _SceneTint;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
@@ -155,7 +172,7 @@ Shader "AIVTuber/LiveStudioForestView"
                 float t = _Time.y * _Speed + _Variant * 71.0;
 
                 // 奥の明るい霧（上ほど木漏れ日で明るい、やわらかな緑金色）
-                float3 fogColor = lerp(float3(0.62, 0.72, 0.58), float3(0.9, 0.93, 0.74), smoothstep(-0.3, 0.55, p.y));
+                float3 fogColor = lerp(_FogLow.rgb, _FogHigh.rgb, smoothstep(-0.3, 0.55, p.y));
                 float3 color = fogColor;
 
                 // 木立：奥→中→手前。奥ほど霧に溶ける
@@ -185,7 +202,7 @@ Shader "AIVTuber/LiveStudioForestView"
                 float2 rp = Rotate(p - float2(-aspect * 0.4, 0.55), 0.45);
                 float rays = pow(saturate(0.5 + 0.5 * sin(rp.x * 26.0 + 1.3 * sin(rp.x * 7.0))), 6.0);
                 float rayFade = smoothstep(-0.55, 0.3, p.y) * (0.6 + 0.4 * sin(t * 0.25 + rp.x * 3.0));
-                color += float3(1.0, 0.95, 0.72) * rays * rayFade * 0.18 * (1.0 - nearT.x * 0.7);
+                color += _RayTint.rgb * rays * rayFade * _RayStrength * (1.0 - nearT.x * 0.7);
 
                 // 地面：苔とシダ
                 float groundTop = -0.3 + 0.03 * sin(p.x * 5.0) + 0.02 * Fbm(float2(p.x * 8.0, 0.0));
@@ -228,7 +245,7 @@ Shader "AIVTuber/LiveStudioForestView"
 
                 // 地表を漂う霧
                 float mist = Fbm(float2(p.x * 2.0 + t * 0.015, p.y * 6.0)) * smoothstep(-0.05, -0.4, p.y);
-                color = lerp(color, float3(0.82, 0.88, 0.8), mist * 0.35);
+                color = lerp(color, _MistColor.rgb, saturate(mist * _MistAmount));
 
                 // ホタル（やわらかく明滅しながら漂う光）
                 [unroll] for (int f = 0; f < 7; f++)
@@ -236,7 +253,7 @@ Shader "AIVTuber/LiveStudioForestView"
                     float ff = f;
                     float2 fp = float2(sin(t * 0.07 + ff * 2.1) * aspect * 0.45, -0.2 + 0.2 * sin(t * 0.11 + ff * 1.7));
                     float glow = exp(-length(p - fp) * 90.0) * (0.5 + 0.5 * sin(t * 1.3 + ff * 4.0));
-                    color += float3(0.95, 1.0, 0.6) * glow * 0.9;
+                    color += float3(0.95, 1.0, 0.6) * glow * _FireflyAmount;
                 }
 
                 // 舞い落ちる葉
@@ -255,7 +272,7 @@ Shader "AIVTuber/LiveStudioForestView"
                 float streak = exp(-abs(uv.x * 1.2 + uv.y * 0.6 - 0.55) * 40.0) + 0.6 * exp(-abs(uv.x * 1.2 + uv.y * 0.6 - 0.68) * 70.0);
                 color += float3(1.0, 1.0, 1.0) * streak * 0.035;
 
-                return half4(color * _Intensity, 1.0);
+                return half4(color * _SceneTint.rgb * _Intensity, 1.0);
             }
             ENDHLSL
         }

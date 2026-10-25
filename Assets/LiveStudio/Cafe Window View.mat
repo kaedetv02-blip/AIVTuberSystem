@@ -27,9 +27,17 @@ Material:
     m_Floats:
     - _ArchHeight: 0.32
     - _Aspect: 1.45
+    - _FireflyAmount: 0
     - _Intensity: 0.95
+    - _MistAmount: 0.85
+    - _RayStrength: 0.4
     - _Speed: 1
     - _Variant: 0
-    m_Colors: []
+    m_Colors:
+    - _FogHigh: {r: 1, g: 0.86, b: 0.7, a: 1}
+    - _FogLow: {r: 0.66, g: 0.74, b: 0.82, a: 1}
+    - _MistColor: {r: 0.86, g: 0.89, b: 0.94, a: 1}
+    - _RayTint: {r: 1, g: 0.86, b: 0.66, a: 1}
+    - _SceneTint: {r: 1.04, g: 1.05, b: 1.1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
