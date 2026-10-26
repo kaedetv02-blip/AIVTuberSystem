@@ -132,6 +132,74 @@ public static class EmotionPoseAnimatorInstaller
         new Channel("Right Hand Down-Up", 0f, 0.06f, 2.4f, 0.5f),
     };
 
+    // 話している間の身振りのバリエーション。EmotionUpperBodyPose が台詞ごとに1つ選ぶ。
+    // 1つ目の "Talk" は従来の小さな動き。クロエは小さく気だるい動き、ルルは大きく元気な動きを多めに選ぶ。
+    public static readonly string[] TalkStates =
+    {
+        "Talk", "Talk Explain Right", "Talk Explain Left", "Talk Both Hands", "Talk Point", "Talk Shrug", "Talk Chin", "Talk Lazy Wave",
+    };
+
+    private static Channel[] TalkVariantChannels(string state)
+    {
+        Channel[] head =
+        {
+            new Channel("Head Nod Down-Up", 0f, 0.06f, 1.2f),
+            new Channel("Head Tilt Left-Right", 0f, 0.05f, 4.8f),
+        };
+        switch (state)
+        {
+            case "Talk Explain Right": // 右手を前へ出し、手のひらを見せるように説明する
+                return Merge(head,
+                    Gesture("Right", armUp: 0.1f, armFront: 0.35f, elbowBend: 0.45f, wristUp: 0.15f, wave: 0.08f, period: 1.6f));
+            case "Talk Explain Left": // 左手で説明する
+                return Merge(head,
+                    Gesture("Left", armUp: 0.1f, armFront: 0.35f, elbowBend: 0.45f, wristUp: 0.15f, wave: 0.08f, period: 1.6f, phase: 0.2f));
+            case "Talk Both Hands": // 両手を前に出して、リズムよく動かす
+                return Merge(head,
+                    Gesture("Left", armUp: 0.08f, armFront: 0.3f, elbowBend: 0.5f, wristUp: 0.1f, wave: 0.07f, period: 1.2f),
+                    Gesture("Right", armUp: 0.08f, armFront: 0.3f, elbowBend: 0.5f, wristUp: 0.1f, wave: 0.07f, period: 1.2f, phase: 0.5f));
+            case "Talk Point": // 右手を上げて相手を指すように強調する
+                return Merge(head,
+                    Gesture("Right", armUp: 0.3f, armFront: 0.4f, elbowBend: 0.35f, wristUp: 0.05f, wave: 0.06f, period: 1.2f),
+                    new[] { new Channel("Right Shoulder Down-Up", 0.12f), new Channel("Spine Left-Right", 0f, 0.03f, 2.4f) });
+            case "Talk Shrug": // 肩をすくめて両手を少し開く
+                return Merge(head,
+                    new[]
+                    {
+                        new Channel("Left Shoulder Down-Up", 0.12f, 0.1f, 2.4f),
+                        new Channel("Right Shoulder Down-Up", 0.12f, 0.1f, 2.4f),
+                    },
+                    Gesture("Left", armUp: 0.05f, armFront: 0.15f, elbowBend: 0.35f, wristUp: 0.2f, wave: 0f, period: 2.4f),
+                    Gesture("Right", armUp: 0.05f, armFront: 0.15f, elbowBend: 0.35f, wristUp: 0.2f, wave: 0f, period: 2.4f));
+            case "Talk Chin": // 右手をあごの近くへ寄せて考えるように話す
+                return Merge(head,
+                    Gesture("Right", armUp: 0.12f, armFront: 0.45f, elbowBend: 0.85f, wristUp: 0.1f, wave: 0.02f, period: 4.8f),
+                    new[] { new Channel("Head Tilt Left-Right", 0.1f, 0.03f, 4.8f) });
+            case "Talk Lazy Wave": // 手首だけをゆるく振る、気だるい身振り
+                return Merge(head,
+                    new[]
+                    {
+                        new Channel("Right Forearm Stretch", -0.15f, 0.04f, 2.4f),
+                        new Channel("Right Hand Down-Up", 0f, 0.18f, 1.6f),
+                        new Channel("Right Hand In-Out", 0f, 0.1f, 1.6f, 0.25f),
+                    });
+            default:
+                return TalkChannels();
+        }
+    }
+
+    // 身振り用の片腕。腕を前へ出した位置を中心に、ひじと手首を周期的に動かす
+    private static Channel[] Gesture(string side, float armUp, float armFront, float elbowBend, float wristUp, float wave, float period, float phase = 0f)
+    {
+        return new[]
+        {
+            new Channel($"{side} Arm Down-Up", armUp, wave * 0.5f, period, phase),
+            new Channel($"{side} Arm Front-Back", armFront, wave, period, phase),
+            new Channel($"{side} Forearm Stretch", -elbowBend, wave, period, phase + 0.25f),
+            new Channel($"{side} Hand Down-Up", wristUp, wave * 1.5f, period, phase + 0.1f),
+        };
+    }
+
     // 腕の高さの補正（座りモーションで腕が上がって見えるキャラ用）。重み 1 でこの分だけ腕と肩を下げる
     private static Channel[] ArmCorrectionChannels() => new[]
     {
@@ -140,7 +208,9 @@ public static class EmotionPoseAnimatorInstaller
     };
 
     [MenuItem("AIVTuber/キャラ/感情ポーズを Animator に追加（クロエ・ルル）")]
-    public static void Install()
+    public static void Install() => Install(false);
+
+    public static void Install(bool silent)
     {
         AIManager manager = Object.FindFirstObjectByType<AIManager>();
         var controllers = new List<AnimatorController>();
@@ -167,7 +237,12 @@ public static class EmotionPoseAnimatorInstaller
         var poseClips = new Dictionary<string, AnimationClip>();
         foreach (string emotion in Emotions)
             poseClips[emotion] = CreateClip("EmotionPose_" + emotion, PoseChannels(emotion), validMuscles, false, reference);
-        AnimationClip talk = CreateClip("EmotionPose_Talk", TalkChannels(), validMuscles, false, reference);
+        var talkClips = new Dictionary<string, AnimationClip>();
+        foreach (string talkState in TalkStates)
+        {
+            string clipName = talkState == "Talk" ? "EmotionPose_Talk" : "EmotionPose_" + talkState.Replace(" ", "");
+            talkClips[talkState] = CreateClip(clipName, TalkVariantChannels(talkState), validMuscles, false, reference);
+        }
         AnimationClip armCorrection = CreateClip("EmotionPose_ArmCorrection", ArmCorrectionChannels(), validMuscles, false, reference);
 
         AvatarMask upperBody = CreateMask("EmotionPose_UpperBody", true);
@@ -183,7 +258,7 @@ public static class EmotionPoseAnimatorInstaller
             AddLoopLayer(controller, ArmCorrectionLayer, upperBody, armCorrection, "Lower Arms");
             AddPoseLayer(controller, PoseLayer, upperBody, poseClips);
             AddPoseLayer(controller, PoseNoArmsLayer, upperBodyNoArms, poseClips);
-            AddLoopLayer(controller, TalkLayer, upperBody, talk, "Talk");
+            AddMultiStateLayer(controller, TalkLayer, upperBody, talkClips, "Talk");
             // 座っている間に手を膝へ置く IK（SeatedHandsOnKnees）のため、Base Layer の IK Pass をオンにする。
             // IK の重みは座っている間だけ上がるので、ダンスなど他のモーションには影響しない。
             AnimatorControllerLayer[] layers = controller.layers;
@@ -197,6 +272,7 @@ public static class EmotionPoseAnimatorInstaller
         }
 
         AssetDatabase.SaveAssets();
+        if (silent) return;
         EditorUtility.DisplayDialog("完了",
             "クロエ・ルルの Animator に感情ポーズのレイヤーを追加しました。\n" +
             "プレイ中、Kuroe / Ruru の「Emotion Upper Body Pose」の Preview で感情を固定すると確認できます。", "OK");
@@ -235,6 +311,8 @@ public static class EmotionPoseAnimatorInstaller
         foreach (string emotion in Emotions)
             foreach (Channel channel in PoseChannels(emotion)) names.Add(channel.muscle);
         foreach (Channel channel in TalkChannels()) names.Add(channel.muscle);
+        foreach (string talkState in TalkStates)
+            foreach (Channel channel in TalkVariantChannels(talkState)) names.Add(channel.muscle);
         foreach (Channel channel in ArmCorrectionChannels()) names.Add(channel.muscle);
         return names.Select(name => new Channel(name, 0f)).ToArray();
     }
@@ -341,6 +419,29 @@ public static class EmotionPoseAnimatorInstaller
         });
     }
 
+    private static void AddMultiStateLayer(AnimatorController controller, string layerName, AvatarMask mask,
+        Dictionary<string, AnimationClip> clips, string defaultStateName)
+    {
+        var machine = new AnimatorStateMachine { name = layerName, hideFlags = HideFlags.HideInHierarchy };
+        AssetDatabase.AddObjectToAsset(machine, controller);
+        foreach (KeyValuePair<string, AnimationClip> entry in clips)
+        {
+            AnimatorState state = machine.AddState(entry.Key);
+            state.motion = entry.Value;
+            state.writeDefaultValues = false;
+            if (entry.Key == defaultStateName) machine.defaultState = state;
+        }
+
+        controller.AddLayer(new AnimatorControllerLayer
+        {
+            name = layerName,
+            stateMachine = machine,
+            avatarMask = mask,
+            blendingMode = AnimatorLayerBlendingMode.Additive,
+            defaultWeight = 0f,
+        });
+    }
+
     private static void AddLoopLayer(AnimatorController controller, string layerName, AvatarMask mask, AnimationClip clip, string stateName)
     {
         var machine = new AnimatorStateMachine { name = layerName, hideFlags = HideFlags.HideInHierarchy };
@@ -358,5 +459,34 @@ public static class EmotionPoseAnimatorInstaller
             blendingMode = AnimatorLayerBlendingMode.Additive,
             defaultWeight = 0f,
         });
+    }
+}
+
+/// <summary>
+/// 身振りのバリエーション（Talk Explain Right など）がまだ Animator に無い場合、エディター起動時に一度だけ自動で追加する。
+/// </summary>
+[InitializeOnLoad]
+public static class EmotionPoseTalkVariantAutoUpgrade
+{
+    static EmotionPoseTalkVariantAutoUpgrade()
+    {
+        EditorApplication.delayCall += () =>
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            foreach (string path in new[] { "Assets/KuroeAnim.controller", "Assets/RuruAnim.controller" })
+            {
+                var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+                if (controller == null) continue;
+                AnimatorControllerLayer talk = controller.layers.FirstOrDefault(layer => layer.name == EmotionPoseAnimatorInstaller.TalkLayer);
+                // 感情ポーズ自体が未導入のプロジェクトは触らない
+                if (talk == null) continue;
+                bool hasVariants = talk.stateMachine != null &&
+                                   talk.stateMachine.states.Any(child => child.state != null && child.state.name == "Talk Explain Right");
+                if (hasVariants) continue;
+                EmotionPoseAnimatorInstaller.Install(true);
+                Debug.Log("話している間の腕の身振りバリエーションを Animator に追加しました。");
+                return;
+            }
+        };
     }
 }

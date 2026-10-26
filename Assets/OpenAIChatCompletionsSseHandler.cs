@@ -6,7 +6,7 @@ using UnityEngine.Networking;
 
 /// <summary>
 /// Chat Completions の Server-Sent Events をフレームごとに取り出すための DownloadHandler。
-/// HTTPの受信中でも delta を公開するため、Irodori-TTSへの文単位の先行合成に使えます。
+/// HTTPの受信中でも delta を公開するため、Voice Boxへの文単位の先行合成に使えます。
 /// </summary>
 public sealed class OpenAIChatCompletionsSseHandler : DownloadHandlerScript
 {

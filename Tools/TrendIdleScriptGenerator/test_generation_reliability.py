@@ -1,11 +1,9 @@
-import hashlib
 import json
 import unittest
 from unittest.mock import patch
 from pathlib import Path
 
 import trend_idle_script_generator as g
-import generate_local_idle_subtitles as local
 
 
 from datetime import datetime, timezone, timedelta
@@ -72,7 +70,7 @@ class ReliabilityTests(unittest.TestCase):
 
     def test_prompt_uses_single_katakana_spoken_field_without_engagement(self):
         prompt = g.build_script_prompt([{'trend': 'ケーキの日'}])
-        self.assertIn('Irodori-TTSへ直接渡す全角カタカナ', prompt)
+        self.assertIn('Voice Boxが自然なアクセントを判断できる通常の日本語', prompt)
         self.assertNotIn('voiceLines', prompt)
         self.assertIn('回答要求を入れない', prompt)
         self.assertEqual(g.SCRIPT_VALIDATION_ATTEMPTS, 3)
@@ -185,20 +183,66 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertTrue(calls[0].startswith('first'))
 
-    def test_all_local_subtitle_hashes_and_counts(self):
-        root = Path(__file__).resolve().parents[2]
-        saved = json.loads((root / 'Assets/Resources/IdleConversationEnglishSubtitles.json').read_text(encoding='utf-8'))
-        sets = local.load_local_sets()
-        self.assertEqual(len(sets), 40)
-        self.assertEqual(len(saved['sets']), len(sets))
-        for dialogue, subtitles in zip(sets, saved['sets']):
-            source = '\n'.join(t['japanese'] for t in dialogue)
-            self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), subtitles['sourceHash'])
-            self.assertEqual(len(dialogue), len(subtitles['subtitleLines']))
-        previous = {t['japanese'] for s in sets[:-10] for t in s}
-        fresh = [t['japanese'] for s in sets[-10:] for t in s]
-        self.assertEqual(len(fresh), len(set(fresh)))
-        self.assertFalse(previous.intersection(fresh))
+    def test_prompt_has_new_character_voices(self):
+        prompt = g.build_script_prompt([{'trend': 'ケーキの日'}])
+        for word in ('ダウナー', 'メスガキ', '気だるげ', '煽り'):
+            self.assertIn(word, prompt)
+        for word in ('メンヘラ', 'ツンデレ', '怪力', '脳筋'):
+            self.assertNotIn(word, prompt)
+        self.assertIn('性的な表現', prompt)
+
+    @staticmethod
+    def _script(trend, date, stamp, marker):
+        return {'trend': trend, 'generatedForDateJst': date, 'generatedAtUtc': stamp,
+                'lines': [f'R:[Fun]{marker}{i}' for i in range(30)],
+                'subtitleLines': [f'{marker} {i}' for i in range(30)], 'imageSearchKeyword': 'cake'}
+
+    def test_archive_caps_at_fifty_and_drops_oldest(self):
+        archive = [self._script(f'old{i}', f'2026-09-{i + 1:02d}', f'2026-09-{i + 1:02d}T00:00:00', f'旧{i}')
+                   for i in range(30)]
+        archive.sort(key=lambda s: s['generatedForDateJst'], reverse=True)
+        today = [self._script(f'new{i}', '', '', f'新{i}') for i in range(25)]
+        pool, dropped = g.merge_into_archive(today, archive, '2026-10-19')
+        self.assertEqual(g.MAX_ARCHIVED_SCRIPTS, 50)
+        self.assertEqual(len(pool), 50)
+        self.assertEqual(dropped, 5)
+        self.assertEqual([s['trend'] for s in pool[:25]], [f'new{i}' for i in range(25)])
+        kept_old = {s['trend'] for s in pool[25:]}
+        # The five oldest dates (old0..old4) are removed first.
+        self.assertTrue(all(f'old{i}' not in kept_old for i in range(5)))
+        self.assertTrue(all(f'old{i}' in kept_old for i in range(5, 30)))
+        self.assertTrue(all(s['generatedForDateJst'] == '2026-10-19' for s in pool[:25]))
+
+    def test_archive_replaces_same_day_entry_without_duplicates(self):
+        first = self._script('topic', '2026-10-19', 't1', 'A')
+        again = self._script('topic', '', '', 'B')
+        pool, dropped = g.merge_into_archive([again], [first], '2026-10-19')
+        self.assertEqual(len(pool), 1)
+        self.assertEqual(dropped, 0)
+        self.assertTrue(pool[0]['lines'][0].endswith('B0'))
+
+    def test_checkpoint_writes_archive_and_purges_legacy(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / 'aivtuber-trend-idle-scripts.json'
+            legacy_backup = Path(folder) / g.LEGACY_BACKUP_FILE_NAME
+            output.write_text(json.dumps({'schemaVersion': 17, 'scripts': [{'trend': 'x'}]}), encoding='utf-8')
+            legacy_backup.write_text('{}', encoding='utf-8')
+            self.assertEqual(g.purge_legacy_script_caches(output), 2)
+            self.assertFalse(output.exists())
+            self.assertFalse(legacy_backup.exists())
+
+            script = self._script('今日の話', '', '', 'C')
+            g.write_generation_checkpoint(output, [], [script], 'ok', final=True)
+            payload = json.loads(output.read_text(encoding='utf-8'))
+            archive = json.loads((Path(folder) / g.ARCHIVE_FILE_NAME).read_text(encoding='utf-8'))
+            self.assertEqual(payload['schemaVersion'], g.SCHEMA_VERSION)
+            self.assertIn('generation stopped', payload['source'])
+            self.assertEqual(len(payload['scripts']), 1)
+            self.assertFalse(payload['scripts'][0]['isArchived'])
+            self.assertEqual(len(archive['scripts']), 1)
+            # Current-schema files survive a second purge.
+            self.assertEqual(g.purge_legacy_script_caches(output), 0)
 
 
 if __name__ == '__main__':

@@ -126,7 +126,6 @@ public sealed class CampsiteDayBackground : MonoBehaviour
 
         // 昼シーンの空・フォグ・ライティング設定を使用します。
         SceneManager.SetActiveScene(campsiteScene);
-        Debug.Log("🏕️ 昼のキャンプ場背景を配置しました。");
     }
 
     private static GameObject FindRootObject(Scene scene, string objectName)

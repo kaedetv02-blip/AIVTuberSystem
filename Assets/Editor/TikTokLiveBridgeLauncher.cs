@@ -150,7 +150,6 @@ public static class TikTokLiveBridgeAutoLauncher
         };
 
         bridgeProcess = Process.Start(startInfo);
-        Debug.Log("TikTok LIVE ブリッジを自動起動しました。開いたコマンド画面で tiktok_live_bridge.py の接続状況を確認できます。");
     }
 
     private static void StopBridge()
@@ -168,7 +167,6 @@ public static class TikTokLiveBridgeAutoLauncher
                     UseShellExecute = false,
                     CreateNoWindow = true
                 })?.WaitForExit(5000);
-                Debug.Log("TikTok LIVE ブリッジを停止しました。");
             }
         }
         finally

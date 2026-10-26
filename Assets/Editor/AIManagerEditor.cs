@@ -4,6 +4,60 @@ using UnityEngine;
 [CustomEditor(typeof(AIManager))]
 public class AIManagerEditor : Editor
 {
+    // 自由入力のテストチャット（入力内容は Unity を閉じるまで残る）
+    private const string TestUserNameKey = "AIManagerEditor.TestUserName";
+    private const string TestMessageKey = "AIManagerEditor.TestMessage";
+    private static readonly string[][] LanguagePresets =
+    {
+        new[] { "日本語", "テスト視聴者", "二人とも今日もかわいいね！" },
+        new[] { "英語", "mike_92", "Hi! What are you two talking about?" },
+        new[] { "韓国語", "민지", "안녕하세요! 둘 다 너무 귀여워요" },
+        new[] { "中国語", "小雨", "你们好！今天在聊什么呀？" },
+        new[] { "スペイン語", "carlos_mx", "¡Hola! ¿De qué están hablando?" },
+        new[] { "タイ語", "น้องมิว", "สวัสดีค่ะ น่ารักมากเลย" },
+    };
+
+    private void DrawCustomChatSender(AIManager manager)
+    {
+        EditorGUILayout.Space(4);
+        EditorGUILayout.LabelField("テストチャット（自由入力）", EditorStyles.miniBoldLabel);
+        string userName = SessionState.GetString(TestUserNameKey, "テスト視聴者");
+        string message = SessionState.GetString(TestMessageKey, "");
+
+        userName = EditorGUILayout.TextField("ユーザー名", userName);
+        EditorGUILayout.LabelField("コメント");
+        message = EditorGUILayout.TextArea(message, GUILayout.MinHeight(40));
+
+        EditorGUILayout.BeginHorizontal();
+        EditorGUILayout.LabelField("例文", GUILayout.Width(40));
+        foreach (string[] preset in LanguagePresets)
+        {
+            if (GUILayout.Button(preset[0], EditorStyles.miniButton))
+            {
+                userName = preset[1];
+                message = preset[2];
+                GUI.FocusControl(null);
+            }
+        }
+        EditorGUILayout.EndHorizontal();
+
+        SessionState.SetString(TestUserNameKey, userName);
+        SessionState.SetString(TestMessageKey, message);
+
+        EditorGUILayout.BeginHorizontal();
+        using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(message)))
+        {
+            if (GUILayout.Button("このコメントを送る"))
+                manager.EnqueueChat(userName, message, "inspector-test:" + userName);
+        }
+        if (GUILayout.Button("この名前でクロエにギフト"))
+            manager.EnqueueAction("Kuroe_Gift", userName, "", 1, 1);
+        if (GUILayout.Button("この名前でルルにギフト"))
+            manager.EnqueueAction("Ruru_Gift", userName, "", 1, 1);
+        EditorGUILayout.EndHorizontal();
+        EditorGUILayout.Space(4);
+    }
+
     public override void OnInspectorGUI()
     {
         DrawDefaultInspector();
@@ -34,6 +88,8 @@ public class AIManagerEditor : Editor
             if (GUILayout.Button("否定的チャット"))
                 manager.EnqueueChat("テスト視聴者", "今日の配信はあまり面白くないよ");
             EditorGUILayout.EndHorizontal();
+
+            DrawCustomChatSender(manager);
 
             EditorGUILayout.BeginHorizontal();
             if (GUILayout.Button("喜び表情")) manager.PreviewFaceExpression("Joy");

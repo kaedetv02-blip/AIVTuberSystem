@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Browser source without a browser source: displays the gift dance guide in
-/// the Unity game view. The game HUD takes this space while Ice Survival runs.
+/// the Unity game view.
 /// </summary>
 [DefaultExecutionOrder(200)]
 public sealed class UnityGiftGuideHud : MonoBehaviour
@@ -165,27 +165,28 @@ public sealed class UnityGiftGuideHud : MonoBehaviour
 
         CanvasScaler scaler = canvasRoot.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.referenceResolution = new Vector2(1080f, 1920f); // 9:16縦長配信
         scaler.matchWidthOrHeight = 0.5f;
 
         guideRoot = new GameObject("GiftGuide", typeof(RectTransform));
         guideRoot.transform.SetParent(canvasRoot.transform, false);
         RectTransform guideRect = (RectTransform)guideRoot.transform;
-        // 画面右端基準（画面端にぴったりくっつける）
-        guideRect.anchorMin = guideRect.anchorMax = new Vector2(1f, 0.5f);
-        guideRect.pivot = new Vector2(1f, 0.5f);
+        // 9:16 縦長：右上（TikTok の視聴者数表示の下）に 8 割の大きさで置く。
+        // 画面下は TikTok のコメント欄で隠れるため使わない。
+        guideRect.anchorMin = guideRect.anchorMax = new Vector2(1f, 1f);
+        guideRect.pivot = new Vector2(1f, 1f);
         guideRect.anchoredPosition = Vector2.zero;
         guideRect.sizeDelta = Vector2.zero;
+        guideRect.localScale = Vector3.one * 0.8f;
 
-        // 画面右端にくっつけた位置（X = 0f で右端にピッタリ吸着）。
-        // ギフト案内を大きくし、その直上へ放置対策用のリアルタイム時計を置く。
-        clockLabel = CreateClockCard(guideRoot.transform, new Vector2(-28f, -270f));
+        // 一番上に放置対策用のリアルタイム時計、その下にギフト案内 2 枚（座標は 0.8 倍される前の値）
+        clockLabel = CreateClockCard(guideRoot.transform, new Vector2(-28f, -218f));
 
         // 上カード: RURU (バラ)
-        ruruActionLabel = CreateGiftCard(guideRoot.transform, "RuruCard", new Vector2(-28f, -358f), false, ruruIcon, roseGiftIcon, "RURU", "バラ");
+        ruruActionLabel = CreateGiftCard(guideRoot.transform, "RuruCard", new Vector2(-28f, -306f), false, ruruIcon, roseGiftIcon, "RURU", "バラ");
 
         // 下カード: KUROE (TikTok)
-        kuroeActionLabel = CreateGiftCard(guideRoot.transform, "KuroeCard", new Vector2(-28f, -462f), true, kuroeIcon, tiktokGiftIcon, "KUROE", "TikTok");
+        kuroeActionLabel = CreateGiftCard(guideRoot.transform, "KuroeCard", new Vector2(-28f, -410f), true, kuroeIcon, tiktokGiftIcon, "KUROE", "TikTok");
         AddMotion();
         UpdateClock();
     }

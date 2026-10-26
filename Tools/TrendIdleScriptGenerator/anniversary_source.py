@@ -1,5 +1,6 @@
 """Date-scoped, bounded article acquisition from zatsuneta.com anniversary category."""
 from datetime import datetime, timedelta, timezone
+import http.client
 from html.parser import HTMLParser
 import logging
 import re
@@ -56,7 +57,9 @@ class CategoryPageParser(HTMLParser):
             heading_text = "".join(self._heading_buffer).strip()
             # Check if this h3 heading represents the target day
             # e.g. "今日 9月8日（火）の記念日・年中行事" or contains "9月8日"
-            if self.target_day_str in heading_text and ("記念日" in heading_text or "年中行事" in heading_text):
+            # "1月1日" must not match "11月1日" / "1月10日"
+            target_pattern = rf"(?<![0-9]){re.escape(self.target_day_str)}(?![0-9])" if self.target_day_str else ""
+            if target_pattern and re.search(target_pattern, heading_text) and ("記念日" in heading_text or "年中行事" in heading_text):
                 self._is_target_section = True
                 if self._h3_href:
                     self.daily_archive_url = urljoin(BASE, self._h3_href)
@@ -145,7 +148,7 @@ def fetch(url: str, timeout: int) -> str:
             if len(data) > 2_000_000:
                 raise RuntimeError("ページサイズが上限を超えています。")
             return data.decode("utf-8-sig", errors="replace")
-    except (OSError, UnicodeError) as exc:
+    except (OSError, UnicodeError, ValueError, http.client.HTTPException) as exc:
         raise RuntimeError(f"記念日ページを取得できません: {url}: {type(exc).__name__}") from exc
 
 
@@ -163,7 +166,7 @@ def extract_daily_archive_links(html: str) -> list[tuple[str, str]]:
     parser = CategoryPageParser("")
     # In daily archive page, the list is usually right under contents
     links: list[tuple[str, str]] = []
-    for match in re.finditer(r'<a\s+href="([^"]*?/archives/[0-9a-z]+\.html)"[^>]*>(.*?)</a>', html, re.DOTALL):
+    for match in re.finditer(r'<a\b[^>]*?\bhref=["\']([^"\']*?/archives/[0-9a-z]+\.html)["\'][^>]*>(.*?)</a>', html, re.DOTALL):
         href = match.group(1)
         name = re.sub(r"<[^>]+>", "", match.group(2)).strip()
         if re.search(r"/archives/a\d+", href):
